@@ -57,6 +57,9 @@ Legend: [x] done and tested · [~] written, NOT yet compiled/tested · [ ] not s
       Simplifications: one combined generator replaces boiler + steam engine until fluids; idle machines draw 0
       (Factorio has a small idle drain); power state uses floats (fine on one platform; fixed-point if cross-platform
       replays are ever needed). `testOnlyFreePower()` exists for legacy sim tests; the game never calls it.
+- [x] P2 solar panel (3x3, 42 kW flat average - NO day/night cycle yet) and accumulator (2x2, 5 MJ, 300 kW limit):
+      charge from surplus (generators burn extra fuel to charge them), discharge on deficit, both rate- and
+      capacity-limited, tested. Accumulator recipe is simplified (circuits instead of batteries) until fluids/chemistry.
 ## Phases 5–11
 - [ ] Not started: electricity, fluids/oil, trains, robots/blueprints, enemies/pollution/military,
       circuits, modules, nuclear, research tree, rocket, saves, audio, art, packaging, device QA.

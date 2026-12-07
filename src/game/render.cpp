@@ -11,9 +11,9 @@ const Hotbar kHotbar[] = {
   {E_BURNER_DRILL}, {E_BELT}, {E_INSERTER}, {E_FURNACE}, {E_CHEST}, {E_ASSEMBLER},
   {E_FAST_BELT}, {E_EXPRESS_BELT}, {E_UNDERGROUND}, {E_SPLITTER},
   {E_LONG_INSERTER}, {E_FAST_INSERTER}, {E_FILTER_INSERTER},
-  {E_POLE}, {E_GENERATOR},
+  {E_POLE}, {E_GENERATOR}, {E_SOLAR}, {E_ACCUMULATOR},
 };
-const int kHotbarCount = 15;
+const int kHotbarCount = 17;
 const int kHotbarPage = 10;
 
 static const char* kDirName[4] = {"EAST", "SOUTH", "WEST", "NORTH"};
@@ -272,6 +272,11 @@ void Renderer::drawEntity(const World& w, const Entity& e, int ox, int oy, float
     case E_CHEST: A(art_.chest); B(art_.chest, 0, 0); A(art_.chest); break;
     case E_POLE: A(art_.pole); B(art_.pole, 0, 0); A(art_.pole); break;
     case E_GENERATOR: A(art_.generator); B(art_.generator, 0, 0); A(art_.generator); break;
+    case E_SOLAR: A(art_.solar); B(art_.solar, 0, 0); A(art_.solar); break;
+    case E_ACCUMULATOR: {
+      A(art_.accumulator); B(art_.accumulator, 0, 0); A(art_.accumulator);
+      if (!ghost) { float f = std::min(1.0f, e.charge / 5000.0f); fill(ox + (int)(8 * S), oy + (int)(26 * S), (int)(16 * S * f), (int)(2 * S), SDL_Color{120, 240, 150, 255}); }
+    } break;
     case E_INSERTER: case E_LONG_INSERTER: case E_FAST_INSERTER: case E_FILTER_INSERTER: {
       const int half = inserterHalf(e.kind), reach = inserterReach(e.kind);
       Uint8 tr = 255, tg = 255, tb = 255;   // arm tint tells the variants apart
@@ -300,7 +305,7 @@ void Renderer::drawEntity(const World& w, const Entity& e, int ox, int oy, float
     } break;
     default: break;
   }
-  for (SDL_Texture* t : {art_.drillBody, art_.drillHead, art_.drillChute, art_.assembler, art_.gear, art_.chest, art_.pole, art_.generator, art_.inserterBase, art_.inserterArm})
+  for (SDL_Texture* t : {art_.drillBody, art_.drillHead, art_.drillChute, art_.assembler, art_.gear, art_.chest, art_.pole, art_.generator, art_.solar, art_.accumulator, art_.inserterBase, art_.inserterArm})
     SDL_SetTextureAlphaMod(t, 255);
   for (SDL_Texture* t : art_.furnace) SDL_SetTextureAlphaMod(t, 255);
 }
@@ -314,7 +319,7 @@ void Renderer::drawProps(const World& w, int x0, int y0, int x1, int y1, int cam
       if (!e || e->x != x || e->y != y) continue;
       const Footprint fp = footprint(e->kind);
       int sx = x * TILE_PX - camX, sy = y * TILE_PX - camY;
-      if (e->kind == E_FURNACE || e->kind == E_ASSEMBLER || e->kind == E_BURNER_DRILL || e->kind == E_CHEST || e->kind == E_GENERATOR) {
+      if (e->kind == E_FURNACE || e->kind == E_ASSEMBLER || e->kind == E_BURNER_DRILL || e->kind == E_CHEST || e->kind == E_GENERATOR || e->kind == E_SOLAR || e->kind == E_ACCUMULATOR) {
         SDL_Rect d{sx - 4 + 2, sy - 4 + 3, fp.w * TILE_PX + 8, fp.h * TILE_PX + 8}; SDL_RenderCopy(rd_, art_.shadow, nullptr, &d);
       }
       if (e->working && (e->kind == E_FURNACE || e->kind == E_BURNER_DRILL || e->kind == E_GENERATOR)) {

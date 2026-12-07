@@ -473,7 +473,6 @@ void World::stepInserters() {
 
 // ---------------------------------------------------------------- electricity
 static constexpr float ACC_CAPACITY_KJ = 5000.f;   // accumulator: 5 MJ
-static constexpr float ACC_RATE_KW = 300.f;
 
 void World::rebuildPower() {
   powerDirty_ = false;
@@ -539,7 +538,7 @@ void World::stepPower() {
         case PW_GENERATOR:   // available if it holds fuel; fuel is only loaded when energy is actually drawn
           if (e.fuelMJ > 0 || e.inv[0].n) genCap += proto(e.kind).drawKW * DT;
           break;
-        case PW_ACCUMULATOR: accStored += e.charge; accRate += ACC_RATE_KW * DT; accHead += ACC_CAPACITY_KJ - e.charge; break;
+        case PW_ACCUMULATOR: accStored += e.charge; accRate += proto(e.kind).drawKW * DT; accHead += ACC_CAPACITY_KJ - e.charge; break;   // drawKW = charge/discharge limit
         default: break;
       }
     }
@@ -563,8 +562,8 @@ void World::stepPower() {
         e.fuelMJ -= (float)(genOut * (proto(e.kind).drawKW * DT / genCap) / 1000.0);
       }
       else if (r == PW_ACCUMULATOR) {
-        double dc = std::min({(double)ACC_RATE_KW * DT, (double)e.charge, remDis}); e.charge -= (float)dc; remDis -= dc;
-        double ch = std::min({(double)ACC_RATE_KW * DT, (double)(ACC_CAPACITY_KJ - e.charge), remCharge}); e.charge += (float)ch; remCharge -= ch;
+        double dc = std::min({(double)proto(e.kind).drawKW * DT, (double)e.charge, remDis}); e.charge -= (float)dc; remDis -= dc;
+        double ch = std::min({(double)proto(e.kind).drawKW * DT, (double)(ACC_CAPACITY_KJ - e.charge), remCharge}); e.charge += (float)ch; remCharge -= ch;
         storedKJ += e.charge; capKJ += ACC_CAPACITY_KJ;
       } else if (r == PW_CONSUMER) e.sat = (float)sat;
     }

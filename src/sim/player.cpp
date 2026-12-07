@@ -35,7 +35,7 @@ void Player::giveStarterKit(bool rich) {
     inv.add(I_ITEM_DRILL, 6); inv.add(I_ITEM_FURNACE, 6); inv.add(I_ITEM_BELT, 60); inv.add(I_ITEM_INSERTER, 12);
     inv.add(I_ITEM_CHEST, 6); inv.add(I_ITEM_ASSEMBLER, 2);
     inv.add(I_ITEM_LONG_INSERTER, 4); inv.add(I_ITEM_FAST_INSERTER, 4); inv.add(I_ITEM_FILTER_INSERTER, 2);
-    inv.add(I_ITEM_POLE, 20); inv.add(I_ITEM_GENERATOR, 2);
+    inv.add(I_ITEM_POLE, 20); inv.add(I_ITEM_GENERATOR, 2); inv.add(I_ITEM_SOLAR, 4); inv.add(I_ITEM_ACCUMULATOR, 4);
     inv.add(I_COAL, 100); inv.add(I_IRON_PLATE, 200); inv.add(I_COPPER_PLATE, 100); inv.add(I_STONE, 50); inv.add(I_WOOD, 20);
   } else {  // Factorio-like humble start
     inv.add(I_ITEM_DRILL, 1); inv.add(I_ITEM_FURNACE, 1); inv.add(I_COAL, 10); inv.add(I_WOOD, 4);

@@ -400,6 +400,31 @@ int main() {
       a.entities()[far].recipe = recipeByName("iron-gear"); a.entities()[far].inv[0] = {I_IRON_PLATE, 10}; a.step();
       CHECK(a.entities()[far].status == MS_NO_POWER);
     }
+    { // solar alone runs an inserter; accumulators charge from surplus and cover deficits within their limits
+      World w(20, 12, 1); int d; chestLine(w, 1, false, false, &d);
+      w.place(E_POLE, 3, 2, D_E); w.place(E_SOLAR, 5, 2, D_E);   // solar 5..7 x 2..4, inside the pole's area (x1..5)
+      w.run(60 * 20); CHECK(World::count(w.entities()[d], I_IRON_PLATE) >= 10);
+      World a(20, 12, 1);   // pole + generator + accumulator, no load: charges at <= 300 kW up to 5 MJ, then stops burning
+      a.place(E_POLE, 3, 3, D_E); int g = a.place(E_GENERATOR, 1, 5, D_E); World::insertInto(a.entities()[g], I_COAL, 10);
+      int acc = a.place(E_ACCUMULATOR, 5, 3, D_E);
+      a.run(60 * 5);
+      CHECK(a.entities()[acc].charge > 1400 && a.entities()[acc].charge <= 1501);     // 300 kW * 5 s
+      a.run(60 * 30);
+      CHECK(a.entities()[acc].charge >= 4999 && a.entities()[acc].charge <= 5001);    // capacity 5 MJ
+      uint64_t coal = a.consumed[I_COAL]; a.run(60 * 30);
+      CHECK(a.consumed[I_COAL] == coal);                                              // full: nothing more burned
+      CHECK(a.netOf(a.entities()[acc]) && a.netOf(a.entities()[acc])->storedMJ > 4.9f);
+      // deficit: solar 42 kW + accumulator vs an assembler asking 75 kW -> satisfied from the battery, then throttled
+      World b(30, 12, 1);
+      b.place(E_POLE, 3, 3, D_E); b.place(E_SOLAR, 0, 5, D_E);
+      int bacc = b.place(E_ACCUMULATOR, 5, 3, D_E); b.entities()[bacc].charge = 600;
+      int ba = b.place(E_ASSEMBLER, 2, 0, D_E); b.entities()[ba].recipe = recipeByName("iron-gear"); b.entities()[ba].inv[0] = {I_IRON_PLATE, 100};
+      b.run(60 * 10);
+      CHECK(b.entities()[ba].sat > 0.99f && b.entities()[bacc].charge < 600 && b.entities()[bacc].charge > 0);   // battery covering the 33 kW gap
+      b.run(60 * 40);
+      CHECK(b.entities()[bacc].charge < 1.0f);                                                                 // drained
+      CHECK(b.entities()[ba].sat > 0.5f && b.entities()[ba].sat < 0.6f);                                       // 42/75 = 0.56
+    }
     { // underpowering halves throughput; the result does not depend on entity creation order
       auto run = [](int n, bool reverse, uint64_t& gears) {
         World w(100, 12, 1);
