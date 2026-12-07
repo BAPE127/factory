@@ -39,3 +39,10 @@ Legend: [x] done and tested · [~] written, NOT yet compiled/tested · [ ] not s
 - Assembler/furnace run without power (power system is Phase 4).
 - Inserters ignore stack-size bonuses and only handle 1x1 entities.
 - Entities are 1x1 only; multi-tile footprint needed for real assemblers/drills.
+
+## Cross build (aarch64) — verified 2026-12-07 on x86_64 host
+`cmake -S . -B build-arm -DCMAKE_TOOLCHAIN_FILE=cmake/aarch64.cmake -DFF_ARM64_SYSROOT=<sysroot>/usr -DCMAKE_PREFIX_PATH=<sysroot>/usr`
+- Result: `factoryfrontier` and `ff_tests` link as ELF aarch64, NEEDED = libSDL2-2.0.so.0, libstdc++, libgcc_s, libc.
+- Sysroot = Ubuntu 24.04 arm64 packages (libsdl2-dev + deps) extracted with `dpkg-deb -x` (glibc/libm linker scripts removed).
+- **Not run**: no qemu/arm64 hardware here. Binary requires GLIBC >= 2.34; TrimUI firmware glibc is UNVERIFIED and may be older
+  (then build against an older sysroot or the PortMaster toolchain image, and/or link libstdc++ statically).

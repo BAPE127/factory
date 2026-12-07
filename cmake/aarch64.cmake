@@ -1,0 +1,16 @@
+set(CMAKE_SYSTEM_NAME Linux)
+set(CMAKE_SYSTEM_PROCESSOR aarch64)
+set(CMAKE_C_COMPILER aarch64-linux-gnu-gcc)
+set(CMAKE_CXX_COMPILER aarch64-linux-gnu-g++)
+set(CMAKE_FIND_ROOT_PATH /usr/aarch64-linux-gnu ${FF_ARM64_SYSROOT})
+set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
+set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
+set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
+# Multiarch SDL2 headers (SDL_config.h includes SDL2/_real_SDL_config.h from here).
+if(FF_ARM64_SYSROOT)
+  include_directories(SYSTEM ${FF_ARM64_SYSROOT}/include/aarch64-linux-gnu)
+endif()
+# Resolve SDL2's transitive shared deps from the sysroot; don't fail on their internal references.
+if(FF_ARM64_SYSROOT)
+  set(CMAKE_EXE_LINKER_FLAGS_INIT "-Wl,-rpath-link,${FF_ARM64_SYSROOT}/lib/aarch64-linux-gnu -Wl,--allow-shlib-undefined")
+endif()
