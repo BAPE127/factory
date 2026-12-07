@@ -12,6 +12,13 @@ static constexpr float ASSEMBLER_SPEED = 0.5f;
 static constexpr int FUEL_CAP = 5;
 static constexpr int MACHINE_INPUT_CAP = 10;
 
+const char* statusName(MachineStatus s) {
+  switch (s) {
+    case MS_WORKING: return "WORKING"; case MS_NO_INPUT: return "NO INPUT"; case MS_OUTPUT_FULL: return "OUTPUT FULL";
+    case MS_NO_FUEL: return "NO FUEL"; case MS_NO_RECIPE: return "NO RECIPE"; case MS_NO_ORE: return "NO ORE"; default: return "IDLE";
+  }
+}
+
 World::World(int w, int h, uint64_t seed) : w_(w), h_(h), seed_(seed), tiles_(w * h) {}
 
 Entity* World::entityAt(int x, int y) {
@@ -316,7 +323,7 @@ void World::stepDrills() {
   for (auto& e : ents_) {
     if (!e.alive || e.kind != E_BURNER_DRILL) continue;
     const Footprint fp = footprint(e.kind);
-    e.working = false;
+    e.working = false; e.status = MS_NO_ORE;
     // next footprint tile (round robin) that still has ore
     Tile* t = nullptr; int ti = 0;
     for (int k = 0; k < fp.w * fp.h && !t; k++) {
@@ -326,11 +333,12 @@ void World::stepDrills() {
     }
     if (!t) continue;
     if (e.fuelMJ <= 0 && e.inv[0].n) {
+      consumed[e.inv[0].item]++;
       e.fuelMJ += itemDef(e.inv[0].item).fuelMJ; takeFrom(e, e.inv[0].item, 1);
     }
-    if (e.fuelMJ <= 0) continue;
+    if (e.fuelMJ <= 0) { e.status = MS_NO_FUEL; continue; }
     e.fuelMJ -= BURNER_DRILL_MW * DT;
-    e.working = true;
+    e.working = true; e.status = MS_WORKING;
     e.mineProgress += BURNER_DRILL_RATE * DT;
     if (e.mineProgress >= 1.0f) {
       int ox, oy; drillOutput(e, ox, oy);
@@ -344,7 +352,7 @@ void World::stepDrills() {
         e.mineProgress -= 1.0f; t->oreAmount--; e.produced++; produced[t->ore]++;
         if (t->oreAmount == 0) t->ore = I_NONE;
         e.mineIdx = (uint8_t)((ti + 1) % (fp.w * fp.h));
-      } else e.mineProgress = 1.0f;  // output blocked: wait
+      } else { e.mineProgress = 1.0f; e.status = MS_OUTPUT_FULL; }  // output blocked: wait
     }
   }
 }
@@ -354,17 +362,17 @@ void World::stepMachines() {
   for (auto& e : ents_) {
     if (!e.alive) continue;
     if (e.kind == E_FURNACE) {
-      e.working = false;
+      e.working = false; e.status = MS_NO_INPUT;
       if (!e.recipe && e.inv[0].n) e.recipe = smeltingFor(e.inv[0].item);
       if (!e.recipe) continue;
       const Recipe* r = e.recipe;
       bool haveIn = e.inv[0].n >= r->in[0].n && e.inv[0].item == r->in[0].item;
       bool outOk = e.inv[1].n == 0 || (e.inv[1].item == r->out[0].item && e.inv[1].n + r->out[0].n <= itemDef(r->out[0].item).stack);
-      if (e.progress == 0 && !(haveIn && outOk)) { if (!e.inv[0].n) e.recipe = nullptr; continue; }
-      if (e.fuelMJ <= 0 && e.inv[2].n) { e.fuelMJ += itemDef(e.inv[2].item).fuelMJ; takeFrom(e, e.inv[2].item, 1); }
-      if (e.fuelMJ <= 0) continue;
-      if (e.progress == 0) { takeFrom(e, r->in[0].item, r->in[0].n); }
-      e.fuelMJ -= FURNACE_MW * DT; e.working = true;
+      if (e.progress == 0 && !(haveIn && outOk)) { e.status = haveIn ? MS_OUTPUT_FULL : MS_NO_INPUT; if (!e.inv[0].n) e.recipe = nullptr; continue; }
+      if (e.fuelMJ <= 0 && e.inv[2].n) { consumed[e.inv[2].item]++; e.fuelMJ += itemDef(e.inv[2].item).fuelMJ; takeFrom(e, e.inv[2].item, 1); }
+      if (e.fuelMJ <= 0) { e.status = MS_NO_FUEL; continue; }
+      if (e.progress == 0) { takeFrom(e, r->in[0].item, r->in[0].n); consumed[r->in[0].item] += r->in[0].n; }
+      e.fuelMJ -= FURNACE_MW * DT; e.working = true; e.status = MS_WORKING;
       e.progress += DT;
       if (e.progress >= r->timeSec) {
         e.progress = 0;
@@ -373,21 +381,21 @@ void World::stepMachines() {
         if (!e.inv[0].n) e.recipe = nullptr;
       }
     } else if (e.kind == E_ASSEMBLER) {
-      e.working = false;
+      e.working = false; e.status = MS_NO_RECIPE;
       if (!e.recipe) continue;
       const Recipe* r = e.recipe;
       if (e.progress == 0) {
-        bool ok = true;
-        for (int i = 0; i < r->nIn; i++) if (e.inv[i].item != r->in[i].item || e.inv[i].n < r->in[i].n) ok = false;
+        bool haveIn = true, outOk = true;
+        for (int i = 0; i < r->nIn; i++) if (e.inv[i].item != r->in[i].item || e.inv[i].n < r->in[i].n) haveIn = false;
         for (int i = 0; i < r->nOut; i++) {
           Stack& o = e.inv[3 + i];
-          if (o.n && (o.item != r->out[i].item || o.n + r->out[i].n > itemDef(o.item).stack)) ok = false;
+          if (o.n && (o.item != r->out[i].item || o.n + r->out[i].n > itemDef(o.item).stack)) outOk = false;
         }
-        if (!ok) continue;
-        for (int i = 0; i < r->nIn; i++) { e.inv[i].n -= r->in[i].n; if (!e.inv[i].n) e.inv[i].item = I_NONE; }
+        if (!haveIn || !outOk) { e.status = outOk ? MS_NO_INPUT : MS_OUTPUT_FULL; continue; }
+        for (int i = 0; i < r->nIn; i++) { consumed[r->in[i].item] += r->in[i].n; e.inv[i].n -= r->in[i].n; if (!e.inv[i].n) e.inv[i].item = I_NONE; }
         e.progress = 1e-6f;
       }
-      e.working = true;
+      e.working = true; e.status = MS_WORKING;
       e.progress += DT * ASSEMBLER_SPEED;
       if (e.progress >= r->timeSec) {
         e.progress = 0;

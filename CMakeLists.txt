@@ -16,6 +16,8 @@ target_include_directories(ffsim PUBLIC src)
 # Headless tests (build everywhere, including cross builds without SDL).
 add_executable(ff_tests tests/test_main.cpp)
 target_link_libraries(ff_tests ffsim)
+add_executable(ff_bench tests/bench.cpp)
+target_link_libraries(ff_bench ffsim)
 enable_testing()
 add_test(NAME sim COMMAND ff_tests)
 

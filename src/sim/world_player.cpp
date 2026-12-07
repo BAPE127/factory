@@ -175,7 +175,7 @@ bool World::playerInteract(int x, int y) {
     case E_BURNER_DRILL: topUpFuel(e->inv[0]); break;
     case E_FURNACE: {
       topUpFuel(e->inv[2]);
-      for (ItemId ore : {I_IRON_ORE, I_COPPER_ORE, I_STONE}) {
+      for (ItemId ore : {I_IRON_ORE, I_COPPER_ORE, I_STONE, I_IRON_PLATE}) {
         if (!inv.count(ore) || (e->inv[0].n && e->inv[0].item != ore)) continue;
         int got = inv.remove(ore, std::min(20 - (int)e->inv[0].n, inv.count(ore)));
         if (got > 0) { e->inv[0].item = ore; e->inv[0].n += got; did = true; }

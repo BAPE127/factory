@@ -218,7 +218,7 @@ int main() {
     Entity* f = w.entityAt(3, 3);
     CHECK(f->filter == I_NONE);
     w.playerInteract(3, 3); CHECK(f->filter == I_IRON_ORE);
-    for (int i = 0; i < 11; i++) w.playerInteract(3, 3);
+    for (int i = 0; i < (int)I_ITEM_DRILL - 1; i++) w.playerInteract(3, 3);
     CHECK(f->filter == I_NONE);
   }
   { // ---- multi-tile footprints
@@ -272,6 +272,49 @@ int main() {
     int dst = a.place(E_CHEST, 9, 3, D_E);
     a.run(60 * 30);
     CHECK(World::count(a.entities()[dst], I_IRON_GEAR) >= 2);
+  }
+  { // ---- machine status, consumption stats, steel and red science
+    World w(30, 10, 1);
+    int f = w.place(E_FURNACE, 2, 2, D_E);
+    w.step(); CHECK(w.entities()[f].status == MS_NO_INPUT);
+    World::insertInto(w.entities()[f], I_IRON_ORE, 5); w.step();
+    CHECK(w.entities()[f].status == MS_NO_FUEL);
+    w.entities()[f].inv[2] = {I_COAL, 5}; w.step();
+    CHECK(w.entities()[f].status == MS_WORKING && w.entities()[f].working);
+    w.run(60 * 20);
+    CHECK(w.produced[I_IRON_PLATE] >= 5 && w.consumed[I_IRON_ORE] >= 5 && w.consumed[I_IRON_ORE] <= 6 && w.consumed[I_COAL] >= 1);
+    w.entities()[f].inv[1] = {I_IRON_PLATE, 100}; w.entities()[f].inv[0] = {I_IRON_ORE, 3};   // full output stack
+    w.run(5); CHECK(w.entities()[f].status == MS_OUTPUT_FULL);
+    // drill statuses
+    World d(10, 10, 1);
+    int dr = d.place(E_BURNER_DRILL, 2, 2, D_E);
+    d.step(); CHECK(d.entities()[dr].status == MS_NO_ORE);
+    d.tile(2, 2).ore = I_COAL; d.tile(2, 2).oreAmount = 50; d.step(); CHECK(d.entities()[dr].status == MS_NO_FUEL);
+    World::insertInto(d.entities()[dr], I_COAL, 3); d.step(); CHECK(d.entities()[dr].status == MS_WORKING);
+    d.run(60 * 8);   // nothing in front to receive: ore piles up blocked
+    CHECK(d.entities()[dr].status == MS_OUTPUT_FULL);
+    // assembler statuses
+    World a(10, 10, 1);
+    int as = a.place(E_ASSEMBLER, 2, 2, D_E);
+    a.step(); CHECK(a.entities()[as].status == MS_NO_RECIPE);
+    a.entities()[as].recipe = recipeByName("iron-gear"); a.step(); CHECK(a.entities()[as].status == MS_NO_INPUT);
+    // steel: 5 plates -> 1 steel in a furnace (16 s)
+    World st(20, 6, 1);
+    int sf = st.place(E_FURNACE, 2, 2, D_E); st.entities()[sf].inv[0] = {I_IRON_PLATE, 10}; st.entities()[sf].inv[2] = {I_COAL, 5};
+    st.run(60 * 17); CHECK(st.entities()[sf].inv[1].item == I_STEEL_PLATE && st.entities()[sf].inv[1].n == 1);
+    st.run(60 * 16); CHECK(st.entities()[sf].inv[1].n == 2 && st.entities()[sf].inv[0].n == 0);
+    CHECK(st.consumed[I_IRON_PLATE] == 10 && st.produced[I_STEEL_PLATE] == 2);
+    // steel furnace waits (NO_INPUT) with fewer than 5 plates
+    World st2(20, 6, 1);
+    int sf2 = st2.place(E_FURNACE, 2, 2, D_E); st2.entities()[sf2].inv[0] = {I_IRON_PLATE, 4}; st2.entities()[sf2].inv[2] = {I_COAL, 5};
+    st2.run(60 * 30); CHECK(st2.entities()[sf2].inv[1].n == 0 && st2.entities()[sf2].status == MS_NO_INPUT);
+    // red science from an assembler: 1 copper plate + 1 gear -> 1 pack in 5 s (assembler speed 0.5)
+    World rs(20, 6, 1);
+    int ra = rs.place(E_ASSEMBLER, 2, 2, D_E); rs.entities()[ra].recipe = recipeByName("automation-science-pack");
+    CHECK(rs.entities()[ra].recipe != nullptr);
+    rs.entities()[ra].inv[0] = {I_COPPER_PLATE, 3}; rs.entities()[ra].inv[1] = {I_IRON_GEAR, 3};
+    rs.run(60 * 32);
+    CHECK(rs.entities()[ra].inv[3].item == I_RED_SCIENCE && rs.entities()[ra].inv[3].n == 3 && rs.consumed[I_IRON_GEAR] == 3);
   }
   { // depletion stops mining
     World w(6, 2, 1);

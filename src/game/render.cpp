@@ -476,19 +476,10 @@ void Renderer::drawInspect(const World& w, const View& v, int x, int y, int ww, 
   text(x + 10, ty, kindName(e->kind), 2, white); ty += 20;
   const char* status = "IDLE"; SDL_Color sc{240, 190, 60, 255};
   switch (e->kind) {
-    case E_BURNER_DRILL:
-      if (t.ore == I_NONE || !t.oreAmount) { status = "DEPLETED"; sc = {230, 70, 60, 255}; }
-      else if (e->working) { status = "MINING"; sc = {90, 235, 120, 255}; }
-      else if (e->inv[0].n == 0 && e->fuelMJ <= 0) { status = "NO FUEL"; sc = {230, 70, 60, 255}; }
-      else status = "OUTPUT BLOCKED";
-      break;
-    case E_FURNACE:
-      if (e->working) { status = "SMELTING"; sc = {90, 235, 120, 255}; }
-      else if (e->inv[0].n == 0) status = "NO INPUT";
-      else if (e->inv[2].n == 0 && e->fuelMJ <= 0) { status = "NO FUEL"; sc = {230, 70, 60, 255}; }
-      break;
-    case E_ASSEMBLER:
-      if (!e->recipe) { status = "NO RECIPE"; sc = {230, 70, 60, 255}; } else if (e->working) { status = "CRAFTING"; sc = {90, 235, 120, 255}; } else status = "WAITING FOR ITEMS";
+    case E_BURNER_DRILL: case E_FURNACE: case E_ASSEMBLER:
+      status = statusName(e->status);
+      sc = e->status == MS_WORKING ? SDL_Color{90, 235, 120, 255}
+         : (e->status == MS_NO_FUEL || e->status == MS_NO_ORE || e->status == MS_NO_RECIPE) ? SDL_Color{230, 70, 60, 255} : SDL_Color{240, 190, 60, 255};
       break;
     case E_FILTER_INSERTER:
       if (e->filter == I_NONE) { status = "NO FILTER - PRESS A"; sc = {230, 70, 60, 255}; break; }
@@ -541,17 +532,19 @@ void Renderer::drawHud(const World& w, const View& v, int camX, int camY) {
     std::snprintf(buf, sizeof buf, "FACING %s", kDirName[v.rot & 3]); text(hbx + 8 + textW(kHotbar[v.sel].name, 2) + 14, hby + slot + 16, buf, 2, dim); }
   // production stats
   {
-    int rows = 0; for (int i = 1; i < I_COUNT; i++) if (w.produced[i]) rows++;
+    int rows = 0; for (int i = 1; i < I_COUNT; i++) if (w.produced[i] || w.consumed[i]) rows++;
     int pw = 236, ph = 34 + std::max(1, rows) * 24;
     int px = SCREEN_W - pw - 12, py = 12;
     panel(px, py, pw, ph);
     text(px + 10, py + 9, "PRODUCTION", 2, gold);
     int ry = py + 32;
     if (!rows) text(px + 10, ry + 4, "NOTHING YET", 2, dim);
-    for (int i = 1; i < I_COUNT; i++) if (w.produced[i]) {
+    for (int i = 1; i < I_COUNT; i++) if (w.produced[i] || w.consumed[i]) {
       SDL_Rect d{px + 10, ry, 20, 20}; SDL_RenderCopy(rd_, art_.itemUI[i], nullptr, &d);
       char buf[48]; std::snprintf(buf, sizeof buf, "%llu", (unsigned long long)w.produced[i]);
-      text(px + 36, ry + 3, itemDef((ItemId)i).name, 1, dim); text(px + pw - 10 - textW(buf, 2), ry + 3, buf, 2, white); ry += 24;
+      text(px + 36, ry + 3, itemDef((ItemId)i).name, 1, dim); text(px + pw - 10 - textW(buf, 2), ry + 3, buf, 2, white);
+      if (w.consumed[i]) { char cb[32]; std::snprintf(cb, sizeof cb, "USED %llu", (unsigned long long)w.consumed[i]); text(px + 36, ry + 13, cb, 1, SDL_Color{240, 150, 90, 255}); }
+      ry += 24;
     }
   }
   // clock

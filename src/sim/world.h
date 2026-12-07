@@ -22,6 +22,10 @@ constexpr int BELT_SIDELOAD_POS = BELT_LEN / 2;  // where side-loaded / inserted
 
 struct BeltItem { ItemId item = I_NONE; int16_t pos = 0; };
 
+// Why a machine is (not) working; refreshed every tick for the inspector and bottleneck analysis.
+enum MachineStatus : uint8_t { MS_IDLE = 0, MS_WORKING, MS_NO_INPUT, MS_OUTPUT_FULL, MS_NO_FUEL, MS_NO_RECIPE, MS_NO_ORE };
+const char* statusName(MachineStatus s);
+
 struct Entity {
   EntityKind kind = E_NONE;
   Dir dir = D_E;
@@ -44,6 +48,7 @@ struct Entity {
   uint64_t produced = 0;                // lifetime output count (statistics)
   // Inserter: hand state
   ItemId hand = I_NONE; uint8_t swing = 0; uint8_t ret = 0;  // ret: return-swing ticks left
+  MachineStatus status = MS_IDLE;
   bool working = false;                 // for status / animation
 };
 
@@ -109,6 +114,8 @@ class World {
   uint64_t checksum() const;                          // determinism / regression
   // Statistics: total items produced per item id.
   uint64_t produced[I_COUNT] = {};
+  // Statistics: total items consumed (recipe inputs and burned fuel) per item id.
+  uint64_t consumed[I_COUNT] = {};
 
  private:
   void stepPlayer();

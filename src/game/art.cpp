@@ -503,6 +503,11 @@ Canvas itemIcon(ItemId it, int S) {
       break;
     case I_IRON_PLATE: plate(C(182, 192, 208), C(236, 242, 250), C(100, 108, 124)); break;
     case I_COPPER_PLATE: plate(C(216, 130, 80), C(255, 190, 136), C(130, 68, 36)); break;
+    case I_STEEL_PLATE: plate(C(120, 140, 170), C(196, 214, 240), C(62, 76, 100)); break;
+    case I_RED_SCIENCE:   // flask: glass neck over a red body
+      c.disc(m, m + 1.4f * k, 3.2f * k, C(120, 30, 36)); c.disc(m, m + 1.2f * k, 2.5f * k, C(222, 60, 60)); c.disc(m - 0.8f * k, m + 0.5f * k, 0.9f * k, C(255, 170, 160));
+      c.rect((int)(m - 1.0f * k), (int)(1.2f * k), (int)(2 * k), (int)(2.8f * k), C(186, 204, 214)); c.rect((int)(m - 1.4f * k), (int)(1.0f * k), (int)(2.8f * k), 1, C(236, 244, 250));
+      break;
     case I_STONE_BRICK: plate(C(176, 92, 66), C(222, 140, 108), C(104, 50, 36)); break;
     case I_IRON_GEAR:
       for (int t = 0; t < 8; t++) { float a = t * 0.7854f; c.disc(m + std::cos(a) * 3.4f * k, m + std::sin(a) * 3.4f * k, 1.0f * k, C(150, 158, 174)); }
