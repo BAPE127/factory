@@ -12,8 +12,9 @@ const Hotbar kHotbar[] = {
   {E_FAST_BELT}, {E_EXPRESS_BELT}, {E_UNDERGROUND}, {E_SPLITTER},
   {E_LONG_INSERTER}, {E_FAST_INSERTER}, {E_FILTER_INSERTER},
   {E_POLE}, {E_GENERATOR}, {E_SOLAR}, {E_ACCUMULATOR},
+  {E_MEDIUM_POLE}, {E_ELECTRIC_DRILL}, {E_ELECTRIC_FURNACE},
 };
-const int kHotbarCount = 17;
+const int kHotbarCount = 20;
 const int kHotbarPage = 10;
 
 static const char* kDirName[4] = {"EAST", "SOUTH", "WEST", "NORTH"};
@@ -271,6 +272,26 @@ void Renderer::drawEntity(const World& w, const Entity& e, int ox, int oy, float
     } break;
     case E_CHEST: A(art_.chest); B(art_.chest, 0, 0); A(art_.chest); break;
     case E_POLE: A(art_.pole); B(art_.pole, 0, 0); A(art_.pole); break;
+    case E_MEDIUM_POLE: SDL_SetTextureColorMod(art_.pole, 190, 205, 230); A(art_.pole); B(art_.pole, 0, 0); A(art_.pole); SDL_SetTextureColorMod(art_.pole, 255, 255, 255); break;
+    case E_ELECTRIC_DRILL: {
+      SDL_SetTextureColorMod(art_.drillBody, 150, 190, 255); SDL_SetTextureColorMod(art_.drillHead, 205, 225, 255);
+      A(art_.drillBody); A(art_.drillHead); A(art_.drillChute);
+      B(art_.drillBody, 0, 0);
+      double ang = e.working ? std::fmod((double)tick * 14.0 * e.sat, 360.0) : (e.x * 53 + e.y * 29) % 360;
+      B(art_.drillHead, 6, 6, ang);
+      SDL_Point cen{-6, 0};
+      B(art_.drillChute, 22, 16, e.dir * 90.0, &cen);
+      A(art_.drillBody); A(art_.drillHead); A(art_.drillChute);
+      SDL_SetTextureColorMod(art_.drillBody, 255, 255, 255); SDL_SetTextureColorMod(art_.drillHead, 255, 255, 255);
+      if (!ghost) fill(ox + (int)(4 * S), oy + (int)(26 * S), (int)(4 * S), (int)(3 * S), e.status == MS_NO_POWER || e.status == MS_NO_ORE ? SDL_Color{230, 60, 50, 255} : e.working ? SDL_Color{90, 230, 110, 255} : SDL_Color{240, 190, 60, 255});
+    } break;
+    case E_ELECTRIC_FURNACE: {
+      SDL_SetTextureColorMod(art_.furnace[0], 165, 200, 255);
+      A(art_.furnace[0]); B(art_.furnace[0], 0, 0); A(art_.furnace[0]);
+      SDL_SetTextureColorMod(art_.furnace[0], 255, 255, 255);
+      if (!ghost && e.working) { int pulse = 150 + (int)(90 * std::sin(time_ * 9)); fill(ox + (int)(9 * S), oy + (int)(13 * S), (int)(14 * S), (int)(8 * S), SDL_Color{80, (Uint8)(170 + pulse / 6), 255, (Uint8)pulse}); }
+      else if (!ghost) fill(ox + (int)(9 * S), oy + (int)(13 * S), (int)(14 * S), (int)(8 * S), SDL_Color{20, 30, 50, 255});
+    } break;
     case E_GENERATOR: A(art_.generator); B(art_.generator, 0, 0); A(art_.generator); break;
     case E_SOLAR: A(art_.solar); B(art_.solar, 0, 0); A(art_.solar); break;
     case E_ACCUMULATOR: {
@@ -319,7 +340,7 @@ void Renderer::drawProps(const World& w, int x0, int y0, int x1, int y1, int cam
       if (!e || e->x != x || e->y != y) continue;
       const Footprint fp = footprint(e->kind);
       int sx = x * TILE_PX - camX, sy = y * TILE_PX - camY;
-      if (e->kind == E_FURNACE || e->kind == E_ASSEMBLER || e->kind == E_BURNER_DRILL || e->kind == E_CHEST || e->kind == E_GENERATOR || e->kind == E_SOLAR || e->kind == E_ACCUMULATOR) {
+      if (isFurnace(e->kind) || e->kind == E_ASSEMBLER || isDrill(e->kind) || e->kind == E_CHEST || e->kind == E_GENERATOR || e->kind == E_SOLAR || e->kind == E_ACCUMULATOR) {
         SDL_Rect d{sx - 4 + 2, sy - 4 + 3, fp.w * TILE_PX + 8, fp.h * TILE_PX + 8}; SDL_RenderCopy(rd_, art_.shadow, nullptr, &d);
       }
       if (e->working && (e->kind == E_FURNACE || e->kind == E_BURNER_DRILL || e->kind == E_GENERATOR)) {
@@ -494,10 +515,10 @@ void Renderer::drawInspect(const World& w, const View& v, int x, int y, int ww, 
   text(x + 10, ty, kindName(e->kind), 2, white); ty += 20;
   const char* status = "IDLE"; SDL_Color sc{240, 190, 60, 255};
   switch (e->kind) {
-    case E_BURNER_DRILL: case E_FURNACE: case E_ASSEMBLER:
+    case E_BURNER_DRILL: case E_FURNACE: case E_ASSEMBLER: case E_ELECTRIC_DRILL: case E_ELECTRIC_FURNACE:
       status = statusName(e->status);
       sc = e->status == MS_WORKING ? SDL_Color{90, 235, 120, 255}
-         : (e->status == MS_NO_FUEL || e->status == MS_NO_ORE || e->status == MS_NO_RECIPE) ? SDL_Color{230, 70, 60, 255} : SDL_Color{240, 190, 60, 255};
+         : (e->status == MS_NO_FUEL || e->status == MS_NO_ORE || e->status == MS_NO_RECIPE || e->status == MS_NO_POWER) ? SDL_Color{230, 70, 60, 255} : SDL_Color{240, 190, 60, 255};
       break;
     case E_FILTER_INSERTER:
       if (e->filter == I_NONE) { status = "NO FILTER - PRESS A"; sc = {230, 70, 60, 255}; break; }
@@ -517,7 +538,7 @@ void Renderer::drawInspect(const World& w, const View& v, int x, int y, int ww, 
       if (ni->capacityMJ > 0) { std::snprintf(buf, sizeof buf, "STORED %.1f/%.0f MJ", ni->storedMJ, ni->capacityMJ); text(x + 10, ty, buf, 1, dim); ty += 12; }
     } else if (proto(e->kind).power != PW_POLE) { text(x + 10, ty, "NOT IN ANY POLE AREA", 1, dim); ty += 12; }
   }
-  if (e->kind == E_FURNACE || e->kind == E_ASSEMBLER) {
+  if (isFurnace(e->kind) || e->kind == E_ASSEMBLER) {
     float need = e->recipe ? e->recipe->timeSec : 1.0f; float frac = e->progress / (e->kind == E_ASSEMBLER ? need : need);
     fill(x + 10, ty, ww - 20, 7, SDL_Color{30, 38, 50, 255}); fill(x + 10, ty, (int)((ww - 20) * std::min(1.0f, frac)), 7, SDL_Color{90, 200, 255, 255}); ty += 12;
   }

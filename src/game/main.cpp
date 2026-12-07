@@ -45,6 +45,12 @@ static void buildDemo(World& world, int icx, int icy) {
     for (int gy : {icy - 8, icy - 6}) { int g = world.place(E_GENERATOR, x0 + 11, gy, D_E); if (g >= 0) world.entities()[g].inv[0] = {I_COAL, 40}; }
     world.place(E_SOLAR, x0 + 11, icy - 2, D_E); world.place(E_ACCUMULATOR, x0 + 11, icy - 4, D_E);   // pole at (x0+10, icy-7) is too far: tie them in
     world.place(E_POLE, x0 + 10, icy - 3, D_E);
+    // electric line: drill -> electric furnace -> inserter -> chest, on a medium pole
+    for (int j = 0; j < 3; j++) for (int i = 0; i < 3; i++) { Tile& t = world.tile(x0 + 15 + i, icy - 8 + j); t.ore = I_IRON_ORE; t.oreAmount = 4000; t.deco = DECO_NONE; }
+    world.place(E_ELECTRIC_DRILL, x0 + 15, icy - 8, D_E);
+    world.place(E_ELECTRIC_FURNACE, x0 + 18, icy - 8, D_E);
+    world.place(E_MEDIUM_POLE, x0 + 17, icy - 5, D_E); world.place(E_POLE, x0 + 21, icy - 6, D_E);
+    world.place(E_INSERTER, x0 + 21, icy - 7, D_E); world.place(E_CHEST, x0 + 22, icy - 7, D_E);
     world.place(E_POLE, x0 + 4, icy + 3, D_E); world.place(E_POLE, x0 + 3, icy + 7, D_E);
     world.place(E_POLE, x0 + 7, icy + 7, D_E); world.place(E_POLE, x0 + 2, icy + 9, D_E);
   }

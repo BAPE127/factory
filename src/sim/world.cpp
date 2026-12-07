@@ -8,6 +8,8 @@ static constexpr float DT = 1.0f / TICKS_PER_SEC;
 static constexpr float FURNACE_MW = 0.09f;      // stone furnace, MJ/s
 static constexpr float BURNER_DRILL_MW = 0.15f; // MJ/s
 static constexpr float BURNER_DRILL_RATE = 0.25f;  // ore/s
+static constexpr float ELECTRIC_DRILL_RATE = 0.5f; // ore/s
+static constexpr float ELECTRIC_FURNACE_SPEED = 2.0f;
 static constexpr int INSERTER_HALF = 36;        // ticks per half swing (1.2s cycle)
 static constexpr float ASSEMBLER_SPEED = 0.5f;
 static constexpr int FUEL_CAP = 5;
@@ -69,6 +71,14 @@ int World::place(EntityKind k, int x, int y, Dir d) {
 
 void World::drillOutput(const Entity& e, int& ox, int& oy) {
   const Footprint f = footprint(e.kind);
+  if (f.w == 3) {   // 3x3 drill: the middle tile of the front edge
+    switch (e.dir) {
+      case D_E: ox = e.x + 3; oy = e.y + 1; return;
+      case D_S: ox = e.x + 1; oy = e.y + 3; return;
+      case D_W: ox = e.x - 1; oy = e.y + 1; return;
+      default: ox = e.x + 1; oy = e.y - 1; return;
+    }
+  }
   switch (e.dir) {   // the corner tile just outside the footprint; 90-degree rotations of each other
     case D_E: ox = e.x + f.w; oy = e.y; break;
     case D_S: ox = e.x + f.w - 1; oy = e.y + f.h; break;
@@ -286,8 +296,8 @@ bool World::machineAccepts(const Entity& e, ItemId it) const {
       return d.fuelMJ > 0 && count(e, it) < FUEL_CAP;
     case E_GENERATOR:
       return d.fuelMJ > 0 && count(e, it) < FUEL_CAP * 2;
-    case E_FURNACE: {
-      if (d.fuelMJ > 0 && count(e, it) < FUEL_CAP && (e.inv[2].n == 0 || e.inv[2].item == it)) return true;
+    case E_FURNACE: case E_ELECTRIC_FURNACE: {
+      if (e.kind == E_FURNACE && d.fuelMJ > 0 && count(e, it) < FUEL_CAP && (e.inv[2].n == 0 || e.inv[2].item == it)) return true;
       if (!smeltingFor(it)) return false;
       return (e.inv[0].n == 0 || e.inv[0].item == it) && e.inv[0].n < MACHINE_INPUT_CAP;
     }
@@ -309,7 +319,7 @@ bool World::machineAccepts(const Entity& e, ItemId it) const {
 template <class F> static int outputSlot(const Entity& e, F ok) {
   int lo = 0, hi = 0;
   switch (e.kind) {
-    case E_FURNACE: lo = 1; hi = 2; break;
+    case E_FURNACE: case E_ELECTRIC_FURNACE: lo = 1; hi = 2; break;
     case E_ASSEMBLER: lo = 3; hi = 5; break;
     case E_CHEST: lo = 0; hi = e.nInv; break;
     default: return -1;
@@ -321,7 +331,8 @@ template <class F> static int outputSlot(const Entity& e, F ok) {
 // ---------------------------------------------------------------- drills
 void World::stepDrills() {
   for (auto& e : ents_) {
-    if (!e.alive || e.kind != E_BURNER_DRILL) continue;
+    if (!e.alive || !isDrill(e.kind)) continue;
+    const bool electric = proto(e.kind).power == PW_CONSUMER;
     const Footprint fp = footprint(e.kind);
     e.working = false; e.status = MS_NO_ORE;
     // next footprint tile (round robin) that still has ore
@@ -332,14 +343,21 @@ void World::stepDrills() {
       if (c.ore != I_NONE && c.oreAmount > 0) { t = &c; ti = idx; }
     }
     if (!t) continue;
-    if (e.fuelMJ <= 0 && e.inv[0].n) {
-      consumed[e.inv[0].item]++;
-      e.fuelMJ += itemDef(e.inv[0].item).fuelMJ; takeFrom(e, e.inv[0].item, 1);
+    if (electric) {
+      if (e.mineProgress < 1.0f) e.demandKJ = proto(e.kind).drawKW * DT;   // a blocked drill draws nothing
+      if (e.sat <= 0) { e.status = MS_NO_POWER; continue; }
+      e.working = true; e.status = e.sat < 0.99f ? MS_LOW_POWER : MS_WORKING;
+      if (e.mineProgress < 1.0f) e.mineProgress += ELECTRIC_DRILL_RATE * DT * e.sat;
+    } else {
+      if (e.fuelMJ <= 0 && e.inv[0].n) {
+        consumed[e.inv[0].item]++;
+        e.fuelMJ += itemDef(e.inv[0].item).fuelMJ; takeFrom(e, e.inv[0].item, 1);
+      }
+      if (e.fuelMJ <= 0) { e.status = MS_NO_FUEL; continue; }
+      e.fuelMJ -= BURNER_DRILL_MW * DT;
+      e.working = true; e.status = MS_WORKING;
+      e.mineProgress += BURNER_DRILL_RATE * DT;
     }
-    if (e.fuelMJ <= 0) { e.status = MS_NO_FUEL; continue; }
-    e.fuelMJ -= BURNER_DRILL_MW * DT;
-    e.working = true; e.status = MS_WORKING;
-    e.mineProgress += BURNER_DRILL_RATE * DT;
     if (e.mineProgress >= 1.0f) {
       int ox, oy; drillOutput(e, ox, oy);
       Entity* out = entityAt(ox, oy);
@@ -361,7 +379,8 @@ void World::stepDrills() {
 void World::stepMachines() {
   for (auto& e : ents_) {
     if (!e.alive) continue;
-    if (e.kind == E_FURNACE) {
+    if (isFurnace(e.kind)) {
+      const bool elec = e.kind == E_ELECTRIC_FURNACE;
       e.working = false; e.status = MS_NO_INPUT;
       if (!e.recipe && e.inv[0].n) e.recipe = smeltingFor(e.inv[0].item);
       if (!e.recipe) continue;
@@ -369,11 +388,17 @@ void World::stepMachines() {
       bool haveIn = e.inv[0].n >= r->in[0].n && e.inv[0].item == r->in[0].item;
       bool outOk = e.inv[1].n == 0 || (e.inv[1].item == r->out[0].item && e.inv[1].n + r->out[0].n <= itemDef(r->out[0].item).stack);
       if (e.progress == 0 && !(haveIn && outOk)) { e.status = haveIn ? MS_OUTPUT_FULL : MS_NO_INPUT; if (!e.inv[0].n) e.recipe = nullptr; continue; }
-      if (e.fuelMJ <= 0 && e.inv[2].n) { consumed[e.inv[2].item]++; e.fuelMJ += itemDef(e.inv[2].item).fuelMJ; takeFrom(e, e.inv[2].item, 1); }
-      if (e.fuelMJ <= 0) { e.status = MS_NO_FUEL; continue; }
+      if (elec) {
+        e.demandKJ = proto(e.kind).drawKW * DT;
+        if (e.sat <= 0) { e.status = MS_NO_POWER; continue; }
+      } else {
+        if (e.fuelMJ <= 0 && e.inv[2].n) { consumed[e.inv[2].item]++; e.fuelMJ += itemDef(e.inv[2].item).fuelMJ; takeFrom(e, e.inv[2].item, 1); }
+        if (e.fuelMJ <= 0) { e.status = MS_NO_FUEL; continue; }
+      }
       if (e.progress == 0) { takeFrom(e, r->in[0].item, r->in[0].n); consumed[r->in[0].item] += r->in[0].n; }
-      e.fuelMJ -= FURNACE_MW * DT; e.working = true; e.status = MS_WORKING;
-      e.progress += DT;
+      e.working = true; e.status = MS_WORKING;
+      if (elec) { e.progress += DT * ELECTRIC_FURNACE_SPEED * e.sat; if (e.sat < 0.99f) e.status = MS_LOW_POWER; }
+      else { e.fuelMJ -= FURNACE_MW * DT; e.progress += DT; }
       if (e.progress >= r->timeSec) {
         e.progress = 0;
         e.inv[1] = {r->out[0].item, (uint16_t)(e.inv[1].n + r->out[0].n)};

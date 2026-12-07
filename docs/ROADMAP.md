@@ -60,6 +60,9 @@ Legend: [x] done and tested · [~] written, NOT yet compiled/tested · [ ] not s
 - [x] P2 solar panel (3x3, 42 kW flat average - NO day/night cycle yet) and accumulator (2x2, 5 MJ, 300 kW limit):
       charge from surplus (generators burn extra fuel to charge them), discharge on deficit, both rate- and
       capacity-limited, tested. Accumulator recipe is simplified (circuits instead of batteries) until fluids/chemistry.
+- [x] P3 electric mining drill (3x3, 90 kW, 0.5 ore/s, drops on the middle of its front edge), electric furnace (3x3,
+      180 kW, speed 2, takes no fuel - an inserter will not push coal into it), medium pole (wire 9, 7x7 area; wire
+      to a small pole is min(7.5, 9) = 7.5 as in Factorio). Medium pole recipe omits iron sticks.
 ## Phases 5–11
 - [ ] Not started: electricity, fluids/oil, trains, robots/blueprints, enemies/pollution/military,
       circuits, modules, nuclear, research tree, rocket, saves, audio, art, packaging, device QA.

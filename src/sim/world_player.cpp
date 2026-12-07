@@ -108,7 +108,7 @@ World::PlaceStatus World::placeStatus(EntityKind k, int cx, int cy, Dir d) const
     if (isTree(t.deco) || t.deco == DECO_BOULDER) return PLACE_BLOCKED;   // clear it by hand first
     if (t.ore != I_NONE && t.oreAmount > 0) ore = true;
   }
-  if (k == E_BURNER_DRILL && !ore) return PLACE_NEEDS_ORE;
+  if (isDrill(k) && !ore) return PLACE_NEEDS_ORE;
   if (!isBelt(k)) {  // walkable belts may be built under the engineer; everything else may not
     float ox = std::max(0.0f, std::min(player.x + PLAYER_HALF, ax + (float)fp.w) - std::max(player.x - PLAYER_HALF, (float)ax));
     float oy = std::max(0.0f, std::min(player.y + PLAYER_HALF, ay + (float)fp.h) - std::max(player.y - PLAYER_HALF, (float)ay));
@@ -173,8 +173,8 @@ bool World::playerInteract(int x, int y) {
   };
   switch (e->kind) {
     case E_BURNER_DRILL: case E_GENERATOR: topUpFuel(e->inv[0]); break;
-    case E_FURNACE: {
-      topUpFuel(e->inv[2]);
+    case E_FURNACE: case E_ELECTRIC_FURNACE: {
+      if (e->kind == E_FURNACE) topUpFuel(e->inv[2]);
       for (ItemId ore : {I_IRON_ORE, I_COPPER_ORE, I_STONE, I_IRON_PLATE}) {
         if (!inv.count(ore) || (e->inv[0].n && e->inv[0].item != ore)) continue;
         int got = inv.remove(ore, std::min(20 - (int)e->inv[0].n, inv.count(ore)));

@@ -15,6 +15,7 @@ static const ItemDef kItems[I_COUNT] = {
   {"underground-belt", 50, 0}, {"splitter", 50, 0},
   {"long-handed-inserter", 50, 0}, {"fast-inserter", 50, 0}, {"filter-inserter", 50, 0},
   {"small-electric-pole", 50, 0}, {"steam-generator", 10, 0}, {"solar-panel", 50, 0}, {"accumulator", 50, 0},
+  {"medium-electric-pole", 50, 0}, {"electric-mining-drill", 50, 0}, {"electric-furnace", 50, 0},
 };
 const ItemDef& itemDef(ItemId id) { return kItems[id]; }
 
@@ -47,6 +48,10 @@ static const std::vector<Recipe> kRecipes = {
   {"solar-panel", 10.0f, {{I_STEEL_PLATE,5},{I_CIRCUIT,15},{I_COPPER_PLATE,5}}, 3, {{I_ITEM_SOLAR,1}}, 1, false},
   // simplified: the real recipe needs batteries (sulfuric acid); circuits stand in until fluids exist
   {"accumulator", 10.0f, {{I_IRON_PLATE,2},{I_CIRCUIT,5}}, 2, {{I_ITEM_ACCUMULATOR,1}}, 1, false},
+  // simplified: the real medium pole also needs iron sticks, which are not modelled
+  {"medium-electric-pole", 0.5f, {{I_STEEL_PLATE,2},{I_COPPER_PLATE,2}}, 2, {{I_ITEM_MEDIUM_POLE,1}}, 1, false},
+  {"electric-mining-drill", 2.0f, {{I_CIRCUIT,3},{I_IRON_GEAR,5},{I_IRON_PLATE,10}}, 3, {{I_ITEM_ELECTRIC_DRILL,1}}, 1, false},
+  {"electric-furnace", 5.0f, {{I_STEEL_PLATE,10},{I_CIRCUIT,5},{I_STONE_BRICK,10}}, 3, {{I_ITEM_ELECTRIC_FURNACE,1}}, 1, false},
   {"assembling-machine", 0.5f, {{I_CIRCUIT,3},{I_IRON_GEAR,5},{I_IRON_PLATE,9}}, 3, {{I_ITEM_ASSEMBLER,1}}, 1, false},
 };
 const std::vector<Recipe>& recipes() { return kRecipes; }
@@ -81,6 +86,9 @@ const Proto kProtos[] = {
   {"STEAM GENERATOR",       I_ITEM_GENERATOR,    2, 2, 1,  0,  0, 0, PW_GENERATOR,900, 0, 0, false},
   {"SOLAR PANEL",           I_ITEM_SOLAR,        3, 3, 0,  0,  0, 0, PW_SOLAR,    42, 0, 0, false},
   {"ACCUMULATOR",           I_ITEM_ACCUMULATOR,  2, 2, 0,  0,  0, 0, PW_ACCUMULATOR, 300, 0, 0, false},
+  {"MEDIUM ELECTRIC POLE",  I_ITEM_MEDIUM_POLE,  1, 1, 0,  0,  0, 0, PW_POLE,     0, 9.0f, 3.5f, false},
+  {"ELECTRIC DRILL",        I_ITEM_ELECTRIC_DRILL,3, 3, 0,  0,  0, 0, PW_CONSUMER, 90, 0, 0, false},
+  {"ELECTRIC FURNACE",      I_ITEM_ELECTRIC_FURNACE,3,3, 3,  0,  0, 0, PW_CONSUMER, 180, 0, 0, false},
 };
 static_assert(sizeof(kProtos) / sizeof(kProtos[0]) == E_COUNT, "kProtos must have one row per EntityKind");
 

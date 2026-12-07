@@ -567,14 +567,18 @@ Canvas itemIcon(ItemId it, int S) {
       c.rect((int)(3 * k), (int)(3 * k), (int)(3.2f * k), (int)(3 * k), C(24, 26, 32)); c.rect((int)(3 * k), (int)(3 * k), (int)(3.2f * k), 1, C(90, 94, 106));
       c.rect((int)(1.5f * k), (int)(2 * k), (int)(1 * k), 1, C(236, 200, 80)); c.rect((int)(7 * k), (int)(6.5f * k), (int)(1 * k), 1, C(236, 200, 80));
       break;
+    case I_ITEM_ELECTRIC_DRILL:
     case I_ITEM_DRILL:
       c.bevel((int)(1 * k), (int)(1.5f * k), (int)(8 * k), (int)(7.5f * k), C(78, 82, 92), C(138, 144, 158), C(44, 47, 54));
       c.disc(m - 0.4f * k, m, 2.8f * k, C(176, 134, 56)); c.disc(m - 0.4f * k, m, 2.0f * k, C(18, 18, 22));
       c.disc(m - 0.4f * k, m, 1.0f * k, C(210, 214, 224)); c.rect((int)(7 * k), (int)(2 * k), (int)(1.6f * k), (int)(1.6f * k), C(180, 100, 60));
+      if (it == I_ITEM_ELECTRIC_DRILL) { c.rect((int)(1 * k), (int)(7.4f * k), (int)(8 * k), (int)(1.2f * k), C(70, 160, 255)); }
       break;
+    case I_ITEM_ELECTRIC_FURNACE:
     case I_ITEM_FURNACE:
       c.bevel((int)(1 * k), (int)(1.5f * k), (int)(8 * k), (int)(7 * k), C(158, 144, 126), C(212, 198, 176), C(84, 74, 64));
       c.disc(m, m - 0.3f * k, 2.4f * k, C(30, 20, 16)); c.disc(m, m - 0.3f * k, 1.7f * k, C(255, 140, 40)); c.disc(m, m - 0.2f * k, 0.8f * k, C(255, 230, 120));
+      if (it == I_ITEM_ELECTRIC_FURNACE) { c.rect((int)(1 * k), (int)(7.2f * k), (int)(8 * k), (int)(1.3f * k), C(70, 160, 255)); c.disc(m, m - 0.3f * k, 1.6f * k, C(90, 190, 255)); }
       break;
     case I_ITEM_FAST_BELT: case I_ITEM_EXPRESS_BELT:
     case I_ITEM_BELT:
@@ -590,9 +594,11 @@ Canvas itemIcon(ItemId it, int S) {
       c.blob(4 * k, 6.5f * k, 1.3f * k, 0, 2, C(150, 100, 20), C(236, 186, 50), C(255, 238, 150));
       if (it != I_ITEM_INSERTER) { Col dc = it == I_ITEM_LONG_INSERTER ? C(230, 70, 60) : it == I_ITEM_FAST_INSERTER ? C(70, 140, 235) : C(150, 90, 210); c.disc(8 * k, 2.2f * k, 1.4f * k, dc); }
       break;
+    case I_ITEM_MEDIUM_POLE:
     case I_ITEM_POLE:
       c.rect((int)(4.2f * k), (int)(1.5f * k), (int)(1.6f * k) + 1, (int)(7.5f * k), C(150, 104, 58)); c.rect((int)(1.5f * k), (int)(2.5f * k), (int)(7 * k), (int)(1 * k) + 1, C(176, 128, 74));
       c.disc(2 * k, 2.3f * k, 0.7f * k, C(200, 220, 228)); c.disc(8 * k, 2.3f * k, 0.7f * k, C(200, 220, 228));
+      if (it == I_ITEM_MEDIUM_POLE) { c.rect((int)(4.2f * k), (int)(1.5f * k), (int)(1.6f * k) + 1, (int)(7.5f * k), C(150, 160, 178)); c.rect((int)(1.5f * k), (int)(4.5f * k), (int)(7 * k), (int)(1 * k) + 1, C(190, 200, 216)); }
       break;
     case I_ITEM_GENERATOR:
       c.bevel((int)(1 * k), (int)(3 * k), (int)(8 * k), (int)(6 * k), C(92, 104, 122), C(150, 164, 186), C(46, 54, 68));

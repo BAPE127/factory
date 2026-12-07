@@ -425,6 +425,61 @@ int main() {
       CHECK(b.entities()[bacc].charge < 1.0f);                                                                 // drained
       CHECK(b.entities()[ba].sat > 0.5f && b.entities()[ba].sat < 0.6f);                                       // 42/75 = 0.56
     }
+    { // electric drill, electric furnace, medium pole
+      Entity de; de.kind = E_ELECTRIC_DRILL; de.x = 10; de.y = 10; int ox, oy;
+      de.dir = D_E; World::drillOutput(de, ox, oy); CHECK(ox == 13 && oy == 11);
+      de.dir = D_S; World::drillOutput(de, ox, oy); CHECK(ox == 11 && oy == 13);
+      de.dir = D_W; World::drillOutput(de, ox, oy); CHECK(ox == 9 && oy == 11);
+      de.dir = D_N; World::drillOutput(de, ox, oy); CHECK(ox == 11 && oy == 9);
+      World w(40, 20, 1);
+      for (int j = 0; j < 3; j++) for (int i = 0; i < 3; i++) { w.tile(5 + i, 5 + j).ore = I_IRON_ORE; w.tile(5 + i, 5 + j).oreAmount = 1000; }
+      w.player.inv.add(I_ITEM_ELECTRIC_DRILL, 1); w.setPlayerPos(12.5f, 10.5f);
+      CHECK(w.placeStatus(E_ELECTRIC_DRILL, 15, 5) == World::PLACE_NEEDS_ORE);
+      CHECK(w.placeStatus(E_ELECTRIC_DRILL, 6, 6) == World::PLACE_OK);              // 3x3 centred on the cursor
+      int dr = w.place(E_ELECTRIC_DRILL, 5, 5, D_E);                                // drops on (8,6)
+      int ch = w.place(E_CHEST, 8, 6, D_E);
+      w.place(E_POLE, 4, 9, D_E); w.place(E_POLE, 8, 9, D_E);
+      int g = w.place(E_GENERATOR, 9, 8, D_E); World::insertInto(w.entities()[g], I_COAL, 5);
+      w.run(60 * 60);
+      int got = World::count(w.entities()[ch], I_IRON_ORE);
+      printf("electric drill: %d ore in 60 s (nominal 30)\n", got);
+      CHECK(got >= 28 && got <= 31);
+      CHECK(w.entities()[dr].status == MS_WORKING);
+      // unpowered drill does nothing
+      World u(20, 20, 1); for (int j = 0; j < 3; j++) for (int i = 0; i < 3; i++) { u.tile(5 + i, 5 + j).ore = I_COAL; u.tile(5 + i, 5 + j).oreAmount = 100; }
+      int ud = u.place(E_ELECTRIC_DRILL, 5, 5, D_E); int uc = u.place(E_CHEST, 8, 6, D_E); u.run(60 * 20);
+      CHECK(World::count(u.entities()[uc], I_COAL) == 0 && u.entities()[ud].status == MS_NO_POWER);
+      // electric furnace: twice the speed, takes no fuel, powered only
+      World f(40, 20, 1);
+      int ef = f.place(E_ELECTRIC_FURNACE, 5, 5, D_E); f.entities()[ef].inv[0] = {I_IRON_ORE, 20};
+      f.step(); CHECK(f.entities()[ef].status == MS_NO_POWER);
+      f.run(60 * 20); CHECK(f.entities()[ef].inv[1].n == 0);                        // no grid: nothing smelted
+      f.place(E_POLE, 4, 4, D_E); int fg = f.place(E_GENERATOR, 3, 2, D_E); World::insertInto(f.entities()[fg], I_COAL, 5);
+      f.run(60 * 16);   // 3.2 s recipe at speed 2 = 1.6 s each -> about 10 plates
+      int plates = f.entities()[ef].inv[1].n;
+      printf("electric furnace: %d plates in 16 s (nominal 10)\n", plates);
+      CHECK(plates >= 9 && plates <= 10);
+      CHECK(f.entities()[ef].fuelMJ == 0);
+      { // an inserter will not push fuel into an electric furnace (it would into a stone furnace)
+        World x(30, 12, 1); int cc = x.place(E_CHEST, 2, 5, D_E); World::insertInto(x.entities()[cc], I_COAL, 10);
+        x.place(E_INSERTER, 3, 5, D_E); int ex = x.place(E_ELECTRIC_FURNACE, 4, 4, D_E);
+        x.place(E_POLE, 3, 6, D_E); int xg = x.place(E_GENERATOR, 1, 7, D_E); World::insertInto(x.entities()[xg], I_COAL, 5);
+        x.run(60 * 20); CHECK(World::count(x.entities()[ex], I_COAL) == 0 && World::count(x.entities()[cc], I_COAL) == 10);
+        World y(30, 12, 1); int cy = y.place(E_CHEST, 2, 5, D_E); World::insertInto(y.entities()[cy], I_COAL, 10);
+        y.place(E_INSERTER, 3, 5, D_E); int sy = y.place(E_FURNACE, 4, 4, D_E);
+        y.place(E_POLE, 3, 6, D_E); int yg = y.place(E_GENERATOR, 1, 7, D_E); World::insertInto(y.entities()[yg], I_COAL, 5);
+        y.run(60 * 20); CHECK(World::count(y.entities()[sy], I_COAL) >= 1);
+      }
+      // medium pole: reach 9 between two mediums, but min(7.5, 9) = 7.5 against a small pole; supply area 7x7
+      World m(60, 12, 1);
+      int a1 = m.place(E_MEDIUM_POLE, 2, 2, D_E), a2 = m.place(E_MEDIUM_POLE, 11, 2, D_E), s1 = m.place(E_POLE, 19, 2, D_E), s2 = m.place(E_POLE, 28, 2, D_E);
+      m.step();
+      CHECK(m.entities()[a1].net == m.entities()[a2].net);          // 9 tiles apart
+      CHECK(m.entities()[a2].net != m.entities()[s1].net);          // 8 tiles from a small pole: out of its 7.5
+      CHECK(m.entities()[s1].net != m.entities()[s2].net);
+      int far = m.place(E_ASSEMBLER, 14, 4, D_E);                   // tile (14,4): 3 from the medium pole at (11,2): inside 7x7, outside a small pole's 5x5
+      m.step(); CHECK(m.entities()[far].net == m.entities()[a2].net);
+    }
     { // underpowering halves throughput; the result does not depend on entity creation order
       auto run = [](int n, bool reverse, uint64_t& gears) {
         World w(100, 12, 1);
