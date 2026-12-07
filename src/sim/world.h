@@ -43,6 +43,10 @@ struct Entity {
   uint8_t mineIdx = 0;                   // drill: next footprint tile to mine from
   ItemId filter = I_NONE;                // filter inserter: the only item it moves (none = idle)
   uint8_t ug = 0, sp = 0, rr[2] = {0, 0}; int32_t link = -1;
+  // Fluids (see world_fluid.cpp): up to 5 fluid boxes; fl = milli-units held, ft = FluidId held (F_NONE when empty).
+  // facc = fractional-rate remainder (pumps), pumped = milli-units pumped since the last 1% of yield was lost,
+  // gen = steam engine: energy it could deliver this tick (kJ).
+  int32_t fl[5] = {0, 0, 0, 0, 0}; uint8_t ft[5] = {0, 0, 0, 0, 0}; int32_t facc = 0; uint32_t pumped = 0; float gen = 0;
   int beltCount() const { return beltN[0] + beltN[1]; }
   // Machines / chests
   Stack inv[8]; int nInv = 0;           // chest/machine input+output storage
@@ -64,7 +68,7 @@ struct BeltGeo { bool curve = false; bool flip = false; int rot = 0; int feeder 
 enum Ground : uint8_t { G_GRASS = 0, G_DARK_GRASS, G_DIRT, G_SAND, G_WATER, G_ROCK, G_COUNT };
 enum Deco : uint8_t { DECO_NONE = 0, DECO_TREE_A, DECO_TREE_B, DECO_TREE_C, DECO_BUSH, DECO_BOULDER, DECO_FLOWERS };
 
-struct Tile { uint8_t ground = 0; uint8_t deco = 0; ItemId ore = I_NONE; uint32_t oreAmount = 0; int32_t ent = -1; };
+struct Tile { uint8_t ground = 0; uint8_t deco = 0; ItemId ore = I_NONE; uint32_t oreAmount = 0; int32_t ent = -1; uint16_t oil = 0; /* crude-oil spot yield in percent (0 = none) */ };
 
 class World {
  public:
@@ -91,7 +95,7 @@ class World {
   // ---- engineer (player) ----
   Player player;
   PlayerInput input;                                  // set by the front end before each step()
-  enum PlaceStatus { PLACE_OK, PLACE_OUT_OF_REACH, PLACE_BLOCKED, PLACE_NO_ITEM, PLACE_NEEDS_ORE, PLACE_BY_PLAYER };
+  enum PlaceStatus { PLACE_OK, PLACE_OUT_OF_REACH, PLACE_BLOCKED, PLACE_NO_ITEM, PLACE_NEEDS_ORE, PLACE_BY_PLAYER, PLACE_NEEDS_OIL, PLACE_NEEDS_WATER };
   PlaceStatus placeStatus(EntityKind k, int x, int y, Dir d = D_E) const;
   bool playerPlace(EntityKind k, int x, int y, Dir d);   // consumes the building item from the inventory
   bool playerRemove(int x, int y);                       // deconstruct: item + contents back to the inventory
@@ -123,6 +127,18 @@ class World {
   uint64_t consumed[I_COUNT] = {};
   double energyGeneratedKJ = 0;   // total electrical energy produced by generators (fuel burned follows this)
 
+  // ---- fluids ----
+  struct PortPos { int ix, iy, ox, oy; uint8_t box; };   // inner tile (inside the footprint) and the outside tile it faces
+  struct FluidLink { int a, ba, b, bb; };                 // two fluid boxes that exchange fluid
+  int portsOf(const Entity& e, PortPos* out) const;       // world-space ports of a fluid entity (rotated by its direction)
+  int fluidCap(const Entity& e, int box) const;           // capacity in milli-units right now (0 = box closed / unused)
+  FluidId fluidFilter(const Entity& e, int box) const;    // fluid the box is restricted to (F_NONE = any)
+  uint8_t pipeMask(const Entity& e) const;                // pipe / underground: bit i set if connected toward Dir i
+  const std::vector<FluidLink>& fluidLinks() { if (fluidDirty_) rebuildFluids(); return flinks_; }
+  void setRecipe(Entity& e, const Recipe* r);             // sets a machine recipe; fluid in its boxes is discarded
+  uint64_t fluidProduced[F_COUNT] = {};                   // milli-units made by pumps, pumpjacks, boilers, refineries, plants
+  uint64_t fluidConsumed[F_COUNT] = {};                   // milli-units used by boilers, engines, refineries, plants
+
   // ---- electricity ----
   struct NetInfo { std::vector<int> members; float demandKW = 0, supplyKW = 0, satisfaction = 0, storedMJ = 0, capacityMJ = 0; int poles = 0; };
   const NetInfo* netOf(const Entity& e) const { return e.net >= 0 && e.net < (int)nets_.size() ? &nets_[e.net] : nullptr; }
@@ -132,6 +148,9 @@ class World {
 
  private:
   void stepPlayer();
+  void rebuildFluids();
+  void stepFluidMachines();   // pumps, pumpjacks, boilers
+  void stepFluidFlow();       // pipes, tanks and ports equalise
   void stepPower();
   void rebuildPower();
   void stepBelts();
@@ -149,6 +168,7 @@ class World {
   std::vector<int> freeList_;
   std::vector<int> beltOrder_; bool beltDirty_ = true;
   std::vector<std::pair<int, int>> wires_;
+  std::vector<FluidLink> flinks_; std::vector<uint8_t> fdeg_; std::vector<int32_t> fdelta_; bool fluidDirty_ = true;
   std::vector<NetInfo> nets_; bool powerDirty_ = true, testFreePower_ = false;
 };
 

@@ -10,12 +10,15 @@ enum ItemId : uint8_t {
   I_NONE = 0, I_IRON_ORE, I_COPPER_ORE, I_COAL, I_STONE, I_WOOD,
   I_IRON_PLATE, I_COPPER_PLATE, I_STONE_BRICK, I_IRON_GEAR, I_COPPER_CABLE,
   I_CIRCUIT, I_STEEL_PLATE, I_RED_SCIENCE,
+  I_PLASTIC, I_SULFUR, I_SOLID_FUEL, I_ADV_CIRCUIT,
   // placeable building items
   I_ITEM_DRILL, I_ITEM_FURNACE, I_ITEM_BELT, I_ITEM_INSERTER, I_ITEM_CHEST, I_ITEM_ASSEMBLER,
   I_ITEM_FAST_BELT, I_ITEM_EXPRESS_BELT, I_ITEM_UNDERGROUND, I_ITEM_SPLITTER,
   I_ITEM_LONG_INSERTER, I_ITEM_FAST_INSERTER, I_ITEM_FILTER_INSERTER,
   I_ITEM_POLE, I_ITEM_GENERATOR, I_ITEM_SOLAR, I_ITEM_ACCUMULATOR,
   I_ITEM_MEDIUM_POLE, I_ITEM_ELECTRIC_DRILL, I_ITEM_ELECTRIC_FURNACE,
+  I_ITEM_PIPE, I_ITEM_PIPE_UG, I_ITEM_OFFSHORE_PUMP, I_ITEM_TANK, I_ITEM_PUMPJACK,
+  I_ITEM_BOILER, I_ITEM_ENGINE, I_ITEM_REFINERY, I_ITEM_CHEM_PLANT,
   I_COUNT
 };
 
@@ -24,13 +27,24 @@ const ItemDef& itemDef(ItemId id);
 
 struct Stack { ItemId item = I_NONE; uint16_t n = 0; };
 
+// Fluids live in pipes and machine fluid boxes, never as items. Amounts are whole units in recipes and
+// milli-units (1/1000 unit) inside the simulation.
+enum FluidId : uint8_t { F_NONE = 0, F_WATER, F_CRUDE, F_HEAVY, F_LIGHT, F_PETROLEUM, F_LUBRICANT, F_STEAM, F_COUNT };
+struct FluidInfo { const char* name; uint32_t rgb; };
+const FluidInfo& fluidInfo(FluidId f);
+struct FluidStack { FluidId f = F_NONE; uint16_t n = 0; uint8_t box = 0; };   // box: machine fluid box (inputs 0..1, outputs 2..4)
+
 struct Recipe {
   const char* name;
   float timeSec;               // crafting time at speed 1.0
   Stack in[3];  int nIn;
   Stack out[2]; int nOut;
   bool smelting;               // furnace recipe vs assembler recipe
+  uint8_t cat = 0;             // RC_*: which machine runs it (smelting recipes use furnaces)
+  FluidStack fin[2] = {}; int nFin = 0;     // fluid inputs  (assembler, chemical plant, refinery)
+  FluidStack fout[3] = {}; int nFout = 0;   // fluid outputs (chemical plant, refinery)
 };
+enum RecipeCat : uint8_t { RC_ASSEMBLE = 0, RC_CHEM = 1, RC_REFINE = 2 };
 const std::vector<Recipe>& recipes();
 const Recipe* smeltingFor(ItemId input);
 const Recipe* recipeByName(const std::string& n);
@@ -41,10 +55,11 @@ enum EntityKind : uint8_t {
   E_LONG_INSERTER, E_FAST_INSERTER, E_FILTER_INSERTER,
   E_POLE, E_GENERATOR, E_SOLAR, E_ACCUMULATOR,
   E_MEDIUM_POLE, E_ELECTRIC_DRILL, E_ELECTRIC_FURNACE,
+  E_PIPE, E_PIPE_UG, E_OFFSHORE_PUMP, E_TANK, E_PUMPJACK, E_BOILER, E_STEAM_ENGINE, E_REFINERY, E_CHEM_PLANT,
   E_COUNT
 };
 
-enum PowerRole : uint8_t { PW_NONE = 0, PW_CONSUMER, PW_GENERATOR, PW_SOLAR, PW_ACCUMULATOR, PW_POLE };
+enum PowerRole : uint8_t { PW_NONE = 0, PW_CONSUMER, PW_GENERATOR, PW_SOLAR, PW_ACCUMULATOR, PW_POLE, PW_STEAM };
 
 // One row per entity kind: everything that differs between kinds and is not behaviour code.
 struct Proto {
@@ -70,10 +85,20 @@ inline bool isBelt(EntityKind k) { return proto(k).belt; }
 inline int beltSpeed(EntityKind k) { return proto(k).beltSpeed ? proto(k).beltSpeed : 8; }
 struct Footprint { int w, h; };
 inline Footprint footprint(EntityKind k) { return {proto(k).w, proto(k).h}; }
+// Machines that run a recipe from their item inventory (slots 0..2 in, 3..4 out) and fluid boxes.
+inline bool isCrafter(EntityKind k) { return k == E_ASSEMBLER || k == E_CHEM_PLANT || k == E_REFINERY; }
 inline bool isInserter(EntityKind k) { return proto(k).swingHalf != 0; }
 // ticks per half swing (full pick-and-drop cycle = 2x): basic 1.2 s, long 0.93 s, fast/filter 0.47 s
 inline int inserterHalf(EntityKind k) { return proto(k).swingHalf; }
 inline int inserterReach(EntityKind k) { return proto(k).reach; }   // tiles to the pickup / drop tile
 inline ItemId itemForEntity(EntityKind k) { return proto(k).item; } // building item consumed/refunded by placement
+
+// ---- fluid boxes. Ports are given for a machine facing east and rotate with its direction.
+// Footprints of fluid machines are square, so a port is (inner tile, outward vector) in an n x n frame.
+struct FluidPort { int8_t lx, ly, ox, oy; uint8_t box; };
+enum FluidMode : uint8_t { FM_IN = 1, FM_OUT = 2, FM_BOTH = 3 };
+struct FluidDef { uint8_t n; uint8_t nBox; uint16_t capU[5]; uint8_t mode[5]; uint8_t nPorts; FluidPort ports[8]; };
+const FluidDef* fluidDef(EntityKind k);      // nullptr for non-fluid entities
+const std::vector<const Recipe*>& machineRecipes(EntityKind k);   // recipes a machine kind can be set to
 
 }  // namespace ff

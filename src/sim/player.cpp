@@ -46,7 +46,7 @@ void Player::giveStarterKit(bool rich) {
 const std::vector<const Recipe*>& handRecipes() {
   static std::vector<const Recipe*> v = [] {
     std::vector<const Recipe*> r;
-    for (auto& x : recipes()) if (!x.smelting) r.push_back(&x);
+    for (auto& x : recipes()) if (!x.smelting && x.cat == RC_ASSEMBLE && x.nFin == 0) r.push_back(&x);
     return r;
   }();
   return v;

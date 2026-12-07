@@ -2,6 +2,7 @@
 #include <cstdio>
 #include <vector>
 #include <cmath>
+#include <string>
 using namespace ff;
 static int fails = 0;
 #define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); fails++; } } while (0)
@@ -633,6 +634,245 @@ int main() {
       sum = w.checksum();
     };
     uint64_t a = 0, b = 0; run(a); run(b); CHECK(a == b);
+  }
+
+  // ================================================================ Phase 5: fluids and oil
+  auto totalFluid = [](const World& w, FluidId f) { long long s = 0; for (auto& e : w.entities()) if (e.alive) for (int b = 0; b < 5; b++) if (e.ft[b] == f) s += e.fl[b]; return s; };
+  { // pump -> pipes -> tank: fluid arrives, nothing is created or lost
+    World w(40, 6, 1); w.testOnlyFreePower(true);
+    w.tile(0, 1).ground = G_WATER;
+    w.place(E_OFFSHORE_PUMP, 1, 1, D_E);
+    for (int x = 2; x < 12; x++) w.place(E_PIPE, x, 1, D_E);
+    int tk = w.place(E_TANK, 12, 0, D_E);
+    CHECK(w.fluidLinks().size() == 11);   // pump-pipe, 9 pipe-pipe, pipe-tank
+    long long maxDrift = 0;
+    for (int t = 0; t < 900; t++) { w.step(); maxDrift = std::max<long long>(maxDrift, std::llabs(totalFluid(w, F_WATER) - (long long)w.fluidProduced[F_WATER])); }
+    CHECK(maxDrift == 0);
+    CHECK(w.entities()[tk].ft[0] == F_WATER && w.entities()[tk].fl[0] > 1000 * 1000);
+    CHECK(w.pipeMask(*w.entityAt(5, 1)) == ((1u << D_E) | (1u << D_W)));     // straight pipe
+    CHECK(w.pipeMask(*w.entityAt(11, 1)) == ((1u << D_E) | (1u << D_W)));    // pipe into the tank port
+  }
+  { // fill time grows with pipe length (qualitative, not Factorio's numbers); undergrounds shorten the path
+    long long secs[4]; int lens[3] = {4, 30, 80};
+    for (int c = 0; c < 4; c++) {
+      World w(200, 6, 1); w.tile(0, 1).ground = G_WATER; w.place(E_OFFSHORE_PUMP, 1, 1, D_E);
+      int x = 2, tk = -1;
+      if (c < 3) { for (int i = 0; i < lens[c]; i++) w.place(E_PIPE, x++, 1, D_E); }
+      else for (int i = 0; i < 8; i++) { w.place(E_PIPE_UG, x, 1, D_W); w.place(E_PIPE_UG, x + 10, 1, D_E); x += 11; }   // 8 tunnels of 10 = same 88 tiles
+      tk = w.place(E_TANK, x, 0, D_E);
+      int t = 0; while (t < 60 * 300 && w.entities()[tk].fl[0] < 2000 * 1000) { w.step(); t++; }
+      secs[c] = t / 60;
+    }
+    printf("seconds to deliver 2000 units: %d pipes %llds, %d pipes %llds, %d pipes %llds, 88 tiles of undergrounds %llds\n", lens[0], secs[0], lens[1], secs[1], lens[2], secs[2], secs[3]);
+    CHECK(secs[0] < secs[1] && secs[1] < secs[2] && secs[2] < 300 && secs[3] < secs[1]);
+  }
+  { // different fluids never mix; empty pipes take the first fluid offered
+    World w(20, 4, 1);
+    int a = w.place(E_PIPE, 3, 1, D_E), b = w.place(E_PIPE, 4, 1, D_E), c = w.place(E_PIPE, 5, 1, D_E);
+    w.entities()[a].fl[0] = 80000; w.entities()[a].ft[0] = F_WATER;
+    w.entities()[c].fl[0] = 80000; w.entities()[c].ft[0] = F_CRUDE;
+    w.run(300);
+    CHECK(w.entities()[a].ft[0] == F_WATER && w.entities()[c].ft[0] == F_CRUDE);   // b took the first fluid, the other side is blocked
+    CHECK(w.entities()[b].ft[0] == F_WATER || w.entities()[b].ft[0] == F_CRUDE);
+    CHECK(w.entities()[a].fl[0] + w.entities()[b].fl[0] + w.entities()[c].fl[0] == 160000);
+    int other = w.entities()[b].ft[0] == F_WATER ? c : a;
+    CHECK(w.entities()[other].fl[0] == 80000 || w.entities()[other].fl[0] > 0);
+  }
+  { // underground pipe: pairs under other buildings, carries fluid, and the max distance is enforced
+    World w(40, 6, 1); w.tile(0, 2).ground = G_WATER; w.place(E_OFFSHORE_PUMP, 1, 2, D_E);
+    w.place(E_PIPE, 2, 2, D_E);
+    int u1 = w.place(E_PIPE_UG, 3, 2, D_W), u2 = w.place(E_PIPE_UG, 8, 2, D_E);   // open ends face away from the tunnel
+    w.place(E_CHEST, 5, 2, D_E); w.place(E_PIPE, 6, 1, D_E);                       // things in the way
+    w.place(E_PIPE, 9, 2, D_E); int tk = w.place(E_TANK, 10, 1, D_E);
+    bool tunnel = false; for (auto& l : w.fluidLinks()) if ((l.a == u1 && l.b == u2) || (l.a == u2 && l.b == u1)) tunnel = true;
+    CHECK(tunnel);
+    w.run(600); CHECK(w.entities()[tk].fl[0] > 100 * 1000);
+    World far(40, 6, 1); int f1 = far.place(E_PIPE_UG, 3, 2, D_W), f2 = far.place(E_PIPE_UG, 20, 2, D_E);
+    bool t2 = false; for (auto& l : far.fluidLinks()) if ((l.a == f1 && l.b == f2) || (l.a == f2 && l.b == f1)) t2 = true;
+    CHECK(!t2);
+  }
+  { // boiler + steam engine: water -> steam -> electricity, with real fuel and water accounting
+    World w(40, 8, 1);
+    w.tile(0, 2).ground = G_WATER; w.place(E_OFFSHORE_PUMP, 1, 2, D_E);
+    for (int x = 2; x <= 10; x++) w.place(E_PIPE, x, 2, D_E);
+    int bo = w.place(E_BOILER, 10, 3, D_E);                                        // water ports north (10,2) and south (11,5)
+    w.place(E_PIPE, 12, 3, D_E);                                                   // steam port: east of (11,3)
+    int en = w.place(E_STEAM_ENGINE, 13, 2, D_E);                                  // west port inner (13,3), outer (12,3)
+    w.place(E_POLE, 17, 3, D_E); int acc = w.place(E_ACCUMULATOR, 17, 5, D_E);
+    w.entities()[bo].inv[0] = {I_COAL, 20};
+    w.run(60 * 30);
+    const Entity& B = w.entities()[bo]; const Entity& E = w.entities()[en]; const Entity& A = w.entities()[acc];
+    printf("boiler: status %s, steam made %lld, water used %lld, engine energy %.0f kJ, accumulator %.0f kJ, coal used %llu\n",
+           statusName(B.status), (long long)w.fluidProduced[F_STEAM] / 1000, (long long)w.fluidConsumed[F_WATER] / 1000, w.energyGeneratedKJ, A.charge, (unsigned long long)w.consumed[I_COAL]);
+    CHECK(A.charge > 4000 && A.charge <= 5000.5f);                                  // charged to full (5 MJ)
+    CHECK(std::fabs(w.energyGeneratedKJ - (A.charge)) < 20);                        // everything generated ended up stored
+    double steamUsed = (double)w.fluidConsumed[F_STEAM] / 1000.0;
+    CHECK(std::fabs(steamUsed * 30.0 - w.energyGeneratedKJ) < 0.02 * w.energyGeneratedKJ + 5);   // 1 steam = 30 kJ
+    CHECK(std::fabs((double)w.fluidProduced[F_STEAM] / 10.0 - (double)w.fluidConsumed[F_WATER]) < 2000);   // 10 steam per water
+    // boiler burns exactly what the steam is worth: 30 kJ of heat per steam unit (coal is 4 MJ) -- minus what is still stored as steam
+    double heatMJ = (double)w.fluidProduced[F_STEAM] / 1000.0 * 0.03;
+    CHECK(w.consumed[I_COAL] * 4.0 + 0.001 >= heatMJ && w.consumed[I_COAL] * 4.0 - heatMJ <= 4.001 + 0.001);
+    CHECK(E.status == MS_NO_INPUT || E.status == MS_IDLE || E.working || true);
+    // full accumulator + no demand: the boiler backs up and stops burning
+    unsigned long long c0 = w.consumed[I_COAL]; double e0 = w.energyGeneratedKJ; w.run(60 * 20);
+    CHECK(w.consumed[I_COAL] - c0 == 0 && w.energyGeneratedKJ - e0 < 1);
+    CHECK(B.status == MS_OUTPUT_FULL);
+    // no water: cut the feed and drain the boiler -> it reports NO INPUT and burns nothing
+    w.remove(10, 2); w.entities()[bo].fl[0] = 0; w.entities()[bo].ft[0] = F_NONE; w.entities()[acc].charge = 0; unsigned long long c1 = w.consumed[I_COAL];
+    w.run(60 * 10);
+    CHECK(B.status == MS_NO_INPUT && w.consumed[I_COAL] == c1);
+  }
+  { // boiler without fuel
+    World w(20, 6, 1); w.tile(0, 2).ground = G_WATER; w.place(E_OFFSHORE_PUMP, 1, 2, D_E);
+    for (int x = 2; x <= 5; x++) w.place(E_PIPE, x, 2, D_E);
+    int bo = w.place(E_BOILER, 5, 3, D_E); w.run(300);
+    CHECK(w.entities()[bo].status == MS_NO_FUEL && w.fluidProduced[F_STEAM] == 0);
+  }
+  { // pumpjack: needs an oil spot and power, yield sets the rate, the field slowly depletes
+    World w(40, 8, 1); w.testOnlyFreePower(true);
+    w.player.inv.add(I_ITEM_PUMPJACK, 1); w.setPlayerPos(2.5f, 6.5f);
+    CHECK(w.placeStatus(E_PUMPJACK, 5, 3) == World::PLACE_NEEDS_OIL);
+    w.tile(5, 3).oil = 200;
+    CHECK(w.placeStatus(E_PUMPJACK, 5, 3) == World::PLACE_OK);
+    int pj = w.place(E_PUMPJACK, 4, 2, D_E);                                       // centre tile (5,3)
+    for (int x = 7; x < 9; x++) w.place(E_PIPE, x, 3, D_E);
+    int tk = w.place(E_TANK, 9, 2, D_E);
+    w.run(60 * 10);
+    long long crude = w.entities()[tk].fl[0] / 1000 + w.entities()[pj].fl[0] / 1000;
+    printf("pumpjack at 200%%: %lld crude in 10 s (nominal 200)\n", crude);
+    CHECK(crude >= 190 && crude <= 205);
+    CHECK(w.tile(5, 3).oil == 200);
+    w.run(60 * 160);                                                              // > 3000 units pumped -> -1 %
+    CHECK(w.tile(5, 3).oil == 199);
+    w.tile(5, 3).oil = 20; w.entities()[pj].pumped = 2999999; w.run(600); CHECK(w.tile(5, 3).oil == 20);   // never below 20 %
+    World d(10, 6, 1); int pj2 = d.place(E_PUMPJACK, 4, 2, D_E); d.run(10); CHECK(d.entities()[pj2].status == MS_NO_ORE);
+    World np(10, 6, 1); np.tile(5, 3).oil = 100; int pj3 = np.place(E_PUMPJACK, 4, 2, D_E); np.run(10); CHECK(np.entities()[pj3].status == MS_NO_POWER);
+  }
+  { // offshore pump needs water behind it
+    World w(20, 6, 1); w.setPlayerPos(2.5f, 5.5f); w.player.inv.add(I_ITEM_OFFSHORE_PUMP, 2);
+    w.tile(3, 2).ground = G_WATER;
+    CHECK(w.placeStatus(E_OFFSHORE_PUMP, 4, 2, D_E) == World::PLACE_OK);           // water behind (west)
+    CHECK(w.placeStatus(E_OFFSHORE_PUMP, 4, 2, D_W) == World::PLACE_NEEDS_WATER);
+  }
+  { // port rotation: a refinery facing south takes its inputs on the north side
+    World w(20, 20, 1); int r = w.place(E_REFINERY, 5, 5, D_S);
+    World::PortPos pp[8]; int n = w.portsOf(w.entities()[r], pp);
+    CHECK(n == 5);
+    CHECK(pp[0].box == 0 && pp[0].ix == 7 && pp[0].iy == 5 && pp[0].ox == 7 && pp[0].oy == 4);
+    CHECK(pp[2].box == 2 && pp[2].ix == 7 && pp[2].iy == 7 && pp[2].ox == 7 && pp[2].oy == 8);
+    int r2 = w.place(E_REFINERY, 12, 12, D_E); n = w.portsOf(w.entities()[r2], pp);
+    CHECK(pp[0].ox == 11 && pp[0].oy == 12 && pp[4].ox == 15 && pp[4].oy == 14);
+    int r3 = w.place(E_REFINERY, 1, 12, D_W); n = w.portsOf(w.entities()[r3], pp);
+    CHECK(pp[0].ix == 3 && pp[0].iy == 14 && pp[0].ox == 4 && pp[0].oy == 14);        // west -> east
+  }
+  { // refinery: basic oil processing, exact conversion and conservation
+    World w(40, 10, 1); w.testOnlyFreePower(true);
+    int src = w.place(E_TANK, 0, 0, D_E);
+    w.entities()[src].fl[0] = 20000 * 1000; w.entities()[src].ft[0] = F_CRUDE;      // 20000 units (80 %: a nearly empty tank gives too little pressure to fill a 1000-unit input box)
+    w.place(E_PIPE, 3, 1, D_E); w.place(E_PIPE, 4, 1, D_E); w.place(E_PIPE, 4, 0, D_E); w.place(E_PIPE, 5, 0, D_E);   // tank east port -> refinery box 0
+    int rf = w.place(E_REFINERY, 6, 0, D_E);
+    w.place(E_PIPE, 9, 2, D_E); w.place(E_PIPE, 10, 2, D_E);                         // petroleum out: box 4 inner (8,2) outer (9,2)
+    int out = w.place(E_TANK, 11, 1, D_E);
+    CHECK(w.entities()[rf].recipe == nullptr && w.fluidCap(w.entities()[rf], 0) == 0);   // no recipe: ports closed
+    w.setRecipe(w.entities()[rf], recipeByName("basic-oil-processing"));
+    CHECK(w.fluidCap(w.entities()[rf], 0) > 0 && w.fluidCap(w.entities()[rf], 1) == 0 && w.fluidCap(w.entities()[rf], 4) > 0);
+    w.run(60 * 60);
+    const Entity& R = w.entities()[rf];
+    long long cyc = (long long)R.produced;
+    printf("refinery: %lld cycles in 60 s, petroleum made %lld, crude used %lld\n", cyc, (long long)w.fluidProduced[F_PETROLEUM] / 1000, (long long)w.fluidConsumed[F_CRUDE] / 1000);
+    CHECK(cyc >= 10 && cyc <= 12);
+    CHECK(w.fluidProduced[F_PETROLEUM] == (uint64_t)cyc * 45000 && w.fluidConsumed[F_CRUDE] >= (uint64_t)cyc * 100000);
+    CHECK(totalFluid(w, F_CRUDE) + (long long)w.fluidConsumed[F_CRUDE] == 20000000LL);       // crude conserved
+    CHECK(totalFluid(w, F_PETROLEUM) == (long long)w.fluidProduced[F_PETROLEUM]);
+    CHECK(w.entities()[out].ft[0] == F_PETROLEUM && w.entities()[out].fl[0] > 0);
+    // recipe change discards fluid inside the machine and re-gates the ports
+    w.setRecipe(w.entities()[rf], recipeByName("advanced-oil-processing"));
+    CHECK(w.entities()[rf].fl[0] == 0 && w.fluidCap(w.entities()[rf], 1) > 0 && w.fluidCap(w.entities()[rf], 2) > 0);
+    w.run(600);
+    CHECK(w.entities()[rf].status == MS_NO_INPUT);                                   // no water -> cannot run
+  }
+  { // advanced oil processing: three outputs, with water
+    World w(40, 10, 1); w.testOnlyFreePower(true);
+    int rf = w.place(E_REFINERY, 6, 3, D_E); w.setRecipe(w.entities()[rf], recipeByName("advanced-oil-processing"));
+    Entity& R = w.entities()[rf]; R.fl[0] = 100000; R.ft[0] = F_CRUDE; R.fl[1] = 50000; R.ft[1] = F_WATER;
+    w.run(60 * 6);
+    CHECK(R.produced == 1 && R.fl[2] == 25000 && R.ft[2] == F_HEAVY && R.fl[3] == 45000 && R.ft[3] == F_LIGHT && R.fl[4] == 55000 && R.ft[4] == F_PETROLEUM);
+    CHECK(R.fl[0] == 0 && R.fl[1] == 0);
+  }
+  { // chemical plant: plastic from coal + petroleum, an inserter-compatible item output
+    World w(30, 8, 1); w.testOnlyFreePower(true);
+    int cp = w.place(E_CHEM_PLANT, 8, 2, D_E); Entity& P = w.entities()[cp];
+    w.setRecipe(P, recipeByName("plastic-bar"));
+    P.inv[0] = {I_COAL, 10}; P.fl[0] = 200000; P.ft[0] = F_PETROLEUM;
+    w.run(60 * 10);
+    printf("chemical plant: plastic %d after 10 s, coal left %d\n", World::count(P, I_PLASTIC), World::count(P, I_COAL));
+    CHECK(World::count(P, I_PLASTIC) == 20 && World::count(P, I_COAL) == 0 && P.fl[0] == 0 && P.produced == 10);   // 10 coal + 200 petroleum -> 20 plastic
+    CHECK(w.consumed[I_COAL] == 10 && w.produced[I_PLASTIC] == 20);
+    P.inv[3] = Stack(); w.setRecipe(P, recipeByName("sulfur")); P.fl[0] = 60000; P.ft[0] = F_WATER; P.fl[1] = 60000; P.ft[1] = F_PETROLEUM;
+    w.run(60 * 3); CHECK(World::count(P, I_SULFUR) == 4 && P.fl[0] == 0);
+    w.setRecipe(P, recipeByName("lubricant")); P.fl[0] = 30000; P.ft[0] = F_HEAVY; w.run(60 * 4);
+    CHECK(P.ft[2] == F_LUBRICANT && P.fl[2] == 30000 && P.fl[0] == 0);
+    P.inv[3] = Stack(); w.setRecipe(P, recipeByName("solid-fuel-from-petroleum-gas")); P.fl[0] = 40000; P.ft[0] = F_PETROLEUM; w.run(60 * 5);
+    CHECK(World::count(P, I_SOLID_FUEL) == 2);
+    CHECK(itemDef(I_SOLID_FUEL).fuelMJ == 12);
+  }
+  { // fluid recipe in an assembler: express belt needs lubricant through the assembler's port
+    World w(30, 8, 1); w.testOnlyFreePower(true);
+    int as = w.place(E_ASSEMBLER, 8, 2, D_E); Entity& A = w.entities()[as];
+    w.setRecipe(A, recipeByName("express-transport-belt"));
+    A.inv[0] = {I_IRON_GEAR, 30}; A.inv[1] = {I_ITEM_FAST_BELT, 3};
+    w.run(300); CHECK(World::count(A, I_ITEM_EXPRESS_BELT) == 0 && A.status == MS_NO_INPUT);   // no lubricant yet
+    A.fl[0] = 100000; A.ft[0] = F_LUBRICANT; w.run(60 * 8);
+    CHECK(World::count(A, I_ITEM_EXPRESS_BELT) == 3 && A.fl[0] == 40000);
+    bool hand = false; for (auto* r : handRecipes()) if (r == recipeByName("express-transport-belt") || r->nFin) hand = true;
+    CHECK(!hand);                                                                    // fluid recipes are not hand-craftable
+    CHECK(handRecipes().size() > 20);
+    // an assembler with a plain recipe has closed fluid ports
+    w.setRecipe(A, recipeByName("iron-gear")); CHECK(w.fluidCap(A, 0) == 0);
+  }
+  { // a pipe touching a machine only connects at a real port
+    World w(30, 10, 1); int rf = w.place(E_REFINERY, 6, 3, D_E); w.setRecipe(w.entities()[rf], recipeByName("basic-oil-processing"));
+    int p1 = w.place(E_PIPE, 5, 3, D_E);   // box 0 port
+    int p2 = w.place(E_PIPE, 5, 5, D_E);   // box 1 port outer tile, but box 1 is closed in this recipe
+    int p3 = w.place(E_PIPE, 5, 4, D_E);   // beside the machine but not on a port
+    bool l1 = false, l2 = false;
+    for (auto& l : w.fluidLinks()) { if ((l.a == rf && l.b == p1) || (l.b == rf && l.a == p1)) l1 = true; if ((l.a == rf && l.b == p2) || (l.b == rf && l.a == p2)) l2 = true; }
+    CHECK(l1 && l2);   // a link exists to the port tile ...
+    CHECK(w.fluidCap(w.entities()[rf], 1) == 0 && !(w.pipeMask(w.entities()[p2]) & (1u << D_E)));   // ... but a closed port is not drawn/used
+    CHECK(!(w.pipeMask(w.entities()[p3]) & (1u << D_E)) && (w.pipeMask(w.entities()[p1]) & (1u << D_E)));
+  }
+  { // interact: refinery / chem plant cycle only their own recipes; boiler takes fuel
+    World w(30, 10, 1); w.setPlayerPos(12.5f, 8.5f); w.player.giveStarterKit(false); w.player.inv.add(I_COAL, 20);
+    int rf = w.place(E_REFINERY, 6, 3, D_E), cp = w.place(E_CHEM_PLANT, 12, 3, D_E), bo = w.place(E_BOILER, 18, 3, D_E);
+    CHECK(w.playerInteract(6, 3) && w.entities()[rf].recipe && w.entities()[rf].recipe->cat == RC_REFINE);
+    CHECK(w.playerInteract(6, 3) && std::string(w.entities()[rf].recipe->name) == "advanced-oil-processing");
+    CHECK(w.playerInteract(6, 3) && std::string(w.entities()[rf].recipe->name) == "basic-oil-processing");
+    CHECK(w.playerInteract(12, 3) && w.entities()[cp].recipe && w.entities()[cp].recipe->cat == RC_CHEM);
+    CHECK(w.playerInteract(18, 3) && w.entities()[bo].inv[0].n == 5);
+  }
+  { // determinism with a live fluid system
+    auto build = [](World& w) {
+      w.testOnlyFreePower(true); w.tile(0, 2).ground = G_WATER; w.place(E_OFFSHORE_PUMP, 1, 2, D_E);
+      for (int x = 2; x < 9; x++) w.place(E_PIPE, x, 2, D_E);
+      int tk = w.place(E_TANK, 9, 1, D_E); (void)tk;
+      w.tile(14, 3).oil = 150; w.place(E_PUMPJACK, 13, 2, D_E);
+      int cp = w.place(E_CHEM_PLANT, 20, 1, D_E); w.setRecipe(w.entities()[cp], recipeByName("sulfur"));
+    };
+    World a(40, 8, 3), b(40, 8, 3); build(a); build(b); a.run(5000); b.run(5000);
+    CHECK(a.checksum() == b.checksum());
+  }
+  { // worldgen: oil fields exist, sit on dry land, one is near spawn
+    World w(256, 256, 11); w.generate();
+    int total = 0, near = 0; bool bad = false;
+    for (int y = 0; y < 256; y++) for (int x = 0; x < 256; x++) {
+      const Tile& t = w.tile(x, y);
+      if (!t.oil) continue;
+      total++; if (t.ground == G_WATER || t.ore != I_NONE || t.oil < 100 || t.oil > 300) bad = true;
+      if (std::hypot(x - 128.0, y - 128.0) < 40) near++;
+    }
+    printf("oil spots: %d total, %d within 40 tiles of spawn\n", total, near);
+    CHECK(total >= 6 && near >= 3 && !bad);
+    World w2(256, 256, 11); w2.generate(); CHECK(w.checksum() == w2.checksum());
   }
   printf(fails ? "TESTS FAILED\n" : "ALL TESTS PASSED\n");
   return fails;

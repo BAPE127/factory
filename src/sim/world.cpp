@@ -66,6 +66,7 @@ int World::place(EntityKind k, int x, int y, Dir d) {
   }
   beltDirty_ = true;
   if (proto(k).power != PW_NONE) powerDirty_ = true;
+  if (fluidDef(k)) fluidDirty_ = true;
   return id;
 }
 
@@ -96,6 +97,7 @@ bool World::remove(int x, int y) {
     const Footprint fp = footprint(en.kind);
     const int ax = en.x, ay = en.y;
     if (proto(en.kind).power != PW_NONE) powerDirty_ = true;
+    if (fluidDef(en.kind)) fluidDirty_ = true;
     for (int j = 0; j < fp.h; j++) for (int i = 0; i < fp.w; i++) tile(ax + i, ay + j).ent = -1;
     ents_[id].alive = false; ents_[id].kind = E_NONE;
     freeList_.push_back(id);
@@ -294,14 +296,14 @@ bool World::machineAccepts(const Entity& e, ItemId it) const {
   switch (e.kind) {
     case E_BURNER_DRILL:
       return d.fuelMJ > 0 && count(e, it) < FUEL_CAP;
-    case E_GENERATOR:
+    case E_GENERATOR: case E_BOILER:
       return d.fuelMJ > 0 && count(e, it) < FUEL_CAP * 2;
     case E_FURNACE: case E_ELECTRIC_FURNACE: {
       if (e.kind == E_FURNACE && d.fuelMJ > 0 && count(e, it) < FUEL_CAP && (e.inv[2].n == 0 || e.inv[2].item == it)) return true;
       if (!smeltingFor(it)) return false;
       return (e.inv[0].n == 0 || e.inv[0].item == it) && e.inv[0].n < MACHINE_INPUT_CAP;
     }
-    case E_ASSEMBLER: {
+    case E_ASSEMBLER: case E_CHEM_PLANT: {
       if (!e.recipe) return false;
       for (int i = 0; i < e.recipe->nIn; i++)
         if (e.recipe->in[i].item == it) return e.inv[i].n < e.recipe->in[i].n * 2 + 1;
@@ -320,7 +322,7 @@ template <class F> static int outputSlot(const Entity& e, F ok) {
   int lo = 0, hi = 0;
   switch (e.kind) {
     case E_FURNACE: case E_ELECTRIC_FURNACE: lo = 1; hi = 2; break;
-    case E_ASSEMBLER: lo = 3; hi = 5; break;
+    case E_ASSEMBLER: case E_CHEM_PLANT: lo = 3; hi = 5; break;
     case E_CHEST: lo = 0; hi = e.nInv; break;
     default: return -1;
   }
@@ -405,32 +407,50 @@ void World::stepMachines() {
         e.produced++; produced[r->out[0].item] += r->out[0].n;
         if (!e.inv[0].n) e.recipe = nullptr;
       }
-    } else if (e.kind == E_ASSEMBLER) {
+    } else if (isCrafter(e.kind)) {
       e.working = false; e.status = MS_NO_RECIPE;
       if (!e.recipe) continue;
       const Recipe* r = e.recipe;
+      const float speed = e.kind == E_ASSEMBLER ? ASSEMBLER_SPEED : 1.0f;
       if (e.progress == 0) {
         bool haveIn = true, outOk = true;
         for (int i = 0; i < r->nIn; i++) if (e.inv[i].item != r->in[i].item || e.inv[i].n < r->in[i].n) haveIn = false;
+        for (int i = 0; i < r->nFin; i++) {
+          const FluidStack& f = r->fin[i];
+          if (e.ft[f.box] != f.f || e.fl[f.box] < f.n * 1000) haveIn = false;
+        }
         for (int i = 0; i < r->nOut; i++) {
           Stack& o = e.inv[3 + i];
           if (o.n && (o.item != r->out[i].item || o.n + r->out[i].n > itemDef(o.item).stack)) outOk = false;
+        }
+        for (int i = 0; i < r->nFout; i++) {
+          const FluidStack& f = r->fout[i];
+          if ((e.ft[f.box] != F_NONE && e.ft[f.box] != f.f) || e.fl[f.box] + f.n * 1000 > fluidCap(e, f.box)) outOk = false;
         }
         if (!haveIn || !outOk) { e.status = outOk ? MS_NO_INPUT : MS_OUTPUT_FULL; continue; }
         e.demandKJ = proto(e.kind).drawKW * DT;          // wants to start: ask for power
         if (e.sat <= 0) { e.status = MS_NO_POWER; continue; }
         for (int i = 0; i < r->nIn; i++) { consumed[r->in[i].item] += r->in[i].n; e.inv[i].n -= r->in[i].n; if (!e.inv[i].n) e.inv[i].item = I_NONE; }
+        for (int i = 0; i < r->nFin; i++) {
+          const FluidStack& f = r->fin[i];
+          e.fl[f.box] -= f.n * 1000; fluidConsumed[f.f] += f.n * 1000;
+          if (!e.fl[f.box]) e.ft[f.box] = F_NONE;
+        }
         e.progress = 1e-6f;
       }
       e.demandKJ = proto(e.kind).drawKW * DT;
       if (e.sat <= 0) { e.status = MS_NO_POWER; continue; }
       e.working = true; e.status = e.sat < 0.99f ? MS_LOW_POWER : MS_WORKING;
-      e.progress += DT * ASSEMBLER_SPEED * e.sat;
+      e.progress += DT * speed * e.sat;
       if (e.progress >= r->timeSec) {
         e.progress = 0;
         for (int i = 0; i < r->nOut; i++) {
           Stack& o = e.inv[3 + i]; o.item = r->out[i].item; o.n += r->out[i].n;
           produced[r->out[i].item] += r->out[i].n;
+        }
+        for (int i = 0; i < r->nFout; i++) {
+          const FluidStack& f = r->fout[i];
+          e.fl[f.box] += f.n * 1000; e.ft[f.box] = f.f; fluidProduced[f.f] += f.n * 1000;
         }
         e.produced++;
       }
@@ -563,6 +583,10 @@ void World::stepPower() {
         case PW_GENERATOR:   // available if it holds fuel; fuel is only loaded when energy is actually drawn
           if (e.fuelMJ > 0 || e.inv[0].n) genCap += proto(e.kind).drawKW * DT;
           break;
+        case PW_STEAM: {   // capability = the steam on hand (1 unit = 30 kJ); steam is only drawn for energy actually delivered
+          e.gen = e.ft[0] == F_STEAM ? (float)std::min<double>(proto(e.kind).drawKW * DT, e.fl[0] * 0.03) : 0.f;
+          genCap += e.gen; break;
+        }
         case PW_ACCUMULATOR: accStored += e.charge; accRate += proto(e.kind).drawKW * DT; accHead += ACC_CAPACITY_KJ - e.charge; break;   // drawKW = charge/discharge limit
         default: break;
       }
@@ -581,6 +605,12 @@ void World::stepPower() {
     for (int id : net.members) {
       Entity& e = ents_[id];
       PowerRole r = proto(e.kind).power;
+      if (r == PW_STEAM) {
+        const double take = genCap > 0 ? genOut * e.gen / genCap : 0;
+        const int milli = (int)std::min<double>(e.fl[0], std::ceil(take / 0.03));
+        e.fl[0] -= milli; fluidConsumed[F_STEAM] += milli; if (e.fl[0] <= 0) { e.fl[0] = 0; e.ft[0] = F_NONE; }
+        e.working = take > 0; e.status = e.working ? MS_WORKING : (e.gen > 0 ? MS_IDLE : MS_NO_INPUT);
+      }
       if (r == PW_GENERATOR) e.working = genOut > 0 && e.fuelMJ > 0;
       if (r == PW_GENERATOR && genCap > 0 && genOut > 0 && (e.fuelMJ > 0 || e.inv[0].n)) {
         if (e.fuelMJ <= 0) { consumed[e.inv[0].item]++; e.fuelMJ += itemDef(e.inv[0].item).fuelMJ; takeFrom(e, e.inv[0].item, 1); }
@@ -602,7 +632,9 @@ void World::step() {
   stepPower();
   stepDrills();
   stepInserters();
+  stepFluidMachines();
   stepMachines();
+  stepFluidFlow();
   stepBelts();
   tick_++;
 }
@@ -616,6 +648,7 @@ uint64_t World::checksum() const {
     for (int l = 0; l < 2; l++) { mix(l + 77); for (int i = 0; i < e.beltN[l]; i++) mix((uint64_t)e.belt[l][i].item << 16 | (uint16_t)e.belt[l][i].pos); }
     for (int i = 0; i < e.nInv; i++) mix((uint64_t)e.inv[i].item << 16 | e.inv[i].n);
     mix((uint64_t)(e.progress * 1000)); mix(e.hand); mix(e.filter);
+    for (int b = 0; b < 5; b++) mix((uint64_t)(uint32_t)e.fl[b] << 8 | e.ft[b]);
   }
   mix((uint64_t)(int64_t)(player.x * 1000)); mix((uint64_t)(int64_t)(player.y * 1000));
   for (auto& st : player.inv.s) mix((uint64_t)st.item << 16 | st.n);

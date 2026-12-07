@@ -109,6 +109,11 @@ World::PlaceStatus World::placeStatus(EntityKind k, int cx, int cy, Dir d) const
     if (t.ore != I_NONE && t.oreAmount > 0) ore = true;
   }
   if (isDrill(k) && !ore) return PLACE_NEEDS_ORE;
+  if (k == E_PUMPJACK && !tile(ax + 1, ay + 1).oil) return PLACE_NEEDS_OIL;     // the middle tile must be an oil spot
+  if (k == E_OFFSHORE_PUMP) {                                                   // shore: water directly behind the pump
+    int bx = cx - dx(d), by = cy - dy(d);
+    if (!inBounds(bx, by) || tile(bx, by).ground != G_WATER) return PLACE_NEEDS_WATER;
+  }
   if (!isBelt(k)) {  // walkable belts may be built under the engineer; everything else may not
     float ox = std::max(0.0f, std::min(player.x + PLAYER_HALF, ax + (float)fp.w) - std::max(player.x - PLAYER_HALF, (float)ax));
     float oy = std::max(0.0f, std::min(player.y + PLAYER_HALF, ay + (float)fp.h) - std::max(player.y - PLAYER_HALF, (float)ay));
@@ -172,7 +177,7 @@ bool World::playerInteract(int x, int y) {
     if (got) { slot.item = f; slot.n += got; did = true; }
   };
   switch (e->kind) {
-    case E_BURNER_DRILL: case E_GENERATOR: topUpFuel(e->inv[0]); break;
+    case E_BURNER_DRILL: case E_GENERATOR: case E_BOILER: topUpFuel(e->inv[0]); break;
     case E_FURNACE: case E_ELECTRIC_FURNACE: {
       if (e->kind == E_FURNACE) topUpFuel(e->inv[2]);
       for (ItemId ore : {I_IRON_ORE, I_COPPER_ORE, I_STONE, I_IRON_PLATE}) {
@@ -182,15 +187,14 @@ bool World::playerInteract(int x, int y) {
         break;
       }
     } break;
-    case E_ASSEMBLER: {
-      const auto& hr = handRecipes();
+    case E_ASSEMBLER: case E_CHEM_PLANT: case E_REFINERY: {   // cycle this machine's recipes
+      const auto& hr = machineRecipes(e->kind);
       if (e->recipe) {  // refund inputs/outputs held by the machine, then pick the next recipe
         for (int i = 0; i < e->nInv; i++) if (e->inv[i].n) { inv.add(e->inv[i].item, e->inv[i].n); e->inv[i] = Stack(); }
-        e->progress = 0;
       }
       int idx = -1;
       for (int i = 0; i < (int)hr.size(); i++) if (hr[i] == e->recipe) idx = i;
-      e->recipe = hr[(idx + 1) % hr.size()];
+      setRecipe(*e, hr[(idx + 1) % hr.size()]);   // fluid held in the machine is discarded
       did = true;
     } break;
     case E_FILTER_INSERTER: {   // cycle the filter through the raw/intermediate items (none first)

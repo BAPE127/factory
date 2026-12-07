@@ -93,6 +93,32 @@ void World::generate() {
     if (std::hypot(px - cx, py - cy) < 30) continue;
     patch(px, py, 4 + (int)(rnd01(k, 3, sd + 400) * 5), kinds[hash2(k, 4, sd + 400) & 3], 1200, 30 + k);
   }
+  // Crude-oil fields: a few spots 4 tiles apart (room for a 3x3 pumpjack on each), yield 100-300 %.
+  auto oilField = [&](int px, int py, int spots, uint32_t salt) {
+    for (int k = 0; k < spots; k++) {
+      int x = px + (k % 3) * 4 - 4 + (int)(hash2(k, 5, sd + salt) % 3) - 1, y = py + (k / 3) * 4 - 2 + (int)(hash2(k, 6, sd + salt) % 3) - 1;
+      if (!inBounds(x, y)) continue;
+      Tile& t = tile(x, y);
+      if (t.ground == G_WATER || t.ore != I_NONE) continue;
+      t.oil = (uint16_t)(100 + hash2(k, 7, sd + salt) % 201); t.deco = DECO_NONE;
+      if (t.ground == G_SAND) t.ground = G_DIRT;
+    }
+  };
+  auto dry = [&](int px, int py, int r) {
+    for (int y = py - r; y <= py + r; y++) for (int x = px - r; x <= px + r; x++)
+      if (!inBounds(x, y) || tile(x, y).ground == G_WATER || tile(x, y).ore != I_NONE) return false;
+    return true;
+  };
+  for (int a = 0; a < 48; a++) {   // guaranteed field 26-34 tiles from spawn: the first dry site around the circle
+    float ang = (a * 5 + 3) * 0.1309f, rad = 26.f + (a % 4) * 2.7f;
+    int px = icx + (int)std::lround(std::cos(ang) * rad), py = icy + (int)std::lround(std::sin(ang) * rad);
+    if (dry(px, py, 5)) { oilField(px, py, 6, 900); break; }
+  }
+  for (int k = 0; k < 10; k++) {
+    int px = 10 + (int)(rnd01(k, 1, sd + 700) * (w_ - 20)), py = 10 + (int)(rnd01(k, 2, sd + 700) * (h_ - 20));
+    if (std::hypot(px - cx, py - cy) < 40 || !dry(px, py, 4)) continue;
+    oilField(px, py, 4 + (int)(hash2(k, 3, sd + 700) % 3), 710 + k);
+  }
 }
 
 }  // namespace ff
