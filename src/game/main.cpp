@@ -84,7 +84,7 @@ static float deadzone(int raw) {
 
 int main(int argc, char** argv) {
   bool demo = false; const char* shotPath = nullptr; double warm = 0; float zoom = 1.0f; unsigned long seed = 1337; int shotFrames = 90;
-  float optSpawnX = -1, optSpawnY = -1; int optUi = 0; bool optMine = false, optFree = false; float optCurX = 3, optCurY = 0, optWalkX = 0, optWalkY = 0;
+  float optSpawnX = -1, optSpawnY = -1; int optUi = 0, optSel = 0; bool optMine = false, optFree = false; float optCurX = 3, optCurY = 0, optWalkX = 0, optWalkY = 0;
   for (int i = 1; i < argc; i++) {
     if (!std::strcmp(argv[i], "--demo")) demo = true;
     else if (!std::strcmp(argv[i], "--shot") && i + 1 < argc) { shotPath = argv[++i]; demo = true; }
@@ -95,6 +95,7 @@ int main(int argc, char** argv) {
     else if (!std::strcmp(argv[i], "--ui") && i + 1 < argc) optUi = std::atoi(argv[++i]);
     else if (!std::strcmp(argv[i], "--spawn") && i + 2 < argc) { optSpawnX = (float)std::atof(argv[++i]); optSpawnY = (float)std::atof(argv[++i]); }
     else if (!std::strcmp(argv[i], "--mine")) optMine = true;
+    else if (!std::strcmp(argv[i], "--sel") && i + 1 < argc) optSel = std::atoi(argv[++i]);   // debug: preselect a hotbar entry
     else if (!std::strcmp(argv[i], "--free")) optFree = true;
     else if (!std::strcmp(argv[i], "--cursor") && i + 2 < argc) { optCurX = (float)std::atof(argv[++i]); optCurY = (float)std::atof(argv[++i]); }
     else if (!std::strcmp(argv[i], "--walk") && i + 2 < argc) { optWalkX = (float)std::atof(argv[++i]); optWalkY = (float)std::atof(argv[++i]); }
@@ -138,7 +139,7 @@ int main(int argc, char** argv) {
       }
     if (bx >= 0) { optCurX = bx + 0.5f - world.player.x; optCurY = by + 0.5f - world.player.y; }
   }
-  View view;
+  View view; view.sel = std::clamp(optSel, 0, kHotbarCount - 1);
   view.zoom = zoom; view.ui = optUi; view.camMode = optFree ? CAM_FREE : CAM_FOLLOW;
   float curOffX = optCurX, curOffY = optCurY;           // cursor offset from the engineer (follow mode)
   float freeX = world.player.x * TILE_PX, freeY = world.player.y * TILE_PX;  // free-camera centre (px)

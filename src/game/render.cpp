@@ -558,7 +558,6 @@ void Renderer::drawHud(const World& w, const View& v, int camX, int camY) {
   SDL_Color white{232, 238, 246, 255}, dim{150, 168, 188, 255}, gold{255, 214, 96, 255};
   // hotbar
   int hbx = 12, hby = 12, slot = 46;
-  if (kHotbarCount > kHotbarPage) { char pg[24]; std::snprintf(pg, sizeof pg, "PAGE %d/%d", v.sel / kHotbarPage + 1, (kHotbarCount + kHotbarPage - 1) / kHotbarPage); text(12 + 6 + 190, 12 + 52 + 16 - 2, pg, 1, SDL_Color{150, 168, 188, 255}); }
   const int hbBase = (v.sel / kHotbarPage) * kHotbarPage, hbN = std::min(kHotbarPage, kHotbarCount - hbBase);
   panel(hbx, hby, kHotbarPage * (slot + 4) + 8, slot + 8 + 26);
   for (int hi = 0; hi < hbN; hi++) {
@@ -577,7 +576,11 @@ void Renderer::drawHud(const World& w, const View& v, int camX, int camY) {
     text(sx + slot - 3 - textW(cb, 2), sy + slot - 16, cb, 2, have ? white : SDL_Color{240, 100, 90, 255});
   }
   { char buf[64]; std::snprintf(buf, sizeof buf, "%s", proto(kHotbar[v.sel].kind).label); text(hbx + 8, hby + slot + 16, buf, 2, gold);
-    std::snprintf(buf, sizeof buf, "FACING %s", kDirName[v.rot & 3]); text(hbx + 8 + textW(proto(kHotbar[v.sel].kind).label, 2) + 14, hby + slot + 16, buf, 2, dim); }
+    std::snprintf(buf, sizeof buf, "FACING %s", kDirName[v.rot & 3]); text(hbx + 8 + textW(proto(kHotbar[v.sel].kind).label, 2) + 14, hby + slot + 16, buf, 2, dim);
+    if (kHotbarCount > kHotbarPage) {   // page indicator at the right end of the hotbar panel
+      char pg[24]; std::snprintf(pg, sizeof pg, "PAGE %d/%d", v.sel / kHotbarPage + 1, (kHotbarCount + kHotbarPage - 1) / kHotbarPage);
+      text(hbx + kHotbarPage * (slot + 4) + 2 - textW(pg, 2), hby + slot + 16, pg, 2, gold);
+    } }
   // production stats
   {
     int rows = 0; for (int i = 1; i < I_COUNT; i++) if (w.produced[i] || w.consumed[i]) rows++;

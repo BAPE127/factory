@@ -17,7 +17,7 @@ Not yet implemented: power, fluids, research, trains, robots, enemies, saving. A
 | X (hold) | Mine ore, trees and boulders within reach |
 | Y | Hand-crafting menu |
 | Select | Inventory |
-| L1 / R1 | Previous / next building (13, shown 10 per page). Press A on a filter inserter to set its filter |
+| L1 / R1 | Previous / next building (20 entries over 2 pages of 10; power buildings are on page 2). Press A on a filter inserter to cycle its filter |
 | L2 | Rotate |
 | R2 (hold) | Quick build |
 | L3 | Toggle follow / free camera |
