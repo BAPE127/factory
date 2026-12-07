@@ -20,29 +20,32 @@ using namespace ff;
 
 static void buildBeltShowcase(World& world, int cx, int cy);
 static void buildDemo(World& world, int icx, int icy) {
-  // Two mining -> smelting lines on the iron patch next to the spawn point.
+  // Three mining -> smelting lines on the iron patch next to the spawn point (2x2 drills and furnaces).
   int x0 = icx - 14;
   for (int row = 0; row < 3; row++) {
-    int y = icy - 7 + row * 2;
-    int d = world.place(E_BURNER_DRILL, x0, y, D_E);
+    int y = icy - 8 + row * 3;
+    for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) {   // demo only: make sure the drill has iron under it
+      Tile& t = world.tile(x0 + i, y + j); if (t.ore == I_NONE || t.oreAmount < 500) { t.ore = I_IRON_ORE; t.oreAmount = 3000; }
+    }
+    int d = world.place(E_BURNER_DRILL, x0, y, D_E);              // covers x0..x0+1, drops on (x0+2, y)
     if (d >= 0) world.entities()[d].inv[0] = {I_COAL, 10};
-    world.place(E_BELT, x0 + 1, y, D_E); world.place(E_BELT, x0 + 2, y, D_E);
-    world.place(E_INSERTER, x0 + 3, y, D_E);
-    int f = world.place(E_FURNACE, x0 + 4, y, D_E);
+    world.place(E_BELT, x0 + 2, y, D_E); world.place(E_BELT, x0 + 3, y, D_E);
+    world.place(E_INSERTER, x0 + 4, y, D_E);
+    int f = world.place(E_FURNACE, x0 + 5, y, D_E);               // covers x0+5..x0+6
     if (f >= 0) world.entities()[f].inv[2] = {I_COAL, 20};
-    world.place(E_INSERTER, x0 + 5, y, D_E);
-    world.place(E_BELT, x0 + 6, y, D_E);
+    world.place(E_INSERTER, x0 + 7, y, D_E);
+    world.place(E_BELT, x0 + 8, y, D_E);
   }
-  for (int y = icy - 7; y < icy + 3; y++) world.place(E_FAST_BELT, x0 + 7, y, D_S);   // fast collector belt (side-loaded onto its west lane)
-  world.place(E_CHEST, x0 + 7, icy + 3, D_S);
+  for (int y = icy - 8; y < icy + 3; y++) world.place(E_FAST_BELT, x0 + 9, y, D_S);   // fast collector belt (side-loaded onto its west lane)
+  world.place(E_CHEST, x0 + 9, icy + 3, D_S);
   buildBeltShowcase(world, icx - 14, icy + 10);
-  {  // assembler cell: chest -> inserter -> assembler (iron gears) -> inserter -> chest
+  {  // assembler cell: chest -> inserter -> assembler (iron gears, 3x3) -> inserter -> chest
     int y = icy + 6, ax = x0 + 2;
     int c0 = world.place(E_CHEST, ax, y, D_E); if (c0 >= 0) world.entities()[c0].inv[0] = {I_IRON_PLATE, 80};
     world.place(E_INSERTER, ax + 1, y, D_E);
-    int a = world.place(E_ASSEMBLER, ax + 2, y, D_E); if (a >= 0) world.entities()[a].recipe = recipeByName("iron-gear");
-    world.place(E_INSERTER, ax + 3, y, D_E);
-    world.place(E_CHEST, ax + 4, y, D_E);
+    int a = world.place(E_ASSEMBLER, ax + 2, y - 1, D_E); if (a >= 0) world.entities()[a].recipe = recipeByName("iron-gear");
+    world.place(E_INSERTER, ax + 5, y, D_E);
+    world.place(E_CHEST, ax + 6, y, D_E);
   }
 }
 

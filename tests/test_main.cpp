@@ -8,18 +8,19 @@ static int fails = 0;
 static void buildLine(World& w) {
   w.tile(0, 0).ore = I_IRON_ORE; w.tile(0, 0).oreAmount = 1000;
   int d = w.place(E_BURNER_DRILL, 0, 0, D_E); World::insertInto(w.entities()[d], I_COAL, 5);
-  w.place(E_BELT, 1, 0, D_E); w.place(E_BELT, 2, 0, D_E);
-  w.place(E_INSERTER, 3, 0, D_E);
-  int f = w.place(E_FURNACE, 4, 0, D_E); w.entities()[f].inv[2] = {I_COAL, 5};
-  w.place(E_INSERTER, 5, 0, D_E);
-  w.place(E_CHEST, 6, 0, D_E);
+  // 2x2 drill at (0,0) drops on (2,0); 2x2 furnace at (5,0)
+  w.place(E_BELT, 2, 0, D_E); w.place(E_BELT, 3, 0, D_E);
+  w.place(E_INSERTER, 4, 0, D_E);
+  int f = w.place(E_FURNACE, 5, 0, D_E); w.entities()[f].inv[2] = {I_COAL, 5};
+  w.place(E_INSERTER, 7, 0, D_E);
+  w.place(E_CHEST, 8, 0, D_E);
 }
 
 int main() {
   { // mine -> belt -> inserter -> furnace -> inserter -> chest
     World w(16, 4, 1); buildLine(w);
     w.run(60 * 120);
-    int plates = World::count(*w.entityAt(6, 0), I_IRON_PLATE);
+    int plates = World::count(*w.entityAt(8, 0), I_IRON_PLATE);
     printf("plates after 120s: %d, ore left %u\n", plates, w.tile(0, 0).oreAmount);
     CHECK(plates >= 10 && plates <= 31);   // furnace-limited: 120s / 3.2s = 37 max, drill 0.25/s=30
     CHECK(w.tile(0, 0).oreAmount < 1000);
@@ -220,13 +221,65 @@ int main() {
     for (int i = 0; i < 11; i++) w.playerInteract(3, 3);
     CHECK(f->filter == I_NONE);
   }
+  { // ---- multi-tile footprints
+    World w(30, 20, 1);
+    int f = w.place(E_FURNACE, 4, 4, D_E);
+    CHECK(f >= 0);
+    CHECK(w.entityAt(4, 4) == w.entityAt(5, 5) && w.entityAt(5, 4) == w.entityAt(4, 5) && w.entityAt(6, 4) == nullptr && w.entityAt(4, 6) == nullptr);
+    CHECK(w.place(E_CHEST, 5, 5, D_E) < 0);              // overlaps one corner of the footprint
+    CHECK(w.place(E_ASSEMBLER, 5, 3, D_E) < 0);          // 3x3 overlapping the furnace
+    CHECK(w.place(E_ASSEMBLER, 28, 10, D_E) < 0);        // runs off the map
+    CHECK(w.remove(5, 5) && w.entityAt(4, 4) == nullptr && w.entityAt(5, 4) == nullptr && w.entityAt(4, 5) == nullptr);
+    CHECK(w.place(E_ASSEMBLER, 4, 4, D_E) >= 0 && w.entityAt(6, 6) == w.entityAt(4, 4));   // freed tiles reusable
+    // water anywhere in the footprint blocks it
+    World wt(20, 20, 1); wt.tile(11, 11).ground = G_WATER;
+    CHECK(wt.place(E_ASSEMBLER, 10, 10, D_E) < 0 && wt.place(E_ASSEMBLER, 9, 9, D_E) < 0);
+    // cursor anchoring: 3x3 centres on the cursor, 2x2 takes it as the top-left
+    int ax, ay; World::anchorFor(E_ASSEMBLER, 10, 10, ax, ay); CHECK(ax == 9 && ay == 9);
+    World::anchorFor(E_FURNACE, 10, 10, ax, ay); CHECK(ax == 10 && ay == 10);
+    // player placement: reach, the engineer standing anywhere inside the footprint, one item
+    World p(30, 20, 1); p.setPlayerPos(10.5f, 10.5f);
+    p.player.inv.add(I_ITEM_ASSEMBLER, 2);
+    CHECK(p.placeStatus(E_ASSEMBLER, 11, 11) == World::PLACE_BY_PLAYER);   // covers (10..12,10..12): the engineer's tile
+    CHECK(p.placeStatus(E_ASSEMBLER, 15, 10) == World::PLACE_OK);
+    CHECK(p.playerPlace(E_ASSEMBLER, 15, 10, D_E) && p.entityAt(14, 9) && p.entityAt(16, 11) && p.player.inv.count(I_ITEM_ASSEMBLER) == 1);
+    CHECK(p.playerRemove(16, 11) && p.entityAt(14, 9) == nullptr && p.player.inv.count(I_ITEM_ASSEMBLER) == 2);
+    // a drill needs ore under at least one footprint tile, mines every ore tile in turn, drops in front
+    World d(20, 10, 1);
+    d.tile(3, 3).ore = I_IRON_ORE; d.tile(3, 3).oreAmount = 5;
+    d.tile(4, 4).ore = I_COPPER_ORE; d.tile(4, 4).oreAmount = 5;
+    d.player.inv.add(I_ITEM_DRILL, 2); d.setPlayerPos(8.5f, 6.5f);
+    CHECK(d.placeStatus(E_BURNER_DRILL, 6, 6) == World::PLACE_NEEDS_ORE);
+    CHECK(d.placeStatus(E_BURNER_DRILL, 3, 3) == World::PLACE_OK);   // ore on one tile of the 2x2 is enough
+    int dr = d.place(E_BURNER_DRILL, 3, 3, D_E); World::insertInto(d.entities()[dr], I_COAL, 5);
+    int ch = d.place(E_CHEST, 5, 3, D_E);        // E output tile = (x+2, y) = (5,3)
+    d.run(60 * 60);
+    const Entity& cc = d.entities()[ch];
+    CHECK(World::count(cc, I_IRON_ORE) == 5 && World::count(cc, I_COPPER_ORE) == 5);   // both tiles depleted, both ore types out
+    // output tile rotates with the drill
+    Entity de; de.kind = E_BURNER_DRILL; de.x = 10; de.y = 10;
+    int ox, oy;
+    de.dir = D_E; World::drillOutput(de, ox, oy); CHECK(ox == 12 && oy == 10);
+    de.dir = D_S; World::drillOutput(de, ox, oy); CHECK(ox == 11 && oy == 12);
+    de.dir = D_W; World::drillOutput(de, ox, oy); CHECK(ox == 9 && oy == 11);
+    de.dir = D_N; World::drillOutput(de, ox, oy); CHECK(ox == 10 && oy == 9);
+    // an inserter beside any tile of a 3x3 assembler feeds / empties it
+    World a(20, 10, 1);
+    int ai = a.place(E_ASSEMBLER, 5, 3, D_E); a.entities()[ai].recipe = recipeByName("iron-gear");
+    int src = a.place(E_CHEST, 3, 5, D_E); World::insertInto(a.entities()[src], I_IRON_PLATE, 20);
+    a.place(E_INSERTER, 4, 5, D_E);              // feeds the middle-left tile (5,5)
+    a.place(E_INSERTER, 8, 3, D_E);              // takes from the top-right tile (7,3)
+    int dst = a.place(E_CHEST, 9, 3, D_E);
+    a.run(60 * 30);
+    CHECK(World::count(a.entities()[dst], I_IRON_GEAR) >= 2);
+  }
   { // depletion stops mining
-    World w(4, 1, 1);
+    World w(6, 2, 1);
     w.tile(0, 0).ore = I_COAL; w.tile(0, 0).oreAmount = 3;
     int d = w.place(E_BURNER_DRILL, 0, 0, D_E); World::insertInto(w.entities()[d], I_COAL, 5);
-    w.place(E_CHEST, 1, 0, D_E);
+    w.place(E_CHEST, 2, 0, D_E);
     w.run(60 * 60);
-    CHECK(World::count(*w.entityAt(1, 0), I_COAL) == 3);
+    CHECK(World::count(*w.entityAt(2, 0), I_COAL) == 3);
     CHECK(w.tile(0, 0).ore == I_NONE);
   }
   { // procedural world: deterministic, spawn on land, starter ores exist, no building on water
@@ -334,9 +387,9 @@ int main() {
     World::insertInto(*w.entityAt(5, 3), I_IRON_PLATE, 30);
     CHECK(w.playerInteract(5, 3) && w.player.inv.count(I_IRON_PLATE) == 30 && World::count(*w.entityAt(5, 3), I_IRON_PLATE) == 0);
     // assembler recipe cycling
-    w.player.inv.add(I_ITEM_ASSEMBLER, 1); CHECK(w.playerPlace(E_ASSEMBLER, 7, 4, D_E));
-    CHECK(w.playerInteract(7, 4) && w.entityAt(7, 4)->recipe == handRecipes()[0]);
-    CHECK(w.playerInteract(7, 4) && w.entityAt(7, 4)->recipe == handRecipes()[1]);
+    w.player.inv.add(I_ITEM_ASSEMBLER, 1); CHECK(w.playerPlace(E_ASSEMBLER, 11, 4, D_E));
+    CHECK(w.playerInteract(11, 4) && w.entityAt(11, 4)->recipe == handRecipes()[0]);
+    CHECK(w.playerInteract(10, 3) && w.entityAt(12, 5)->recipe == handRecipes()[1]);   // any covered tile addresses the machine
   }
   { // ---- player: simulation stays deterministic with a scripted input stream
     auto run = [](uint64_t& sum) {

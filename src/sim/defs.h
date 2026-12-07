@@ -44,6 +44,11 @@ enum EntityKind : uint8_t {
 inline bool isBelt(EntityKind k) { return k == E_BELT || k == E_FAST_BELT || k == E_EXPRESS_BELT || k == E_UNDERGROUND || k == E_SPLITTER; }
 // sub-tile units per tick: basic 2.5, fast 5, express 7.5 tiles/s
 inline int beltSpeed(EntityKind k) { return k == E_FAST_BELT ? 16 : k == E_EXPRESS_BELT ? 24 : 8; }
+// Footprint in tiles; the entity's (x,y) is its top-left tile. Machines do not change shape when rotated.
+struct Footprint { int w, h; };
+inline Footprint footprint(EntityKind k) {
+  switch (k) { case E_BURNER_DRILL: case E_FURNACE: return {2, 2}; case E_ASSEMBLER: return {3, 3}; default: return {1, 1}; }
+}
 inline bool isInserter(EntityKind k) { return k == E_INSERTER || k == E_LONG_INSERTER || k == E_FAST_INSERTER || k == E_FILTER_INSERTER; }
 // ticks per half swing (full pick-and-drop cycle = 2x): basic 1.2 s, long 0.93 s, fast/filter 0.47 s
 inline int inserterHalf(EntityKind k) { return k == E_LONG_INSERTER ? 28 : (k == E_FAST_INSERTER || k == E_FILTER_INSERTER) ? 14 : 36; }

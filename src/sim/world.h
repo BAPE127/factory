@@ -31,6 +31,7 @@ struct Entity {
   BeltItem belt[2][BELT_MAX]; uint8_t beltN[2] = {0, 0};
   // Underground: ug 0 = entrance, 1 = exit. Splitter: sp 0 = anchor half, 1 = the half to its right.
   // link = paired underground piece / splitter partner (entity id, -1 if none; recomputed on any change).
+  uint8_t mineIdx = 0;                   // drill: next footprint tile to mine from
   ItemId filter = I_NONE;                // filter inserter: the only item it moves (none = idle)
   uint8_t ug = 0, sp = 0, rr[2] = {0, 0}; int32_t link = -1;
   int beltCount() const { return beltN[0] + beltN[1]; }
@@ -65,8 +66,13 @@ class World {
   const Tile& tile(int x, int y) const { return tiles_[y * w_ + x]; }
   bool inBounds(int x, int y) const { return x >= 0 && y >= 0 && x < w_ && y < h_; }
 
-  int place(EntityKind k, int x, int y, Dir d);      // returns entity id or -1
-  bool remove(int x, int y);
+  // place(): (x,y) is the TOP-LEFT tile of the footprint. Returns entity id or -1.
+  int place(EntityKind k, int x, int y, Dir d);
+  // Player-facing calls take the CURSOR tile; 3x3 machines centre on it, 2x2 take it as top-left.
+  static void anchorFor(EntityKind k, int cx, int cy, int& ax, int& ay) { Footprint f = footprint(k); ax = cx - (f.w - 1) / 2; ay = cy - (f.h - 1) / 2; }
+  // The tile a drill drops its ore on (just outside the footprint; rotates with the drill).
+  static void drillOutput(const Entity& e, int& ox, int& oy);
+  bool remove(int x, int y);                          // any covered tile removes the whole entity
   Entity* entityAt(int x, int y);
   const Entity* entityAt(int x, int y) const { if (!inBounds(x, y)) return nullptr; int id = tile(x, y).ent; return id < 0 ? nullptr : &ents_[id]; }
   const std::vector<Entity>& entities() const { return ents_; }

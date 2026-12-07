@@ -22,11 +22,11 @@ Entity* World::entityAt(int x, int y) {
 
 int World::place(EntityKind k, int x, int y, Dir d) {
   auto free = [&](int tx, int ty) { return inBounds(tx, ty) && tile(tx, ty).ent < 0 && tile(tx, ty).ground != G_WATER; };
-  if (!free(x, y)) return -1;
+  const Footprint fp = footprint(k);
+  for (int j = 0; j < fp.h; j++) for (int i = 0; i < fp.w; i++) if (!free(x + i, y + j)) return -1;
   int px = x, py = y;
   if (k == E_SPLITTER) { splitterPartner(x, y, d, px, py); if (!free(px, py)) return -1; }
   auto make = [&](int tx, int ty) {
-    tile(tx, ty).deco = DECO_NONE;  // building clears trees/rocks
     int id;
     if (!freeList_.empty()) { id = freeList_.back(); freeList_.pop_back(); ents_[id] = Entity(); }
     else { id = (int)ents_.size(); ents_.emplace_back(); }
@@ -39,7 +39,11 @@ int World::place(EntityKind k, int x, int y, Dir d) {
       case E_CHEST: e.nInv = 8; break;
       default: break;
     }
-    tile(tx, ty).ent = id;
+    for (int j = 0; j < fp.h; j++) for (int i = 0; i < fp.w; i++) {
+      Tile& t = tile(tx + i, ty + j);
+      t.deco = DECO_NONE;  // building clears trees/rocks
+      t.ent = id;
+    }
     return id;
   };
   int ug = 0;
@@ -59,13 +63,26 @@ int World::place(EntityKind k, int x, int y, Dir d) {
   return id;
 }
 
+void World::drillOutput(const Entity& e, int& ox, int& oy) {
+  const Footprint f = footprint(e.kind);
+  switch (e.dir) {   // the corner tile just outside the footprint; 90-degree rotations of each other
+    case D_E: ox = e.x + f.w; oy = e.y; break;
+    case D_S: ox = e.x + f.w - 1; oy = e.y + f.h; break;
+    case D_W: ox = e.x - 1; oy = e.y + f.h - 1; break;
+    default: ox = e.x; oy = e.y - 1; break;
+  }
+}
+
 bool World::remove(int x, int y) {
   Entity* e = entityAt(x, y);
   if (!e) return false;
   auto kill = [&](int tx, int ty) {
     int id = tile(tx, ty).ent;
+    const Entity& en = ents_[id];
+    const Footprint fp = footprint(en.kind);
+    const int ax = en.x, ay = en.y;
+    for (int j = 0; j < fp.h; j++) for (int i = 0; i < fp.w; i++) tile(ax + i, ay + j).ent = -1;
     ents_[id].alive = false; ents_[id].kind = E_NONE;
-    tile(tx, ty).ent = -1;
     freeList_.push_back(id);
   };
   if (e->kind == E_SPLITTER) {   // both halves go together
@@ -298,9 +315,16 @@ template <class F> static int outputSlot(const Entity& e, F ok) {
 void World::stepDrills() {
   for (auto& e : ents_) {
     if (!e.alive || e.kind != E_BURNER_DRILL) continue;
-    Tile& t = tile(e.x, e.y);
+    const Footprint fp = footprint(e.kind);
     e.working = false;
-    if (t.ore == I_NONE || t.oreAmount == 0) continue;
+    // next footprint tile (round robin) that still has ore
+    Tile* t = nullptr; int ti = 0;
+    for (int k = 0; k < fp.w * fp.h && !t; k++) {
+      int idx = (e.mineIdx + k) % (fp.w * fp.h);
+      Tile& c = tile(e.x + idx % fp.w, e.y + idx / fp.w);
+      if (c.ore != I_NONE && c.oreAmount > 0) { t = &c; ti = idx; }
+    }
+    if (!t) continue;
     if (e.fuelMJ <= 0 && e.inv[0].n) {
       e.fuelMJ += itemDef(e.inv[0].item).fuelMJ; takeFrom(e, e.inv[0].item, 1);
     }
@@ -309,15 +333,17 @@ void World::stepDrills() {
     e.working = true;
     e.mineProgress += BURNER_DRILL_RATE * DT;
     if (e.mineProgress >= 1.0f) {
-      Entity* out = entityAt(e.x + dx(e.dir), e.y + dy(e.dir));
+      int ox, oy; drillOutput(e, ox, oy);
+      Entity* out = entityAt(ox, oy);
       bool ok = false;
       if (out) {
-        if (isBelt(out->kind)) ok = beltAccept(*out, dropLane(*out, e.dir), t.ore, BELT_SIDELOAD_POS);
-        else if (machineAccepts(*out, t.ore)) ok = insertInto(*out, t.ore, 1) == 1;
+        if (isBelt(out->kind)) ok = beltAccept(*out, dropLane(*out, e.dir), t->ore, BELT_SIDELOAD_POS);
+        else if (machineAccepts(*out, t->ore)) ok = insertInto(*out, t->ore, 1) == 1;
       }
       if (ok) {
-        e.mineProgress -= 1.0f; t.oreAmount--; e.produced++; produced[t.ore]++;
-        if (t.oreAmount == 0) t.ore = I_NONE;
+        e.mineProgress -= 1.0f; t->oreAmount--; e.produced++; produced[t->ore]++;
+        if (t->oreAmount == 0) t->ore = I_NONE;
+        e.mineIdx = (uint8_t)((ti + 1) % (fp.w * fp.h));
       } else e.mineProgress = 1.0f;  // output blocked: wait
     }
   }
@@ -440,7 +466,7 @@ uint64_t World::checksum() const {
   auto mix = [&](uint64_t v) { h ^= v; h *= 1099511628211ull; };
   for (auto& e : ents_) {
     if (!e.alive) continue;
-    mix(e.kind); mix((uint64_t)e.x << 16 | (uint16_t)e.y); mix(e.ug | e.sp << 1 | e.rr[0] << 2 | e.rr[1] << 3);
+    mix(e.kind); mix((uint64_t)e.x << 16 | (uint16_t)e.y); mix(e.mineIdx); mix(e.ug | e.sp << 1 | e.rr[0] << 2 | e.rr[1] << 3);
     for (int l = 0; l < 2; l++) { mix(l + 77); for (int i = 0; i < e.beltN[l]; i++) mix((uint64_t)e.belt[l][i].item << 16 | (uint16_t)e.belt[l][i].pos); }
     for (int i = 0; i < e.nInv; i++) mix((uint64_t)e.inv[i].item << 16 | e.inv[i].n);
     mix((uint64_t)(e.progress * 1000)); mix(e.hand); mix(e.filter);

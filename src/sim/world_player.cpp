@@ -94,20 +94,28 @@ void World::stepPlayer() {
 }
 
 // ---------------------------------------------------------------- build / remove / interact
-World::PlaceStatus World::placeStatus(EntityKind k, int x, int y, Dir d) const {
-  if (!inBounds(x, y)) return PLACE_BLOCKED;
-  if (distToTile(player, x, y) > BUILD_REACH) return PLACE_OUT_OF_REACH;
-  const Tile& t = tile(x, y);
-  if (t.ent >= 0 || t.ground == G_WATER) return PLACE_BLOCKED;
-  if (isTree(t.deco) || t.deco == DECO_BOULDER) return PLACE_BLOCKED;   // clear it by hand first
-  if (k == E_BURNER_DRILL && (t.ore == I_NONE || t.oreAmount == 0)) return PLACE_NEEDS_ORE;
+World::PlaceStatus World::placeStatus(EntityKind k, int cx, int cy, Dir d) const {
+  if (!inBounds(cx, cy)) return PLACE_BLOCKED;
+  if (distToTile(player, cx, cy) > BUILD_REACH) return PLACE_OUT_OF_REACH;
+  const Footprint fp = footprint(k);
+  int ax, ay; anchorFor(k, cx, cy, ax, ay);
+  bool ore = false;
+  for (int j = 0; j < fp.h; j++) for (int i = 0; i < fp.w; i++) {
+    int x = ax + i, y = ay + j;
+    if (!inBounds(x, y)) return PLACE_BLOCKED;
+    const Tile& t = tile(x, y);
+    if (t.ent >= 0 || t.ground == G_WATER) return PLACE_BLOCKED;
+    if (isTree(t.deco) || t.deco == DECO_BOULDER) return PLACE_BLOCKED;   // clear it by hand first
+    if (t.ore != I_NONE && t.oreAmount > 0) ore = true;
+  }
+  if (k == E_BURNER_DRILL && !ore) return PLACE_NEEDS_ORE;
   if (!isBelt(k)) {  // walkable belts may be built under the engineer; everything else may not
-    float ox = std::max(0.0f, std::min(player.x + PLAYER_HALF, x + 1.0f) - std::max(player.x - PLAYER_HALF, (float)x));
-    float oy = std::max(0.0f, std::min(player.y + PLAYER_HALF, y + 1.0f) - std::max(player.y - PLAYER_HALF, (float)y));
+    float ox = std::max(0.0f, std::min(player.x + PLAYER_HALF, ax + (float)fp.w) - std::max(player.x - PLAYER_HALF, (float)ax));
+    float oy = std::max(0.0f, std::min(player.y + PLAYER_HALF, ay + (float)fp.h) - std::max(player.y - PLAYER_HALF, (float)ay));
     if (ox > 0 && oy > 0) return PLACE_BY_PLAYER;
   }
   if (k == E_SPLITTER) {   // the second half sits to the right of travel and needs the same checks
-    int px, py; splitterPartner(x, y, d, px, py);
+    int px, py; splitterPartner(cx, cy, d, px, py);
     if (!inBounds(px, py)) return PLACE_BLOCKED;
     const Tile& t2 = tile(px, py);
     if (t2.ent >= 0 || t2.ground == G_WATER || isTree(t2.deco) || t2.deco == DECO_BOULDER) return PLACE_BLOCKED;
@@ -123,7 +131,8 @@ bool World::playerPlace(EntityKind k, int x, int y, Dir d) {
     player.msgTick = tick_;
     return false;
   }
-  if (place(k, x, y, d) < 0) return false;
+  int ax, ay; anchorFor(k, x, y, ax, ay);
+  if (place(k, ax, ay, d) < 0) return false;
   player.inv.remove(itemForEntity(k), 1);
   return true;
 }

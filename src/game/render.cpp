@@ -232,13 +232,15 @@ void Renderer::drawBelts(const World& w, int x0, int y0, int x1, int y1, int cam
 }
 
 // ----------------------------------------------------------------------------- entities
-void Renderer::drawEntity(const World& w, const Entity& e, int ox, int oy, float alpha, bool ghost) {
+void Renderer::drawEntity(const World& w, const Entity& e, int ox, int oy, float alpha, bool ghost, float sc) {
+  const float S = sc > 0 ? sc : (float)footprint(e.kind).w;   // placeholder art is 32px: scaled up to the footprint
   uint64_t tick = w.tick();
   int a = (int)(alpha * 255);
   auto A = [&](SDL_Texture* t) { SDL_SetTextureAlphaMod(t, (Uint8)a); };
   auto B = [&](SDL_Texture* t, int x, int y, double ang = 0, const SDL_Point* c = nullptr, int tw = 0, int th = 0) {
-    SDL_Rect d{ox + x, oy + y, tw ? tw : texW(t), th ? th : texH(t)};
-    SDL_RenderCopyEx(rd_, t, nullptr, &d, ang, c, SDL_FLIP_NONE);
+    SDL_Rect d{ox + (int)(x * S), oy + (int)(y * S), (int)((tw ? tw : texW(t)) * S), (int)((th ? th : texH(t)) * S)};
+    SDL_Point cs; if (c) cs = {(int)(c->x * S), (int)(c->y * S)};
+    SDL_RenderCopyEx(rd_, t, nullptr, &d, ang, c ? &cs : nullptr, SDL_FLIP_NONE);
   };
   switch (e.kind) {
     case E_BURNER_DRILL: {
@@ -249,8 +251,8 @@ void Renderer::drawEntity(const World& w, const Entity& e, int ox, int oy, float
       SDL_Point cen{-6, 7};
       B(art_.drillChute, 22, 9, e.dir * 90.0, &cen);
       A(art_.drillBody); A(art_.drillHead); A(art_.drillChute);
-      if (!ghost && !e.working && e.inv[0].n == 0 && e.fuelMJ <= 0) fill(ox + 4, oy + 22, 4, 3, SDL_Color{230, 60, 50, 255});
-      else if (!ghost && e.working) fill(ox + 4, oy + 22, 4, 3, SDL_Color{90, 230, 110, 255});
+      if (!ghost && !e.working && e.inv[0].n == 0 && e.fuelMJ <= 0) fill(ox + (int)(4 * S), oy + (int)(22 * S), (int)(4 * S), (int)(3 * S), SDL_Color{230, 60, 50, 255});
+      else if (!ghost && e.working) fill(ox + (int)(4 * S), oy + (int)(22 * S), (int)(4 * S), (int)(3 * S), SDL_Color{90, 230, 110, 255});
     } break;
     case E_FURNACE: {
       int st = e.working ? 1 + (int)((tick / 6) % 3) : 0;
@@ -264,8 +266,8 @@ void Renderer::drawEntity(const World& w, const Entity& e, int ox, int oy, float
       SDL_SetTextureAlphaMod(art_.assembler, 255); SDL_SetTextureAlphaMod(art_.gear, 255);
       if (!ghost) {
         SDL_Color led = e.working ? SDL_Color{90, 235, 120, 255} : e.recipe ? SDL_Color{240, 190, 60, 255} : SDL_Color{230, 70, 60, 255};
-        fill(ox + 25, oy + 23, 3, 2, led);
-        if (e.recipe) { SDL_Rect d{ox + 4, oy + 14, 10, 10}; SDL_RenderCopy(rd_, art_.itemWorld[e.recipe->out[0].item], nullptr, &d); }
+        fill(ox + (int)(25 * S), oy + (int)(23 * S), (int)(3 * S), (int)(2 * S), led);
+        if (e.recipe) { SDL_Rect d{ox + (int)(4 * S), oy + (int)(14 * S), (int)(10 * S), (int)(10 * S)}; SDL_RenderCopy(rd_, art_.itemWorld[e.recipe->out[0].item], nullptr, &d); }
       }
     } break;
     case E_CHEST: A(art_.chest); B(art_.chest, 0, 0); A(art_.chest); break;
@@ -303,20 +305,21 @@ void Renderer::drawEntity(const World& w, const Entity& e, int ox, int oy, float
 }
 
 void Renderer::drawProps(const World& w, int x0, int y0, int x1, int y1, int camX, int camY, const View& v) {
-  x0 = std::max(x0, 0); y0 = std::max(y0, 0); x1 = std::min(x1, w.width() - 1); y1 = std::min(y1 + 2, w.height() - 1);
-  // glow + shadows first
+  x0 = std::max(x0 - 2, 0); y0 = std::max(y0, 0); x1 = std::min(x1, w.width() - 1); y1 = std::min(y1 + 2, w.height() - 1);   // x0-2: multi-tile anchors may sit just off-screen
+  // glow + shadows first (once per entity, at its anchor tile)
   for (int y = y0; y <= y1; y++)
     for (int x = x0; x <= x1; x++) {
       const Entity* e = w.entityAt(x, y);
-      if (!e) continue;
+      if (!e || e->x != x || e->y != y) continue;
+      const Footprint fp = footprint(e->kind);
       int sx = x * TILE_PX - camX, sy = y * TILE_PX - camY;
       if (e->kind == E_FURNACE || e->kind == E_ASSEMBLER || e->kind == E_BURNER_DRILL || e->kind == E_CHEST) {
-        SDL_Rect d{sx - 4 + 2, sy - 4 + 3, 40, 40}; SDL_RenderCopy(rd_, art_.shadow, nullptr, &d);
+        SDL_Rect d{sx - 4 + 2, sy - 4 + 3, fp.w * TILE_PX + 8, fp.h * TILE_PX + 8}; SDL_RenderCopy(rd_, art_.shadow, nullptr, &d);
       }
       if (e->working && (e->kind == E_FURNACE || e->kind == E_BURNER_DRILL)) {
         int fl = 70 + (int)(30 * std::sin(time_ * 11 + x * 3 + y)) + (int)(rnd() * 16);
         SDL_SetTextureAlphaMod(art_.glow, (Uint8)(e->kind == E_FURNACE ? fl : fl / 3));
-        SDL_Rect d{sx + 16 - 48, sy + 16 - 48, 96, 96}; SDL_RenderCopy(rd_, art_.glow, nullptr, &d);
+        int gs = 96 * fp.w; SDL_Rect d{sx + fp.w * TILE_PX / 2 - gs / 2, sy + fp.h * TILE_PX / 2 - gs / 2, gs, gs}; SDL_RenderCopy(rd_, art_.glow, nullptr, &d);
       }
     }
   // z-sorted row pass: decorations (trees overlap rows above) and machines
@@ -336,7 +339,8 @@ void Renderer::drawProps(const World& w, int x0, int y0, int x1, int y1, int cam
       }
       if (t.ent >= 0) {
         const Entity& e = w.entities()[t.ent];
-        if (!isBelt(e.kind)) drawEntity(w, e, sx, sy, 1.0f, false);
+        // z-sort by the bottom row of the footprint; draw once, from the anchor
+        if (!isBelt(e.kind) && e.x == x && y == e.y + footprint(e.kind).h - 1) drawEntity(w, e, sx, sy - (footprint(e.kind).h - 1) * TILE_PX, 1.0f, false);
       }
     }
     if (y == (int)std::floor(w.player.y)) drawPlayer(w, camX, camY);
@@ -349,8 +353,11 @@ void Renderer::drawProps(const World& w, int x0, int y0, int x1, int y1, int cam
   }
   // placement ghost
   {
-    Entity g; g.kind = kHotbar[v.sel].kind; g.dir = (Dir)v.rot; g.x = (int16_t)v.curX; g.y = (int16_t)v.curY; g.alive = true;
-    int sx = v.curX * TILE_PX - camX, sy = v.curY * TILE_PX - camY;
+    Entity g; g.kind = kHotbar[v.sel].kind; g.dir = (Dir)v.rot; g.alive = true;
+    const Footprint gfp = footprint(g.kind);
+    int gax, gay; World::anchorFor(g.kind, v.curX, v.curY, gax, gay);
+    g.x = (int16_t)gax; g.y = (int16_t)gay;
+    int sx = gax * TILE_PX - camX, sy = gay * TILE_PX - camY;
     World::PlaceStatus ps = w.placeStatus(g.kind, v.curX, v.curY, (Dir)v.rot);
     bool ok = ps == World::PLACE_OK;
     ghostStatus_ = ps; ghostX_ = v.curX; ghostY_ = v.curY; ghostOnEntity_ = w.entityAt(v.curX, v.curY) != nullptr;
@@ -371,10 +378,10 @@ void Renderer::drawProps(const World& w, int x0, int y0, int x1, int y1, int cam
       }
     } else drawEntity(w, g, sx, sy, 0.62f, true);
     SDL_Color tint = ghostOnEntity_ ? SDL_Color{255, 214, 96, 55} : ok ? SDL_Color{80, 240, 130, 70} : SDL_Color{255, 70, 60, 90};
-    fill(sx, sy, TILE_PX, TILE_PX, tint);
+    fill(sx, sy, gfp.w * TILE_PX, gfp.h * TILE_PX, tint);
     // direction arrow (not shown when interacting with an existing building)
     if (!ghostOnEntity_) {
-    int cx = sx + 16, cy = sy + 16, ax = dx((Dir)v.rot), ay = dy((Dir)v.rot);
+    int cx = sx + gfp.w * 16, cy = sy + gfp.h * 16, ax = dx((Dir)v.rot), ay = dy((Dir)v.rot);
     SDL_SetRenderDrawColor(rd_, 255, 255, 255, 230);
     SDL_RenderDrawLine(rd_, cx - ax * 6, cy - ay * 6, cx + ax * 10, cy + ay * 10);
     SDL_RenderDrawLine(rd_, cx + ax * 10, cy + ay * 10, cx + ax * 5 - ay * 4, cy + ay * 5 + ax * 4);
@@ -398,10 +405,11 @@ void Renderer::updateParticles(double dt, const World& w, int x0, int y0, int x1
   for (int y = std::max(0, y0); y <= std::min(w.height() - 1, y1); y++)
     for (int x = std::max(0, x0); x <= std::min(w.width() - 1, x1); x++) {
       const Entity* e = w.entityAt(x, y);
-      if (!e || !e->working || (e->kind != E_FURNACE && e->kind != E_BURNER_DRILL) || parts_.size() >= 480) continue;
+      if (!e || e->x != x || e->y != y || !e->working || (e->kind != E_FURNACE && e->kind != E_BURNER_DRILL) || parts_.size() >= 480) continue;
       float rate = e->kind == E_FURNACE ? 7.0f : 5.0f;
       if (rnd() < rate * dt) {
-        float px = x * TILE_PX + (e->kind == E_FURNACE ? 25 : 25.5f), py = y * TILE_PX + (e->kind == E_FURNACE ? 6 : 8);
+        const float fs = (float)footprint(e->kind).w;
+        float px = x * TILE_PX + (e->kind == E_FURNACE ? 25 : 25.5f) * fs, py = y * TILE_PX + (e->kind == E_FURNACE ? 6 : 8) * fs;
         parts_.push_back({px + (rnd() - 0.5f) * 2, py, 6 + rnd() * 8, -16 - rnd() * 10, 0, 1.7f + rnd() * 1.2f, 0.5f + rnd() * 0.3f});
       }
     }
@@ -522,7 +530,7 @@ void Renderer::drawHud(const World& w, const View& v, int camX, int camY) {
     Entity g; g.kind = kHotbar[i].kind; g.dir = D_E; g.x = 1; g.y = 1; g.alive = true;
     int px = sx + (slot - 32) / 2, py = sy + (slot - 32) / 2;
     if (isBelt(g.kind)) { SDL_Rect d{px, py, 32, 32}; Uint8 tr, tg, tb; tierTint(g.kind, tr, tg, tb); SDL_Texture* bt = art_.beltStraight[(int)(w.tick() & 15)]; SDL_SetTextureColorMod(bt, tr, tg, tb); SDL_RenderCopy(rd_, bt, nullptr, &d); SDL_SetTextureColorMod(bt, 255, 255, 255); beltOverlay(g.kind, D_E, 0, px, py, 255); }
-    else drawEntity(w, g, px, py, 1.0f, true);
+    else drawEntity(w, g, px, py, 1.0f, true, 1.0f);
     int have = w.player.inv.count(itemForEntity(kHotbar[i].kind));
     if (!have) fill(sx, sy, slot, slot, SDL_Color{10, 12, 16, 150});
     char n[2] = {(char)(hi < 9 ? '1' + hi : '0'), 0}; text(sx + 3, sy + 3, n, 1, i == v.sel ? gold : dim);
