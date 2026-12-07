@@ -89,6 +89,7 @@ class World {
  private:
   void stepPlayer();
   void stepBelts();
+  void rebuildBeltOrder();
   void stepDrills();
   void stepMachines();
   void stepInserters();
@@ -99,6 +100,7 @@ class World {
   std::vector<Tile> tiles_;
   std::vector<Entity> ents_;
   std::vector<int> freeList_;
+  std::vector<int> beltOrder_; bool beltDirty_ = true;
 };
 
 }  // namespace ff

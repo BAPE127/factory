@@ -36,6 +36,7 @@ int World::place(EntityKind k, int x, int y, Dir d) {
     default: break;
   }
   tile(x, y).ent = id;
+  beltDirty_ = true;
   return id;
 }
 
@@ -46,6 +47,7 @@ bool World::remove(int x, int y) {
   e->alive = false; e->kind = E_NONE;
   tile(x, y).ent = -1;
   freeList_.push_back(id);
+  beltDirty_ = true;
   return true;
 }
 
@@ -85,24 +87,46 @@ bool World::beltAccept(Entity& b, ItemId it, int16_t pos) {
   return true;
 }
 
+void World::rebuildBeltOrder() {
+  // Downstream-first order so a belt always moves before the belt feeding it:
+  // handed-over items never move twice in one tick and build order is irrelevant.
+  beltOrder_.clear();
+  std::vector<uint8_t> mark(ents_.size(), 0);   // 1 = on current chain, 2 = done
+  std::vector<int> chain;
+  for (int id0 = 0; id0 < (int)ents_.size(); id0++) {
+    if (!ents_[id0].alive || ents_[id0].kind != E_BELT || mark[id0]) continue;
+    chain.clear();
+    int id = id0;
+    while (id >= 0 && !mark[id]) {
+      mark[id] = 1; chain.push_back(id);
+      const Entity& b = ents_[id];
+      const Entity* n = entityAt(b.x + dx(b.dir), b.y + dy(b.dir));
+      id = (n && n->kind == E_BELT && (n->dir + 2) % 4 != b.dir) ? tile(n->x, n->y).ent : -1;
+    }
+    for (int i = (int)chain.size() - 1; i >= 0; i--) { beltOrder_.push_back(chain[i]); mark[chain[i]] = 2; }
+  }
+  beltDirty_ = false;
+}
+
 void World::stepBelts() {
-  for (auto& b : ents_) {
-    if (!b.alive || b.kind != E_BELT) continue;
+  if (beltDirty_) rebuildBeltOrder();
+  for (int id : beltOrder_) {
+    Entity& b = ents_[id];
     Entity* next = entityAt(b.x + dx(b.dir), b.y + dy(b.dir));
     bool nextBelt = next && next->kind == E_BELT && (next->dir + 2) % 4 != b.dir;
     for (int i = 0; i < b.beltN; i++) {
       int target = b.belt[i].pos + BELT_SPEED;
       int limit = i == 0 ? BELT_LEN - 1 : b.belt[i - 1].pos - BELT_SPACING;
+      if (i == 0 && nextBelt && target >= BELT_LEN) {
+        // carry the overflow into the next tile (it already moved this tick)
+        if (beltAccept(*next, b.belt[0].item, (int16_t)(target - BELT_LEN))) {
+          for (int j = 1; j < b.beltN; j++) b.belt[j - 1] = b.belt[j];
+          b.beltN--; i--; continue;
+        }
+      }
       if (target > limit) target = limit;
       if (target < b.belt[i].pos) target = b.belt[i].pos;
       b.belt[i].pos = (int16_t)target;
-    }
-    if (b.beltN && b.belt[0].pos >= BELT_LEN - 1 && nextBelt) {
-      // Hand off to next tile's entry (pos 0). Straight/curved handled identically.
-      if (beltAccept(*next, b.belt[0].item, 0)) {
-        for (int i = 1; i < b.beltN; i++) b.belt[i - 1] = b.belt[i];
-        b.beltN--;
-      }
     }
   }
 }

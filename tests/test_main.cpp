@@ -40,6 +40,28 @@ int main() {
     printf("inserted %d, on belts %d\n", ins, onBelts);
     CHECK(onBelts == ins);   // nothing created or lost (end of belt blocks)
   }
+  { // belt throughput is exact and independent of entity creation order
+    int delivered[2];
+    for (int rev = 0; rev < 2; rev++) {
+      World w(64, 2, 1);
+      const int N = 40;
+      for (int k = 0; k < N; k++) { int x = rev ? N - 1 - k : k; w.place(E_BELT, x, 0, D_E); }
+      int got = 0;
+      for (int t = 0; t < 60 * 60 + 40 * 32 + 8; t++) {
+        if (t == 40 * 32 + 8) got = 0;   // warm-up: pipeline fill
+        Entity* head = w.entityAt(0, 0);
+        if (head->beltN < BELT_MAX && (head->beltN == 0 || head->belt[head->beltN - 1].pos >= BELT_SPACING)) head->belt[head->beltN++] = {I_IRON_PLATE, 0};
+        w.step();
+        Entity* last = w.entityAt(N - 1, 0);   // sink at the end
+        if (last->beltN && last->belt[0].pos >= BELT_LEN - BELT_SPEED) { last->beltN--; for (int i = 0; i < last->beltN; i++) last->belt[i] = last->belt[i + 1]; got++; }
+      }
+      delivered[rev] = got;
+    }
+    printf("belt delivered/min: fwd %d rev %d (ideal %d)\n", delivered[0], delivered[1], 60 * 60 * BELT_SPEED / BELT_SPACING);
+    CHECK(delivered[0] == delivered[1]);
+    int ideal = 60 * 60 * BELT_SPEED / BELT_SPACING;
+    CHECK(std::abs(delivered[0] - ideal) <= 1);
+  }
   { // depletion stops mining
     World w(4, 1, 1);
     w.tile(0, 0).ore = I_COAL; w.tile(0, 0).oreAmount = 3;
