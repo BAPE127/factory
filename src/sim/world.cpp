@@ -39,13 +39,7 @@ int World::place(EntityKind k, int x, int y, Dir d) {
     else { id = (int)ents_.size(); ents_.emplace_back(); }
     Entity& e = ents_[id];
     e.kind = k; e.x = (int16_t)tx; e.y = (int16_t)ty; e.dir = d; e.alive = true;
-    switch (k) {
-      case E_BURNER_DRILL: e.nInv = 1; break;
-      case E_FURNACE: e.nInv = 3; break;
-      case E_ASSEMBLER: e.nInv = 5; break;   // 0..2 inputs, 3..4 outputs
-      case E_CHEST: e.nInv = 8; break;
-      default: break;
-    }
+    e.nInv = proto(k).nInv;   // furnace 0 in / 1 out / 2 fuel; assembler 0..2 in, 3..4 out
     for (int j = 0; j < fp.h; j++) for (int i = 0; i < fp.w; i++) {
       Tile& t = tile(tx + i, ty + j);
       t.deco = DECO_NONE;  // building clears trees/rocks

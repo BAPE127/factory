@@ -40,19 +40,34 @@ enum EntityKind : uint8_t {
   E_COUNT
 };
 
-// every kind that carries items in lanes (belts, undergrounds, splitter halves)
-inline bool isBelt(EntityKind k) { return k == E_BELT || k == E_FAST_BELT || k == E_EXPRESS_BELT || k == E_UNDERGROUND || k == E_SPLITTER; }
-// sub-tile units per tick: basic 2.5, fast 5, express 7.5 tiles/s
-inline int beltSpeed(EntityKind k) { return k == E_FAST_BELT ? 16 : k == E_EXPRESS_BELT ? 24 : 8; }
-// Footprint in tiles; the entity's (x,y) is its top-left tile. Machines do not change shape when rotated.
+enum PowerRole : uint8_t { PW_NONE = 0, PW_CONSUMER, PW_GENERATOR, PW_SOLAR, PW_ACCUMULATOR, PW_POLE };
+
+// One row per entity kind: everything that differs between kinds and is not behaviour code.
+struct Proto {
+  const char* label;        // display name (upper case for the bitmap font)
+  ItemId item;              // building item consumed by placement / refunded by deconstruction
+  uint8_t w, h;             // footprint in tiles; entity (x,y) is its top-left tile, machines do not rotate their shape
+  uint8_t nInv;             // inventory slots
+  uint8_t beltSpeed;        // belts: sub-tile units per tick (basic 2.5, fast 5, express 7.5 tiles/s); 0 = not a belt
+  uint8_t swingHalf;        // inserters: ticks per half swing; 0 = not an inserter
+  uint8_t reach;            // inserters: tiles to the pickup / drop tile
+  PowerRole power;
+  float drawKW;             // consumers: draw while working; generators: max output; solar: average output
+  float wireReach;          // poles: max wire length in tiles
+  float supplyHalf;         // poles: supply area is the square within this many tiles of the pole centre
+  bool belt;                // carries items in lanes (belts, undergrounds, splitter halves)
+};
+extern const Proto kProtos[];
+inline const Proto& proto(EntityKind k) { return kProtos[k]; }
+
+inline bool isBelt(EntityKind k) { return proto(k).belt; }
+inline int beltSpeed(EntityKind k) { return proto(k).beltSpeed ? proto(k).beltSpeed : 8; }
 struct Footprint { int w, h; };
-inline Footprint footprint(EntityKind k) {
-  switch (k) { case E_BURNER_DRILL: case E_FURNACE: return {2, 2}; case E_ASSEMBLER: return {3, 3}; default: return {1, 1}; }
-}
-inline bool isInserter(EntityKind k) { return k == E_INSERTER || k == E_LONG_INSERTER || k == E_FAST_INSERTER || k == E_FILTER_INSERTER; }
+inline Footprint footprint(EntityKind k) { return {proto(k).w, proto(k).h}; }
+inline bool isInserter(EntityKind k) { return proto(k).swingHalf != 0; }
 // ticks per half swing (full pick-and-drop cycle = 2x): basic 1.2 s, long 0.93 s, fast/filter 0.47 s
-inline int inserterHalf(EntityKind k) { return k == E_LONG_INSERTER ? 28 : (k == E_FAST_INSERTER || k == E_FILTER_INSERTER) ? 14 : 36; }
-inline int inserterReach(EntityKind k) { return k == E_LONG_INSERTER ? 2 : 1; }   // tiles to the pickup / drop tile
-ItemId itemForEntity(EntityKind k);   // building item consumed/refunded by placement
+inline int inserterHalf(EntityKind k) { return proto(k).swingHalf; }
+inline int inserterReach(EntityKind k) { return proto(k).reach; }   // tiles to the pickup / drop tile
+inline ItemId itemForEntity(EntityKind k) { return proto(k).item; } // building item consumed/refunded by placement
 
 }  // namespace ff

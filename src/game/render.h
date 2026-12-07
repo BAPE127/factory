@@ -27,7 +27,7 @@ struct View {
   int uiSel = 0;                     // selection index inside the overlay
 };
 
-struct Hotbar { EntityKind kind; const char* name; };
+struct Hotbar { EntityKind kind; };   // display name comes from proto(kind).label
 extern const Hotbar kHotbar[];
 extern const int kHotbarCount;
 extern const int kHotbarPage;   // slots shown at once; L1/R1 move through all and the page follows

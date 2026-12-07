@@ -8,11 +8,9 @@
 namespace ff {
 
 const Hotbar kHotbar[] = {
-  {E_BURNER_DRILL, "BURNER DRILL"}, {E_BELT, "TRANSPORT BELT"}, {E_INSERTER, "INSERTER"},
-  {E_FURNACE, "STONE FURNACE"}, {E_CHEST, "WOODEN CHEST"}, {E_ASSEMBLER, "ASSEMBLER"},
-  {E_FAST_BELT, "FAST BELT"}, {E_EXPRESS_BELT, "EXPRESS BELT"},
-  {E_UNDERGROUND, "UNDERGROUND BELT"}, {E_SPLITTER, "SPLITTER"},
-  {E_LONG_INSERTER, "LONG-HANDED INSERTER"}, {E_FAST_INSERTER, "FAST INSERTER"}, {E_FILTER_INSERTER, "FILTER INSERTER"},
+  {E_BURNER_DRILL}, {E_BELT}, {E_INSERTER}, {E_FURNACE}, {E_CHEST}, {E_ASSEMBLER},
+  {E_FAST_BELT}, {E_EXPRESS_BELT}, {E_UNDERGROUND}, {E_SPLITTER},
+  {E_LONG_INSERTER}, {E_FAST_INSERTER}, {E_FILTER_INSERTER},
 };
 const int kHotbarCount = 13;
 const int kHotbarPage = 10;
@@ -421,11 +419,7 @@ void Renderer::updateParticles(double dt, const World& w, int x0, int y0, int x1
 }
 
 // ----------------------------------------------------------------------------- HUD
-static const char* kindName(EntityKind k) {
-  switch (k) { case E_BURNER_DRILL: return "BURNER DRILL"; case E_BELT: return "TRANSPORT BELT"; case E_FAST_BELT: return "FAST BELT"; case E_EXPRESS_BELT: return "EXPRESS BELT"; case E_UNDERGROUND: return "UNDERGROUND BELT"; case E_SPLITTER: return "SPLITTER"; case E_INSERTER: return "INSERTER";
-    case E_LONG_INSERTER: return "LONG-HANDED INSERTER"; case E_FAST_INSERTER: return "FAST INSERTER"; case E_FILTER_INSERTER: return "FILTER INSERTER";
-    case E_FURNACE: return "STONE FURNACE"; case E_ASSEMBLER: return "ASSEMBLER"; case E_CHEST: return "WOODEN CHEST"; default: return "?"; }
-}
+static const char* kindName(EntityKind k) { return proto(k).label; }
 static const char* groundName(int g) {
   switch (g) { case G_GRASS: return "GRASSLAND"; case G_DARK_GRASS: return "FOREST FLOOR"; case G_DIRT: return "BARREN DIRT"; case G_SAND: return "SAND"; case G_WATER: return "WATER"; default: return "ROCKY GROUND"; }
 }
@@ -528,8 +522,8 @@ void Renderer::drawHud(const World& w, const View& v, int camX, int camY) {
     char cb[16]; std::snprintf(cb, sizeof cb, "%d", have);
     text(sx + slot - 3 - textW(cb, 2), sy + slot - 16, cb, 2, have ? white : SDL_Color{240, 100, 90, 255});
   }
-  { char buf[64]; std::snprintf(buf, sizeof buf, "%s", kHotbar[v.sel].name); text(hbx + 8, hby + slot + 16, buf, 2, gold);
-    std::snprintf(buf, sizeof buf, "FACING %s", kDirName[v.rot & 3]); text(hbx + 8 + textW(kHotbar[v.sel].name, 2) + 14, hby + slot + 16, buf, 2, dim); }
+  { char buf[64]; std::snprintf(buf, sizeof buf, "%s", proto(kHotbar[v.sel].kind).label); text(hbx + 8, hby + slot + 16, buf, 2, gold);
+    std::snprintf(buf, sizeof buf, "FACING %s", kDirName[v.rot & 3]); text(hbx + 8 + textW(proto(kHotbar[v.sel].kind).label, 2) + 14, hby + slot + 16, buf, 2, dim); }
   // production stats
   {
     int rows = 0; for (int i = 1; i < I_COUNT; i++) if (w.produced[i] || w.consumed[i]) rows++;

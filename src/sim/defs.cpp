@@ -52,15 +52,24 @@ const Recipe* recipeByName(const std::string& n) {
   return nullptr;
 }
 
-ItemId itemForEntity(EntityKind k) {
-  switch (k) {
-    case E_BURNER_DRILL: return I_ITEM_DRILL; case E_FURNACE: return I_ITEM_FURNACE; case E_BELT: return I_ITEM_BELT;
-    case E_LONG_INSERTER: return I_ITEM_LONG_INSERTER; case E_FAST_INSERTER: return I_ITEM_FAST_INSERTER; case E_FILTER_INSERTER: return I_ITEM_FILTER_INSERTER;
-    case E_UNDERGROUND: return I_ITEM_UNDERGROUND; case E_SPLITTER: return I_ITEM_SPLITTER;
-    case E_FAST_BELT: return I_ITEM_FAST_BELT; case E_EXPRESS_BELT: return I_ITEM_EXPRESS_BELT;
-    case E_INSERTER: return I_ITEM_INSERTER; case E_CHEST: return I_ITEM_CHEST; case E_ASSEMBLER: return I_ITEM_ASSEMBLER;
-    default: return I_NONE;
-  }
-}
+// Order must match EntityKind.
+const Proto kProtos[] = {
+  //  label                  item                 w h inv bs  sw rc power        kW  wire sup belt
+  {"",                      I_NONE,              1, 1, 0,  0,  0, 0, PW_NONE,     0, 0, 0, false},   // E_NONE
+  {"BURNER DRILL",          I_ITEM_DRILL,        2, 2, 1,  0,  0, 0, PW_NONE,     0, 0, 0, false},
+  {"TRANSPORT BELT",        I_ITEM_BELT,         1, 1, 0,  8,  0, 0, PW_NONE,     0, 0, 0, true},
+  {"INSERTER",              I_ITEM_INSERTER,     1, 1, 0,  0, 36, 1, PW_NONE,     0, 0, 0, false},
+  {"STONE FURNACE",         I_ITEM_FURNACE,      2, 2, 3,  0,  0, 0, PW_NONE,     0, 0, 0, false},
+  {"ASSEMBLER",             I_ITEM_ASSEMBLER,    3, 3, 5,  0,  0, 0, PW_NONE,     0, 0, 0, false},
+  {"WOODEN CHEST",          I_ITEM_CHEST,        1, 1, 8,  0,  0, 0, PW_NONE,     0, 0, 0, false},
+  {"FAST BELT",             I_ITEM_FAST_BELT,    1, 1, 0, 16,  0, 0, PW_NONE,     0, 0, 0, true},
+  {"EXPRESS BELT",          I_ITEM_EXPRESS_BELT, 1, 1, 0, 24,  0, 0, PW_NONE,     0, 0, 0, true},
+  {"UNDERGROUND BELT",      I_ITEM_UNDERGROUND,  1, 1, 0,  8,  0, 0, PW_NONE,     0, 0, 0, true},
+  {"SPLITTER",              I_ITEM_SPLITTER,     1, 1, 0,  8,  0, 0, PW_NONE,     0, 0, 0, true},
+  {"LONG-HANDED INSERTER",  I_ITEM_LONG_INSERTER,1, 1, 0,  0, 28, 2, PW_NONE,     0, 0, 0, false},
+  {"FAST INSERTER",         I_ITEM_FAST_INSERTER,1, 1, 0,  0, 14, 1, PW_NONE,     0, 0, 0, false},
+  {"FILTER INSERTER",       I_ITEM_FILTER_INSERTER,1,1,0,  0, 14, 1, PW_NONE,     0, 0, 0, false},
+};
+static_assert(sizeof(kProtos) / sizeof(kProtos[0]) == E_COUNT, "kProtos must have one row per EntityKind");
 
 }  // namespace ff
