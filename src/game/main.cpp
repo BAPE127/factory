@@ -1,191 +1,164 @@
-// Factory Frontier - SDL2 front end (Phase 1/3 vertical slice).
-// Renders the deterministic sim at a fixed 60 Hz tick, independent of frame rate.
-// Controls (gamepad): left stick move cursor, A place, B remove, Y cycle building,
-// L1/R1 rotate, X fuel/seed-coal cheat for testing, Start quit.
-// Keyboard fallback: arrows, Z place, X remove, C cycle, R rotate, Esc quit.
+// Factory Frontier - SDL2 front end (vertical slice).
+// The simulation advances in fixed 60 Hz ticks, independent of render frame rate.
+// Gamepad: left stick/D-pad move cursor, A place, B remove, Y next building, L1/R1 rotate,
+// X fuel/recipe, Select zoom, Start quit.  Keyboard: arrows, Z place, X remove, C next,
+// 1-6 select, Q/E rotate, F fuel, Tab zoom, Esc quit.
 #include <SDL.h>
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include "game/render.h"
 #include "sim/world.h"
 
 using namespace ff;
 
-static const int TILE = 32;
-static const int SCREEN_W = 1280, SCREEN_H = 720;
-
-static void rect(SDL_Renderer* r, int x, int y, int w, int h, Uint8 R, Uint8 G, Uint8 B) {
-  SDL_SetRenderDrawColor(r, R, G, B, 255);
-  SDL_Rect q{x, y, w, h};
-  SDL_RenderFillRect(r, &q);
-}
-
-static void itemColor(ItemId it, Uint8& r, Uint8& g, Uint8& b) {
-  switch (it) {
-    case I_IRON_ORE: r = 120; g = 130; b = 160; break;
-    case I_COPPER_ORE: r = 200; g = 120; b = 70; break;
-    case I_COAL: r = 30; g = 30; b = 30; break;
-    case I_STONE: r = 160; g = 150; b = 120; break;
-    case I_IRON_PLATE: r = 190; g = 200; b = 220; break;
-    case I_COPPER_PLATE: r = 230; g = 150; b = 100; break;
-    default: r = 255; g = 255; b = 255;
+static void buildDemo(World& world, int icx, int icy) {
+  // Two mining -> smelting lines on the iron patch next to the spawn point.
+  int x0 = icx - 14;
+  for (int row = 0; row < 3; row++) {
+    int y = icy - 7 + row * 2;
+    int d = world.place(E_BURNER_DRILL, x0, y, D_E);
+    if (d >= 0) world.entities()[d].inv[0] = {I_COAL, 10};
+    world.place(E_BELT, x0 + 1, y, D_E); world.place(E_BELT, x0 + 2, y, D_E);
+    world.place(E_INSERTER, x0 + 3, y, D_E);
+    int f = world.place(E_FURNACE, x0 + 4, y, D_E);
+    if (f >= 0) world.entities()[f].inv[2] = {I_COAL, 20};
+    world.place(E_INSERTER, x0 + 5, y, D_E);
+    world.place(E_BELT, x0 + 6, y, D_E); world.place(E_BELT, x0 + 7, y, D_S);
+    world.place(E_BELT, x0 + 7, y + 1, D_S);
   }
-}
-
-static void drawWorld(SDL_Renderer* rd, const World& w, int camX, int camY) {
-  int x0 = std::max(0, camX / TILE), y0 = std::max(0, camY / TILE);
-  int x1 = std::min(w.width() - 1, (camX + SCREEN_W) / TILE), y1 = std::min(w.height() - 1, (camY + SCREEN_H) / TILE);
-  for (int y = y0; y <= y1; y++)
-    for (int x = x0; x <= x1; x++) {
-      int sx = x * TILE - camX, sy = y * TILE - camY;
-      const Tile& t = w.tile(x, y);
-      rect(rd, sx, sy, TILE, TILE, 54 + ((x + y) & 1) * 4, 92, 52);
-      if (t.ore != I_NONE) { Uint8 r, g, b; itemColor(t.ore, r, g, b); rect(rd, sx + 6, sy + 6, TILE - 12, TILE - 12, r, g, b); }
-    }
-  for (const Entity& e : w.entities()) {
-    if (!e.alive || e.x < x0 || e.x > x1 || e.y < y0 || e.y > y1) continue;
-    int sx = e.x * TILE - camX, sy = e.y * TILE - camY;
-    switch (e.kind) {
-      case E_BELT: {
-        rect(rd, sx, sy, TILE, TILE, 70, 70, 76);
-        // direction chevron
-        int cx = sx + TILE / 2 + dx(e.dir) * 8, cy = sy + TILE / 2 + dy(e.dir) * 8;
-        rect(rd, cx - 2, cy - 2, 4, 4, 220, 200, 60);
-        for (int i = 0; i < e.beltN; i++) {
-          float f = e.belt[i].pos / (float)BELT_LEN;
-          int ix = sx + (int)((dx(e.dir) > 0 ? f : dx(e.dir) < 0 ? 1 - f : 0.5f) * TILE);
-          int iy = sy + (int)((dy(e.dir) > 0 ? f : dy(e.dir) < 0 ? 1 - f : 0.5f) * TILE);
-          Uint8 r, g, b; itemColor(e.belt[i].item, r, g, b); rect(rd, ix - 3, iy - 3, 6, 6, r, g, b);
-        }
-      } break;
-      case E_BURNER_DRILL: rect(rd, sx + 2, sy + 2, TILE - 4, TILE - 4, e.working ? 200 : 110, 90, 40); break;
-      case E_FURNACE: rect(rd, sx + 1, sy + 1, TILE - 2, TILE - 2, e.working ? 230 : 120, e.working ? 110 : 90, 60); break;
-      case E_ASSEMBLER: rect(rd, sx + 1, sy + 1, TILE - 2, TILE - 2, 60, e.working ? 190 : 110, 200); break;
-      case E_CHEST: rect(rd, sx + 4, sy + 4, TILE - 8, TILE - 8, 140, 100, 50); break;
-      case E_INSERTER: {
-        rect(rd, sx + 10, sy + 10, 12, 12, 220, 180, 40);
-        if (e.hand != I_NONE) { Uint8 r, g, b; itemColor(e.hand, r, g, b); rect(rd, sx + 13, sy + 13, 6, 6, r, g, b); }
-      } break;
-      default: break;
-    }
+  // collector belt running south into a chest
+  for (int y = icy - 5; y < icy + 3; y++) world.place(E_BELT, x0 + 7, y, D_S);
+  world.place(E_CHEST, x0 + 7, icy + 3, D_S);
+  // assembler cell: chest -> inserter -> assembler (iron gears) -> inserter -> chest
+  {
+    int y = icy + 6, ax = x0 + 2;
+    int c0 = world.place(E_CHEST, ax, y, D_E); if (c0 >= 0) world.entities()[c0].inv[0] = {I_IRON_PLATE, 80};
+    world.place(E_INSERTER, ax + 1, y, D_E);
+    int a = world.place(E_ASSEMBLER, ax + 2, y, D_E); if (a >= 0) world.entities()[a].recipe = recipeByName("iron-gear");
+    world.place(E_INSERTER, ax + 3, y, D_E);
+    world.place(E_CHEST, ax + 4, y, D_E);
   }
+  // a belt that turns a corner, for show
+  for (int x = x0 + 8; x < x0 + 12; x++) world.place(E_BELT, x, icy - 7, D_E);
 }
 
 int main(int argc, char** argv) {
-  bool demo = false; const char* shotPath = nullptr;
+  bool demo = false; const char* shotPath = nullptr; double warm = 0; int atX = -1, atY = -1; float zoom = 1.0f; unsigned long seed = 1337; int shotFrames = 90;
   for (int i = 1; i < argc; i++) {
     if (!std::strcmp(argv[i], "--demo")) demo = true;
     else if (!std::strcmp(argv[i], "--shot") && i + 1 < argc) { shotPath = argv[++i]; demo = true; }
+    else if (!std::strcmp(argv[i], "--warm") && i + 1 < argc) warm = std::atof(argv[++i]);
+    else if (!std::strcmp(argv[i], "--at") && i + 2 < argc) { atX = std::atoi(argv[++i]); atY = std::atoi(argv[++i]); }
+    else if (!std::strcmp(argv[i], "--zoom") && i + 1 < argc) zoom = (float)std::atof(argv[++i]);
+    else if (!std::strcmp(argv[i], "--seed") && i + 1 < argc) seed = std::strtoul(argv[++i], nullptr, 10);
+    else if (!std::strcmp(argv[i], "--frames") && i + 1 < argc) shotFrames = std::atoi(argv[++i]);
   }
   if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER | SDL_INIT_TIMER) != 0) {
     std::fprintf(stderr, "SDL_Init failed: %s\n", SDL_GetError());
     return 1;
   }
-  SDL_Window* win = SDL_CreateWindow("Factory Frontier", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-                                     SCREEN_W, SCREEN_H, SDL_WINDOW_SHOWN);
+  SDL_Window* win = SDL_CreateWindow("Factory Frontier", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, SCREEN_W, SCREEN_H, SDL_WINDOW_SHOWN);
   if (!win) { std::fprintf(stderr, "window: %s\n", SDL_GetError()); return 1; }
-  // Software renderer is the compatibility baseline; do not assume GL/GLES.
-  SDL_Renderer* rd = SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED);
+  // Hardware renderer if available (target textures required), else software baseline.
+  SDL_Renderer* rd = SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_TARGETTEXTURE);
   if (!rd) rd = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
   if (!rd) { std::fprintf(stderr, "renderer: %s\n", SDL_GetError()); return 1; }
+  SDL_RendererInfo info; SDL_GetRendererInfo(rd, &info);
+  std::fprintf(stderr, "renderer: %s\n", info.name);
+  SDL_ShowCursor(SDL_DISABLE);
 
   SDL_GameController* pad = nullptr;
   for (int i = 0; i < SDL_NumJoysticks(); i++)
     if (SDL_IsGameController(i)) { pad = SDL_GameControllerOpen(i); break; }
 
-  World world(128, 128, 1234);
-  // Demo ore patches so the slice is playable before procedural generation lands.
-  for (int y = 10; y < 16; y++) for (int x = 10; x < 16; x++) { world.tile(x, y).ore = I_IRON_ORE; world.tile(x, y).oreAmount = 500; }
-  for (int y = 10; y < 14; y++) for (int x = 20; x < 24; x++) { world.tile(x, y).ore = I_COAL; world.tile(x, y).oreAmount = 500; }
+  World world(160, 160, seed);
+  world.generate();
+  const int icx = world.width() / 2, icy = world.height() / 2;
+  if (demo) buildDemo(world, icx, icy);
+  if (warm > 0) world.run((uint64_t)(warm * TICKS_PER_SEC));
 
-  if (demo) {  // pre-built mining -> smelting line so the slice shows something
-    for (int y = 12; y <= 13; y++) {
-      int d = world.place(E_BURNER_DRILL, 12, y, D_E); world.entities()[d].inv[0] = {I_COAL, 5};
-      world.place(E_BELT, 13, y, D_E); world.place(E_BELT, 14, y, D_E);
-      world.place(E_INSERTER, 15, y, D_E);
-      int f = world.place(E_FURNACE, 16, y, D_E); world.entities()[f].inv[2] = {I_COAL, 5};
-      world.place(E_INSERTER, 17, y, D_E); world.place(E_CHEST, 18, y, D_E);
-    }
-  }
-  int frames = 0;
-  int curX = 12, curY = 12, sel = 0, rot = 0;
-  const EntityKind kinds[] = {E_BURNER_DRILL, E_BELT, E_INSERTER, E_FURNACE, E_CHEST, E_ASSEMBLER};
-  const int nKinds = 6;
+  View view;
+  view.curX = atX >= 0 ? atX : icx - 8; view.curY = atY >= 0 ? atY : icy - 3; view.zoom = zoom;
+  Renderer renderer(rd);
   bool quit = false;
   Uint64 freq = SDL_GetPerformanceFrequency(), last = SDL_GetPerformanceCounter();
-  double acc = 0; int moveCool = 0;
+  double acc = 0, fpsAcc = 0; int fpsFrames = 0, moveCool = 0, frames = 0;
   const double dt = 1.0 / TICKS_PER_SEC;
 
-  auto doPlace = [&] { world.place(kinds[sel], curX, curY, (Dir)rot); };
-  auto doRemove = [&] { world.remove(curX, curY); };
+  auto move = [&](int ddx, int ddy) {
+    view.curX = std::clamp(view.curX + ddx, 0, world.width() - 1); view.curY = std::clamp(view.curY + ddy, 0, world.height() - 1);
+  };
+  auto doPlace = [&] {
+    EntityKind k = kHotbar[view.sel].kind;
+    if (canPlace(world, k, view.curX, view.curY)) world.place(k, view.curX, view.curY, (Dir)view.rot);
+  };
+  auto doRemove = [&] { world.remove(view.curX, view.curY); };
   auto doFuel = [&] {
-    Entity* e = world.entityAt(curX, curY);
+    Entity* e = world.entityAt(view.curX, view.curY);
     if (!e) return;
     if (e->kind == E_BURNER_DRILL) World::insertInto(*e, I_COAL, 5);
-    if (e->kind == E_FURNACE) { e->inv[2] = {I_COAL, 5}; }
-    if (e->kind == E_ASSEMBLER) e->recipe = recipeByName("iron-gear");
+    if (e->kind == E_FURNACE) e->inv[2] = {I_COAL, (uint16_t)std::min(50, e->inv[2].n + 10)};
+    if (e->kind == E_ASSEMBLER) e->recipe = recipeByName(e->recipe && !std::strcmp(e->recipe->name, "iron-gear") ? "copper-cable" : "iron-gear");
   };
+  auto rotate = [&](int d) { view.rot = (view.rot + d + 4) & 3; };
+  auto zoomToggle = [&] { view.zoom = view.zoom > 0.75f ? 0.5f : 1.0f; };
 
   while (!quit) {
     SDL_Event ev;
     while (SDL_PollEvent(&ev)) {
       if (ev.type == SDL_QUIT) quit = true;
       if (ev.type == SDL_KEYDOWN) {
-        switch (ev.key.keysym.sym) {
-          case SDLK_ESCAPE: quit = true; break;
-          case SDLK_LEFT: curX--; break; case SDLK_RIGHT: curX++; break;
-          case SDLK_UP: curY--; break; case SDLK_DOWN: curY++; break;
-          case SDLK_z: doPlace(); break; case SDLK_x: doRemove(); break;
-          case SDLK_c: sel = (sel + 1) % nKinds; break; case SDLK_r: rot = (rot + 1) & 3; break;
-          case SDLK_f: doFuel(); break;
-        }
+        SDL_Keycode k = ev.key.keysym.sym;
+        if (k == SDLK_ESCAPE) quit = true;
+        else if (k == SDLK_LEFT) move(-1, 0); else if (k == SDLK_RIGHT) move(1, 0);
+        else if (k == SDLK_UP) move(0, -1); else if (k == SDLK_DOWN) move(0, 1);
+        else if (ev.key.repeat) { if (k == SDLK_z) doPlace(); }
+        else if (k == SDLK_z) doPlace(); else if (k == SDLK_x) doRemove();
+        else if (k == SDLK_c) view.sel = (view.sel + 1) % kHotbarCount;
+        else if (k >= SDLK_1 && k < SDLK_1 + kHotbarCount) view.sel = k - SDLK_1;
+        else if (k == SDLK_q) rotate(-1); else if (k == SDLK_e || k == SDLK_r) rotate(1);
+        else if (k == SDLK_f) doFuel(); else if (k == SDLK_TAB) zoomToggle();
       }
       if (ev.type == SDL_CONTROLLERBUTTONDOWN) {
         switch (ev.cbutton.button) {
           case SDL_CONTROLLER_BUTTON_A: doPlace(); break;
           case SDL_CONTROLLER_BUTTON_B: doRemove(); break;
-          case SDL_CONTROLLER_BUTTON_Y: sel = (sel + 1) % nKinds; break;
+          case SDL_CONTROLLER_BUTTON_Y: view.sel = (view.sel + 1) % kHotbarCount; break;
           case SDL_CONTROLLER_BUTTON_X: doFuel(); break;
-          case SDL_CONTROLLER_BUTTON_LEFTSHOULDER: rot = (rot + 3) & 3; break;
-          case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER: rot = (rot + 1) & 3; break;
-          case SDL_CONTROLLER_BUTTON_DPAD_LEFT: curX--; break; case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: curX++; break;
-          case SDL_CONTROLLER_BUTTON_DPAD_UP: curY--; break; case SDL_CONTROLLER_BUTTON_DPAD_DOWN: curY++; break;
+          case SDL_CONTROLLER_BUTTON_LEFTSHOULDER: rotate(-1); break;
+          case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER: rotate(1); break;
+          case SDL_CONTROLLER_BUTTON_BACK: case SDL_CONTROLLER_BUTTON_RIGHTSTICK: zoomToggle(); break;
+          case SDL_CONTROLLER_BUTTON_DPAD_LEFT: move(-1, 0); break; case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: move(1, 0); break;
+          case SDL_CONTROLLER_BUTTON_DPAD_UP: move(0, -1); break; case SDL_CONTROLLER_BUTTON_DPAD_DOWN: move(0, 1); break;
           case SDL_CONTROLLER_BUTTON_START: quit = true; break;
+          default: break;
         }
       }
     }
     if (pad && moveCool-- <= 0) {
       int ax = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTX), ay = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTY);
-      if (std::abs(ax) > 12000) { curX += ax > 0 ? 1 : -1; moveCool = 6; }
-      if (std::abs(ay) > 12000) { curY += ay > 0 ? 1 : -1; moveCool = 6; }
+      if (std::abs(ax) > 12000 || std::abs(ay) > 12000) { move(std::abs(ax) > 12000 ? (ax > 0 ? 1 : -1) : 0, std::abs(ay) > 12000 ? (ay > 0 ? 1 : -1) : 0); moveCool = 5; }
+      if (SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > 16000 && moveCool <= 0) { doPlace(); moveCool = 6; }
     }
-    curX = std::clamp(curX, 0, world.width() - 1); curY = std::clamp(curY, 0, world.height() - 1);
 
-    // Fixed-step simulation, decoupled from render rate; clamp to avoid spiral of death.
+    // Fixed-step simulation; clamp the accumulator to avoid a spiral of death on slow frames.
     Uint64 now = SDL_GetPerformanceCounter();
-    acc += (double)(now - last) / freq; last = now;
-    if (acc > 0.25) acc = 0.25;
+    double frameDt = (double)(now - last) / freq; last = now;
+    acc += frameDt; if (acc > 0.25) acc = 0.25;
     while (acc >= dt) { world.step(); acc -= dt; }
 
-    int camX = curX * TILE - SCREEN_W / 2, camY = curY * TILE - SCREEN_H / 2;
-    camX = std::clamp(camX, 0, std::max(0, world.width() * TILE - SCREEN_W));
-    camY = std::clamp(camY, 0, std::max(0, world.height() * TILE - SCREEN_H));
-    rect(rd, 0, 0, SCREEN_W, SCREEN_H, 20, 24, 20);
-    drawWorld(rd, world, camX, camY);
-    // cursor + ghost
-    int sx = curX * TILE - camX, sy = curY * TILE - camY;
-    SDL_SetRenderDrawColor(rd, 255, 255, 255, 255);
-    SDL_Rect c{sx, sy, TILE, TILE}; SDL_RenderDrawRect(rd, &c);
-    rect(rd, sx + TILE / 2 + dx((Dir)rot) * 12 - 2, sy + TILE / 2 + dy((Dir)rot) * 12 - 2, 4, 4, 255, 60, 60);
-    // HUD: selected building swatch
-    rect(rd, 8, 8, 40 + sel * 0, 24, 30, 30, 36);
-    rect(rd, 12, 12, 16, 16, 60 + sel * 30, 120, 220 - sel * 25);
-    if (shotPath && ++frames == 1200) {  // ~20 s of sim time, then capture and exit
+    fpsAcc += frameDt; fpsFrames++;
+    if (fpsAcc >= 0.5) { view.fps = (float)(fpsFrames / fpsAcc); fpsAcc = 0; fpsFrames = 0; }
+    view.snapCamera = frames == 0;
+    renderer.frame(world, view, std::min(frameDt, 0.1));
+    if (shotPath && ++frames == shotFrames) {
       SDL_Surface* sf = SDL_CreateRGBSurfaceWithFormat(0, SCREEN_W, SCREEN_H, 32, SDL_PIXELFORMAT_ARGB8888);
       SDL_RenderReadPixels(rd, nullptr, SDL_PIXELFORMAT_ARGB8888, sf->pixels, sf->pitch);
       SDL_SaveBMP(sf, shotPath); SDL_FreeSurface(sf); quit = true;
     }
+    if (!shotPath) frames = 1;
     SDL_RenderPresent(rd);
     SDL_Delay(1);
   }

@@ -47,13 +47,28 @@ Legend: [x] done and tested · [~] written, NOT yet compiled/tested · [ ] not s
 - **Not run**: no qemu/arm64 hardware here. Binary requires GLIBC >= 2.34; TrimUI firmware glibc is UNVERIFIED and may be older
   (then build against an older sysroot or the PortMaster toolchain image, and/or link libstdc++ statically).
 
-## PortMaster package — built 2026-12-07 (`tools/package_portmaster.sh <sysroot>/usr` -> `dist/factoryfrontier.zip`)
+## PortMaster package — rebuilt 2026-12-07 (`tools/package_portmaster.sh <sysroot>/usr` -> `dist/factoryfrontier.zip`)
 - Layout follows portmaster.games/contribute/porting/packaging: `Factory Frontier.sh`, `port.json`, `gameinfo.xml`, `README.md`,
-  `screenshot.png` (640x480, real capture of the host build), `factoryfrontier/` with `factoryfrontier.aarch64`, `libs.aarch64/`
-  (libstdc++, libgcc_s), `licenses/`. Zip integrity verified with `unzip -t`; launch script passes `bash -n`.
-- **NOT tested**: not installed via PortMaster, not run on any device or under qemu. `port.json`/script follow the docs but are unvalidated by PortMaster's checks.
-- **Compatibility risk (important)**: binary needs glibc 2.34, but the bundled GCC-13 libstdc++.so.6 needs **glibc 2.38**
-  (static libstdc++ is worse: also 2.38 via __isoc23_strtoul). Devices with older glibc will fail to start it. Proper fix:
-  rebuild with an older toolchain/sysroot (e.g. Debian bullseye/bookworm arm64 or PortMaster's build container).
-- Game start in package uses `--demo` (pre-built mining/smelting line). `FF_SAVE_DIR` is exported but saves are not implemented yet.
-- `--shot <file.bmp>` renders ~1200 frames then saves a screenshot (used for the package screenshot).
+  `screenshot.png` (640x480, real capture of the host build), `factoryfrontier/` with `factoryfrontier.aarch64`, `libs.aarch64/`, `licenses/`.
+  Zip integrity verified with `unzip -t`; launch script passes `bash -n`.
+- **Old-glibc build (done)**: `tools/build_arm_zig.sh` uses Zig (`pip install ziglang`, 0.17.1) targeting `aarch64-linux-gnu.2.31`.
+  Result: needs only glibc **2.27**, NEEDED = libSDL2-2.0.so.0, libm, libc, libpthread, libdl; libc++ is static (no libstdc++ bundle).
+  (Previous GCC-13 build needed glibc 2.38.) Still unverified: that the device firmware has SDL2 2.0.x and glibc >= 2.27.
+- **NOT tested**: not installed via PortMaster, not run on a device or under qemu. port.json/script follow the docs but are unvalidated by PortMaster's checks.
+- Sysroot recipe (arm64 SDL2 headers + libSDL2 stub for linking only): download Ubuntu noble arm64 `libsdl2-dev` + deps with apt using a private
+  arm64 source/state dir, `dpkg-deb -x` into a folder; only `include/SDL2`, `include/aarch64-linux-gnu/SDL2`, `lib/aarch64-linux-gnu/libSDL2-2.0.so.0` are used.
+- Game start in package uses `--demo`. Dev flags: `--shot f.bmp --warm SEC --at X Y --zoom Z --seed N --frames N`.
+- Software renderer (`SDL_RENDER_DRIVER=software`) verified on host to render the scene; GL path verified only on Mesa software GL under Xvfb.
+
+## Graphics (rewritten 2026-12-07)
+All art is procedural and original (generated at start-up in `src/game/art.cpp`): 6 ground types with blended edges, animated water + foam
+shorelines, 3 tree species + bushes/boulders/flowers, 4 ore types x 3 densities x 6 variants, animated straight/curved belts, drills with spinning heads,
+furnaces with fire frames/glow/smoke, assemblers with rotating gears, inserters with swinging arms, item icons, particles, vignette, bitmap-font HUD,
+minimap, inspector panel, placement ghost with validity tint. Terrain is baked into 512px chunk textures (LRU cached). Zoom 1x/0.5x.
+Known visual limits: placeholder-grade silhouettes (all buildings 1x1), ore fields show a per-tile stamp pattern, no day/night, no animation for idle belts stopping,
+no per-biome ground sprites beyond 6 types; no art for desert/swamp/volcanic/frozen/fungal biomes yet.
+
+## World generation (Phase 2 started)
+`World::generate()` (src/sim/worldgen.cpp): seeded integer-hash fBm noise -> island with water, beaches, forests, rock, dirt; decorations; guaranteed starter
+patches (iron, copper, coal, stone) near spawn plus ~28 random patches. Tested: deterministic per seed, differs by seed, spawn on land, ores exist, no building on water.
+Not yet: chunk streaming (map is a fixed 160x160), more biomes, oil/uranium, enemy nests.

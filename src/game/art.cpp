@@ -1,0 +1,641 @@
+#include "game/art.h"
+#include <algorithm>
+#include <cmath>
+#include <vector>
+
+namespace ff {
+
+namespace {
+
+struct Col { uint8_t r, g, b, a; };
+Col C(int r, int g, int b, int a = 255) {
+  return Col{(uint8_t)std::clamp(r, 0, 255), (uint8_t)std::clamp(g, 0, 255), (uint8_t)std::clamp(b, 0, 255), (uint8_t)std::clamp(a, 0, 255)};
+}
+Col lerpc(Col a, Col b, float t) {
+  return C((int)(a.r + (b.r - a.r) * t + 0.5f), (int)(a.g + (b.g - a.g) * t + 0.5f), (int)(a.b + (b.b - a.b) * t + 0.5f), (int)(a.a + (b.a - a.a) * t + 0.5f));
+}
+Col mul(Col c, float f) { return C((int)(c.r * f), (int)(c.g * f), (int)(c.b * f), c.a); }
+Col alpha(Col c, int a) { c.a = (uint8_t)std::clamp(a, 0, 255); return c; }
+float clamp01(float v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+
+struct Rng {
+  uint32_t s;
+  explicit Rng(uint32_t seed) : s(seed * 2654435761u + 0x9E3779B9u) { for (int i = 0; i < 4; i++) u(); }
+  uint32_t u() { s ^= s << 13; s ^= s >> 17; s ^= s << 5; return s; }
+  float f() { return (u() & 0xFFFFFF) / 16777216.0f; }
+  int i(int n) { return (int)(u() % (uint32_t)n); }
+};
+
+struct Canvas {
+  int w, h; bool wrap = false;
+  std::vector<uint32_t> px;
+  Canvas(int w_, int h_) : w(w_), h(h_), px((size_t)w_ * h_, 0) {}
+  void put(int x, int y, Col c, float cov = 1.0f) {
+    if (wrap) { x = ((x % w) + w) % w; y = ((y % h) + h) % h; }
+    else if (x < 0 || y < 0 || x >= w || y >= h) return;
+    float sa = c.a / 255.0f * cov;
+    if (sa <= 0) return;
+    uint32_t d = px[y * w + x];
+    float da = ((d >> 24) & 255) / 255.0f;
+    float oa = sa + da * (1 - sa);
+    auto ch = [&](int shift, int sc) { float dc = (d >> shift) & 255; return (sc * sa + dc * da * (1 - sa)) / oa; };
+    px[y * w + x] = ((uint32_t)(oa * 255 + 0.5f) << 24) | ((uint32_t)(ch(16, c.r) + 0.5f) << 16) | ((uint32_t)(ch(8, c.g) + 0.5f) << 8) | (uint32_t)(ch(0, c.b) + 0.5f);
+  }
+  void set(int x, int y, Col c) { px[y * w + x] = ((uint32_t)c.a << 24) | ((uint32_t)c.r << 16) | ((uint32_t)c.g << 8) | c.b; }
+  Col get(int x, int y) const { uint32_t d = px[y * w + x]; return Col{(uint8_t)(d >> 16), (uint8_t)(d >> 8), (uint8_t)d, (uint8_t)(d >> 24)}; }
+  void rect(int x, int y, int rw, int rh, Col c) { for (int j = 0; j < rh; j++) for (int i = 0; i < rw; i++) put(x + i, y + j, c); }
+  void disc(float cx, float cy, float r, Col c) {
+    int offs = wrap ? 1 : 0;
+    for (int oy = -offs; oy <= offs; oy++) for (int ox = -offs; ox <= offs; ox++) {
+      float ccx = cx + ox * w, ccy = cy + oy * h;
+      for (int y = (int)std::floor(ccy - r - 1); y <= (int)std::ceil(ccy + r + 1); y++)
+        for (int x = (int)std::floor(ccx - r - 1); x <= (int)std::ceil(ccx + r + 1); x++) {
+          float d = std::hypot(x + 0.5f - ccx, y + 0.5f - ccy);
+          float cov = clamp01(r - d + 0.5f);
+          if (cov > 0) put(x, y, c, cov);
+        }
+    }
+  }
+  void line(int x0, int y0, int x1, int y1, Col c) {
+    int dx = std::abs(x1 - x0), dy = -std::abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1, err = dx + dy;
+    for (;;) {
+      put(x0, y0, c);
+      if (x0 == x1 && y0 == y1) break;
+      int e2 = 2 * err;
+      if (e2 >= dy) { err += dy; x0 += sx; }
+      if (e2 <= dx) { err += dx; y0 += sy; }
+    }
+  }
+  // Cel-shaded lit sphere/rock: light from the top-left.
+  void blob(float cx, float cy, float r, float wob, uint32_t seed, Col lo, Col mid, Col hi, float squash = 1.0f, int steps = 5) {
+    Rng rg(seed); float p1 = rg.f() * 6.28f, p2 = rg.f() * 6.28f;
+    float R = r * (1 + wob) + 2;
+    for (int y = (int)(cy - R); y <= (int)(cy + R); y++)
+      for (int x = (int)(cx - R); x <= (int)(cx + R); x++) {
+        float ddx = x + 0.5f - cx, ddy = (y + 0.5f - cy) / squash;
+        float a = std::atan2(ddy, ddx);
+        float rr = r * (1 + wob * (std::sin(3 * a + p1) * 0.6f + std::sin(5 * a + p2) * 0.4f));
+        float d = std::hypot(ddx, ddy);
+        float cov = clamp01(rr - d + 0.5f);
+        if (cov <= 0) continue;
+        float nx = ddx / rr, ny = ddy / rr, nz = std::sqrt(std::max(0.0f, 1 - nx * nx - ny * ny));
+        float l = clamp01(-0.45f * nx - 0.6f * ny + 0.65f * nz);
+        l = std::floor(l * steps + 0.5f) / steps;
+        Col k = l < 0.55f ? lerpc(lo, mid, l / 0.55f) : lerpc(mid, hi, (l - 0.55f) / 0.45f);
+        if (d > rr - 1.0f) k = mul(k, 0.72f);
+        put(x, y, k, cov);
+      }
+  }
+  void bevel(int x, int y, int bw, int bh, Col base, Col hi, Col lo) {
+    rect(x, y, bw, bh, base);
+    rect(x, y, bw, 1, hi); rect(x, y, 1, bh, hi);
+    rect(x, y + bh - 1, bw, 1, lo); rect(x + bw - 1, y, 1, bh, lo);
+  }
+  void rivet(int x, int y) { put(x, y, C(24, 26, 32)); put(x + 1, y, C(60, 64, 72)); put(x, y + 1, C(60, 64, 72)); put(x + 1, y + 1, C(150, 156, 168)); }
+  SDL_Texture* tex(SDL_Renderer* rd) {
+    SDL_Surface* s = SDL_CreateRGBSurfaceWithFormatFrom(px.data(), w, h, 32, w * 4, SDL_PIXELFORMAT_ARGB8888);
+    SDL_Texture* t = SDL_CreateTextureFromSurface(rd, s);
+    SDL_FreeSurface(s);
+    SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND);
+    return t;
+  }
+};
+
+// ------------------------------------------------------------------ terrain
+Canvas groundTile(int type, int v) {
+  Canvas c(32, 32); c.wrap = true;
+  Rng r(1000 + type * 17 + v * 131);
+  Col base, lt, dk;
+  switch (type) {
+    case G_GRASS: base = C(74, 128, 54); lt = C(112, 168, 72); dk = C(48, 98, 46); break;
+    case G_DARK_GRASS: base = C(42, 92, 50); lt = C(72, 126, 64); dk = C(26, 66, 40); break;
+    case G_DIRT: base = C(128, 94, 62); lt = C(166, 128, 88); dk = C(88, 62, 42); break;
+    case G_SAND: base = C(218, 198, 140); lt = C(238, 222, 168); dk = C(186, 164, 108); break;
+    case G_ROCK: base = C(112, 114, 120); lt = C(154, 156, 162); dk = C(72, 74, 82); break;
+    default: base = C(34, 86, 138); lt = C(118, 178, 224); dk = C(20, 58, 104); break;
+  }
+  if (type == G_WATER) {
+    for (int y = 0; y < 32; y++) for (int x = 0; x < 32; x++) {
+      float ph = v * 3.14159f / 2;
+      float s = 0.5f * std::sin(6.2832f * (x + 2 * y) / 32 + ph) + 0.5f * std::sin(6.2832f * (2 * x - y) / 32 - ph);
+      float swell = 0.5f + 0.5f * std::sin(6.2832f * (x - y) / 32 + 1.0f);
+      Col k = lerpc(C(40, 98, 154), C(30, 82, 136), swell * 0.7f + (s + 1) * 0.15f);
+      if (s > 0.93f && ((x + y) % 3 != 0)) k = lerpc(k, C(150, 204, 238), 0.75f);
+      else if (s > 0.8f) k = lerpc(k, lt, 0.28f);
+      else if (s < -0.88f) k = lerpc(k, dk, 0.45f);
+      c.set(x, y, k);
+    }
+    return c;
+  }
+  for (int y = 0; y < 32; y++) for (int x = 0; x < 32; x++) c.set(x, y, mul(base, 0.95f + 0.10f * r.f()));
+  for (int i = 0; i < 10; i++) c.disc(r.f() * 32, r.f() * 32, 3 + r.f() * 5, alpha(r.f() < 0.5f ? lt : dk, 22));
+  switch (type) {
+    case G_GRASS: case G_DARK_GRASS:
+      for (int i = 0; i < 26; i++) {
+        int x = r.i(32), y = r.i(32), len = 2 + r.i(3); bool light = r.f() < 0.5f;
+        for (int k = 0; k < len; k++) c.put(x + (k > 2 ? 1 : 0), y - k, light ? (k == len - 1 ? mul(lt, 1.15f) : lt) : dk);
+      }
+      if (type == G_GRASS && v >= 2)
+        for (int i = 0; i < 2; i++) {
+          int x = 4 + r.i(24), y = 4 + r.i(24); Col pet = v == 2 ? C(240, 240, 232) : C(236, 120, 170);
+          c.put(x - 1, y, pet); c.put(x + 1, y, pet); c.put(x, y - 1, pet); c.put(x, y + 1, pet); c.put(x, y, C(250, 210, 60));
+        }
+      break;
+    case G_DIRT:
+      for (int i = 0; i < 9; i++) {
+        float x = r.f() * 32, y = r.f() * 32, rad = 1.0f + r.f() * 1.0f;
+        c.disc(x + 0.8f, y + 0.9f, rad, alpha(dk, 160)); c.disc(x, y, rad, lerpc(lt, base, 0.3f));
+        c.put((int)x - 1, (int)y - 1, mul(lt, 1.1f));
+      }
+      break;
+    case G_SAND:
+      for (int i = 0; i < 6; i++) {
+        int y = r.i(32), x0 = r.i(32), len = 8 + r.i(12); bool light = r.f() < 0.5f;
+        for (int k = 0; k < len; k++) c.put(x0 + k, y + (int)std::lround(std::sin(k * 0.5f)), alpha(light ? lt : dk, 110));
+      }
+      for (int i = 0; i < 14; i++) c.put(r.i(32), r.i(32), alpha(dk, 170));
+      break;
+    case G_ROCK:
+      for (int i = 0; i < 3; i++) {
+        float x = r.f() * 32, y = r.f() * 32, a = r.f() * 6.28f; int steps = 8 + r.i(8);
+        for (int k = 0; k < steps; k++) { a += (r.f() - 0.5f) * 1.2f; x += std::cos(a); y += std::sin(a); c.put((int)x, (int)y, alpha(C(54, 56, 64), 200)); c.put((int)x + 1, (int)y + 1, alpha(lt, 80)); }
+      }
+      for (int i = 0; i < 12; i++) c.put(r.i(32), r.i(32), alpha(lt, 150));
+      break;
+    default: break;
+  }
+  return c;
+}
+
+Canvas edgeStrip(const Canvas& src, int salt) {
+  Canvas c(32, 32); Rng r(salt);
+  float p1 = r.f() * 6.28f, p2 = r.f() * 6.28f;
+  for (int x = 0; x < 32; x++) {
+    float d = 7 + 3 * std::sin(6.2832f * 2 * x / 32 + p1) + 1.8f * std::sin(6.2832f * 5 * x / 32 + p2) + r.f() * 1.2f;
+    for (int y = 0; y < 14; y++) {
+      Col k = src.get(x, y);
+      if (y < d - 1.0f) c.set(x, y, k);
+      else if (y < d + 0.6f && ((x + y) & 1)) c.set(x, y, k);
+    }
+  }
+  return c;
+}
+
+Canvas shoreStrip() {
+  Canvas c(32, 32); Rng r(777);
+  for (int x = 0; x < 32; x++) {
+    float w = 2.5f + 1.2f * std::sin(6.2832f * 3 * x / 32) + 0.8f * std::sin(6.2832f * 7 * x / 32 + 1);
+    for (int y = 0; y < 9; y++) {
+      float t = y - w;
+      Col k;
+      if (y < w - 1.2f) k = C(210, 236, 248, 215);
+      else if (y < w) k = C(240, 250, 255, 235);
+      else if (t < 2.5f) k = C(150, 205, 235, (int)(120 - t * 40));
+      else continue;
+      c.set(x, y, k);
+    }
+    if (r.f() < 0.12f) c.put(x, 4 + r.i(3), C(255, 255, 255, 190));
+  }
+  return c;
+}
+
+// ------------------------------------------------------------------ ore / props
+struct OrePal { Col lo, mid, hi, glint; };
+OrePal orePal(int k) {
+  switch (k) {
+    case 0: return {C(46, 54, 78), C(96, 108, 134), C(172, 186, 210), C(230, 240, 255)};      // iron
+    case 1: return {C(98, 48, 30), C(180, 100, 58), C(236, 156, 100), C(84, 196, 160)};       // copper (patina glints)
+    case 2: return {C(10, 10, 14), C(40, 40, 48), C(92, 96, 112), C(170, 180, 210)};          // coal
+    default: return {C(100, 86, 66), C(172, 154, 122), C(226, 210, 174), C(255, 250, 230)};   // stone
+  }
+}
+
+Canvas oreOverlay(int kind, int density, int variant) {
+  Canvas c(32, 32); Rng r(5000 + kind * 97 + density * 13 + variant * 7);
+  OrePal p = orePal(kind);
+  int n = density == 0 ? 5 : density == 1 ? 9 : 13;
+  struct R { float x, y, rad; };
+  std::vector<R> rocks;
+  for (int tries = 0; tries < 200 && (int)rocks.size() < n; tries++) {
+    float rad = 2.2f + r.f() * (density == 2 ? 2.4f : 1.8f);
+    R q{rad + 1.2f + r.f() * (29.6f - 2 * rad - 1.2f), rad + 1.2f + r.f() * (29.6f - 2 * rad - 1.2f), rad};
+    bool ok = true;
+    for (auto& o : rocks) if (std::hypot(o.x - q.x, o.y - q.y) < (o.rad + q.rad) * 0.85f) ok = false;
+    if (ok) rocks.push_back(q);
+  }
+  std::sort(rocks.begin(), rocks.end(), [](const R& a, const R& b) { return a.y < b.y; });
+  for (auto& q : rocks) c.disc(q.x + 1.4f, q.y + 1.8f, q.rad * 0.95f, alpha(C(0, 0, 0), 90));
+  for (auto& q : rocks) {
+    c.blob(q.x, q.y, q.rad, 0.22f, r.u(), p.lo, p.mid, p.hi, 0.9f);
+    int sp = 1 + r.i(3);
+    for (int i = 0; i < sp; i++) {
+      int sx = (int)(q.x + (r.f() - 0.6f) * q.rad), sy = (int)(q.y + (r.f() - 0.7f) * q.rad);
+      c.put(sx, sy, p.glint);
+      if (kind == 0 && r.f() < 0.4f) c.put(sx + 1, sy, alpha(p.glint, 150));
+    }
+    if (kind == 3) { int cx = (int)q.x, cy = (int)q.y; c.line(cx - 1, cy, cx + 1, cy + 2, alpha(p.lo, 200)); }
+  }
+  return c;
+}
+
+void leafCluster(Canvas& c, float cx, float cy, float r, Col lo, Col mid, Col hi, Rng& rg) {
+  c.blob(cx, cy, r, 0.12f, rg.u(), lo, mid, hi, 0.95f, 4);
+}
+
+Canvas treeSprite(int kind) {
+  Canvas c(44, 60); Rng r(9000 + kind * 31);
+  float bx = 22, by = 54;
+  c.disc(bx + 1, by - 1, 12.5f, alpha(C(0, 0, 0), 60));
+  for (int i = 0; i < 6; i++) c.disc(bx + 3, by + 0.5f, 8 + i * 0.5f, alpha(C(0, 0, 0), 14));
+  if (kind == 0) {  // broadleaf
+    c.rect(20, 36, 5, 18, C(86, 58, 34)); c.rect(20, 36, 2, 18, C(122, 86, 52)); c.rect(24, 36, 1, 18, C(56, 38, 24));
+    Col lo = C(26, 78, 42), mid = C(54, 126, 56), hi = C(124, 182, 84);
+    float pts[][3] = {{14, 32, 9}, {30, 32, 9}, {22, 28, 11}, {12, 22, 8}, {32, 22, 8}, {22, 16, 10}, {17, 12, 7}, {28, 12, 7}};
+    for (auto& p : pts) leafCluster(c, p[0], p[1], p[2], lo, mid, hi, r);
+    for (int i = 0; i < 14; i++) c.put(10 + r.i(24), 6 + r.i(28), alpha(hi, 200));
+  } else if (kind == 1) {  // conifer
+    c.rect(20, 44, 4, 10, C(78, 52, 30)); c.rect(20, 44, 1, 10, C(112, 78, 46));
+    Col lo = C(22, 62, 46), mid = C(40, 104, 70), hi = C(96, 156, 104);
+    for (int t = 0; t < 4; t++) {
+      float ty = 44 - t * 10.5f, hw = 16 - t * 3.2f;
+      for (int y = 0; y < 14; y++) {
+        float half = hw * (y / 13.0f) + 0.5f;
+        for (int x = (int)(22 - half); x <= (int)(22 + half); x++) {
+          float u = (x - (22 - half)) / (2 * half + 0.001f);
+          Col k = u < 0.28f ? hi : u < 0.62f ? mid : lo;
+          if (y > 11 || x == (int)(22 - half) || x == (int)(22 + half)) k = mul(k, 0.7f);
+          c.put(x, (int)ty - 14 + y + 4, k);
+        }
+      }
+    }
+  } else {  // alien bulb tree
+    c.rect(20, 34, 4, 20, C(70, 48, 84)); c.rect(20, 34, 1, 20, C(112, 84, 130));
+    c.line(22, 40, 14, 32, C(70, 48, 84)); c.line(22, 38, 31, 30, C(70, 48, 84));
+    Col lo = C(70, 34, 104), mid = C(134, 74, 170), hi = C(214, 158, 232);
+    float pts[][3] = {{22, 22, 12}, {12, 30, 6}, {32, 28, 7}, {22, 10, 7}};
+    for (auto& p : pts) leafCluster(c, p[0], p[1], p[2], lo, mid, hi, r);
+    for (int i = 0; i < 9; i++) { int x = 12 + r.i(20), y = 8 + r.i(26); c.put(x, y, C(130, 250, 236)); c.put(x + 1, y, C(70, 200, 200, 160)); }
+  }
+  return c;
+}
+
+Canvas bushSprite() {
+  Canvas c(26, 18); Rng r(333);
+  c.disc(13, 15, 9, alpha(C(0, 0, 0), 60));
+  Col lo = C(30, 84, 44), mid = C(58, 128, 56), hi = C(124, 184, 84);
+  c.blob(8, 11, 6, 0.1f, 1, lo, mid, hi); c.blob(17, 11, 6, 0.1f, 2, lo, mid, hi); c.blob(13, 8, 6.5f, 0.1f, 3, lo, mid, hi);
+  for (int i = 0; i < 5; i++) { int x = 6 + r.i(14), y = 6 + r.i(8); c.put(x, y, C(214, 52, 56)); c.put(x, y - 1, C(255, 130, 120)); }
+  return c;
+}
+
+Canvas boulderSprite() {
+  Canvas c(32, 22);
+  c.disc(17, 17, 11, alpha(C(0, 0, 0), 70));
+  c.blob(15, 12, 9.5f, 0.15f, 11, C(60, 62, 70), C(116, 118, 126), C(176, 178, 186), 0.8f);
+  c.blob(22, 14, 5, 0.18f, 12, C(60, 62, 70), C(110, 112, 120), C(164, 166, 174), 0.8f);
+  c.line(9, 10, 13, 13, alpha(C(40, 42, 48), 200));
+  return c;
+}
+
+Canvas flowerSprite(int v) {
+  Canvas c(32, 32); Rng r(444 + v);
+  Col cols[3][2] = {{C(250, 250, 244), C(250, 214, 66)}, {C(244, 126, 176), C(250, 214, 66)}, {C(160, 130, 240), C(255, 240, 160)}};
+  for (int i = 0; i < 4; i++) {
+    int x = 4 + r.i(24), y = 4 + r.i(24), k = (v + i) % 3;
+    c.put(x, y + 2, C(46, 110, 48)); c.put(x, y + 1, C(60, 130, 56));
+    for (auto d : {std::pair<int, int>{-1, 0}, {1, 0}, {0, -1}, {0, 1}}) c.put(x + d.first, y + d.second, cols[k][0]);
+    c.put(x, y, cols[k][1]);
+  }
+  return c;
+}
+
+// ------------------------------------------------------------------ belts
+Col beltPixel(float u, float v, int f) {
+  if (v < 1) return C(24, 26, 32);
+  if (v < 3) { Col k = C(120, 128, 142); if (v < 1.6f) k = C(158, 166, 180); if (std::fmod(u + 64, 16.0f) < 2 && v > 1.5f) k = C(54, 58, 66); return k; }
+  if (v < 4) return C(46, 50, 60);
+  if (v >= 31) return C(24, 26, 32);
+  if (v >= 29) { Col k = C(88, 94, 108); if (std::fmod(u + 64, 16.0f) < 2) k = C(48, 52, 60); return k; }
+  if (v >= 28) return C(44, 48, 56);
+  float uu = std::fmod(u - f + 64.0f, 8.0f);
+  Col k = C(60, 64, 74);
+  if (uu < 1) k = C(112, 118, 130); else if (uu < 3) k = C(84, 90, 102); else if (uu < 4) k = C(40, 43, 50);
+  float cu = std::fmod(u - f + 64.0f, 16.0f), dv = std::fabs(v - 16.0f), tip = 11.0f - dv * 0.62f;
+  if (dv < 8.5f && std::fabs(cu - tip) < 1.25f) k = C(226, 186, 52);
+  return k;
+}
+
+Canvas genBeltStraight(int f) {
+  Canvas c(32, 32);
+  for (int y = 0; y < 32; y++) for (int x = 0; x < 32; x++) c.set(x, y, beltPixel(x + 0.5f, y + 0.5f, f));
+  return c;
+}
+Canvas genBeltCurve(int f) {
+  Canvas c(32, 32);
+  const float PI2 = 1.5707963f;
+  for (int y = 0; y < 32; y++) for (int x = 0; x < 32; x++) {
+    float dx = x + 0.5f, dy = 32 - (y + 0.5f), rr = std::hypot(dx, dy);
+    if (rr > 32) continue;
+    float th = std::atan2(dy, dx), u = (PI2 - th) / PI2 * 32.0f;
+    c.set(x, y, beltPixel(u, rr, f));
+  }
+  return c;
+}
+
+// ------------------------------------------------------------------ machines
+Canvas shadowTex() {
+  Canvas c(40, 40);
+  for (int y = 0; y < 40; y++) for (int x = 0; x < 40; x++) {
+    float dx = std::max(0.0f, std::fabs(x + 0.5f - 20) - 12), dy = std::max(0.0f, std::fabs(y + 0.5f - 20) - 12);
+    float d = std::hypot(dx, dy);
+    c.set(x, y, C(0, 0, 0, (int)(110 * clamp01(1 - d / 7.0f))));
+  }
+  return c;
+}
+
+Canvas genDrillBody() {
+  Canvas c(32, 32);
+  c.bevel(2, 2, 28, 25, C(78, 82, 92), C(138, 144, 158), C(44, 47, 54));
+  c.rect(3, 3, 26, 23, C(70, 74, 84));
+  c.rect(3, 3, 26, 1, C(104, 110, 124));
+  for (int i = 0; i < 4; i++) c.rect(6, 6 + i * 6, 3, 2, C(54, 57, 65));
+  c.rect(2, 27, 28, 4, C(40, 43, 50)); c.rect(2, 27, 28, 1, C(96, 102, 114));
+  for (int x = 3; x < 29; x++) { bool y = ((x / 3) & 1) == 0; c.rect(x, 28, 1, 2, y ? C(222, 178, 40) : C(32, 32, 36)); }
+  c.rivet(4, 4); c.rivet(26, 4); c.rivet(4, 22); c.rivet(26, 22);
+  // central pit with brass ring
+  c.disc(15.5f, 15, 11, C(30, 32, 38)); c.disc(15.5f, 15, 10.2f, C(176, 134, 56)); c.disc(15.5f, 15, 9.2f, C(110, 80, 34));
+  c.disc(15.5f, 15, 8.2f, C(16, 16, 20));
+  for (int i = 0; i < 40; i++) { float a = i * 0.7f, r2 = 1 + (i * 37 % 70) / 10.0f; c.put((int)(15.5f + std::cos(a) * r2), (int)(15 + std::sin(a) * r2), C(30, 30, 38)); }
+  // chimney
+  c.disc(25.5f, 9, 4.2f, C(36, 38, 44)); c.blob(25.5f, 9, 3.6f, 0, 5, C(80, 46, 34), C(140, 82, 56), C(200, 130, 92));
+  c.disc(25.5f, 9, 1.8f, C(12, 12, 14));
+  return c;
+}
+Canvas genDrillHead() {
+  Canvas c(22, 22);
+  for (int k = 0; k < 3; k++) {
+    float a = k * 2.0944f - 1.5708f;
+    for (int t = 1; t < 10; t++) {
+      float x = 11 + std::cos(a) * t, y = 11 + std::sin(a) * t;
+      float w = t > 7 ? 2.4f : 1.6f;
+      c.disc(x, y, w, t > 7 ? C(222, 226, 236) : C(150, 156, 170));
+    }
+    c.disc(11 + std::cos(a) * 9.5f, 11 + std::sin(a) * 9.5f, 1.4f, C(255, 255, 255));
+  }
+  c.blob(11, 11, 4.2f, 0, 1, C(60, 64, 74), C(150, 156, 170), C(236, 240, 248));
+  c.disc(11, 11, 1.2f, C(40, 42, 48));
+  return c;
+}
+Canvas genDrillChute() {
+  Canvas c(12, 14);
+  for (int y = 0; y < 14; y++) { float t = y / 13.0f, half = 4.5f - std::fabs(t - 0.5f) * 0; (void)half; }
+  c.bevel(0, 2, 10, 10, C(92, 98, 112), C(150, 156, 170), C(44, 47, 54));
+  c.rect(2, 4, 6, 6, C(24, 26, 30));
+  c.rect(9, 0, 3, 14, C(60, 64, 72)); c.rect(9, 0, 1, 14, C(120, 126, 140));
+  return c;
+}
+
+Canvas furnaceSprite(int state) {  // 0 idle, 1..3 fire frames
+  Canvas c(32, 32); Rng r(4242);
+  Col stone = C(158, 144, 126), mortar = C(96, 86, 76);
+  c.bevel(2, 2, 28, 25, stone, C(212, 198, 176), C(84, 74, 64));
+  for (int row = 0; row < 5; row++) {
+    int y = 3 + row * 5; c.rect(3, y + 4, 26, 1, mortar);
+    for (int x = 3 + ((row & 1) ? 6 : 0); x < 29; x += 12) c.rect(x, y, 1, 4, mortar);
+    for (int i = 0; i < 6; i++) c.put(4 + r.i(24), y + r.i(4), mul(stone, 0.9f + 0.2f * r.f()));
+  }
+  c.rect(2, 27, 28, 4, C(104, 92, 80)); c.rect(2, 27, 28, 1, C(190, 176, 154));
+  c.rect(11, 28, 10, 3, C(20, 14, 12)); c.rect(12, 28, 8, 1, C(14, 10, 8));
+  if (state) { Col g = state == 1 ? C(255, 150, 40) : state == 2 ? C(255, 190, 60) : C(255, 120, 30); c.rect(12, 29, 8, 2, g); c.rect(14, 28, 4, 1, mul(g, 0.8f)); }
+  // fire hole
+  c.disc(15, 14, 7.5f, C(50, 44, 40)); c.disc(15, 14, 6.5f, C(24, 18, 16));
+  if (state == 0) { for (int i = 0; i < 8; i++) c.put(11 + r.i(8), 11 + r.i(6), C(70, 30, 24)); c.put(15, 14, C(110, 40, 26)); }
+  else {
+    Col outer = C(206, 66, 24), mid = C(255, 150, 40), inner = C(255, 230, 120);
+    float s = state == 1 ? 0.0f : state == 2 ? 1.0f : 2.0f;
+    c.disc(15, 14, 5.6f, outer);
+    c.disc(15 + (s - 1) * 0.5f, 14.5f, 4.3f, mid); c.disc(15 - (s - 1) * 0.6f, 15, 2.6f, inner);
+    for (int i = 0; i < 5; i++) c.put(11 + r.i(8) + (int)s, 10 + r.i(8), inner);
+  }
+  // chimney
+  c.disc(25, 7.5f, 4, C(40, 34, 32)); c.blob(25, 7.5f, 3.4f, 0, 9, C(96, 44, 34), C(160, 82, 58), C(214, 140, 104));
+  c.disc(25, 7.5f, 1.7f, state ? C(40, 18, 12) : C(14, 12, 12));
+  return c;
+}
+
+Canvas assemblerSprite() {
+  Canvas c(32, 32);
+  c.bevel(1, 1, 30, 27, C(76, 102, 134), C(136, 166, 200), C(40, 56, 80));
+  c.bevel(5, 5, 22, 19, C(46, 64, 90), C(30, 42, 62), C(96, 124, 158));
+  c.rect(1, 28, 30, 3, C(34, 46, 66)); c.rect(1, 28, 30, 1, C(110, 140, 176));
+  for (int x = 2; x < 30; x++) c.rect(x, 29, 1, 2, ((x / 3) & 1) ? C(226, 120, 36) : C(30, 30, 34));
+  c.rivet(2, 2); c.rivet(28, 2); c.rivet(2, 24); c.rivet(28, 24);
+  for (int i = 0; i < 3; i++) c.rect(7, 25 - 0, 0, 0, C(0, 0, 0));
+  for (int i = 0; i < 4; i++) { c.rect(7 + i * 3, 26, 2, 1, C(30, 42, 60)); }
+  return c;
+}
+Canvas gearSprite() {
+  Canvas c(22, 22);
+  for (int k = 0; k < 8; k++) {
+    float a = k * 0.7854f;
+    for (int t = 5; t < 10; t++) c.disc(11 + std::cos(a) * t, 11 + std::sin(a) * t, t > 8 ? 1.7f : 1.5f, C(168, 176, 190));
+  }
+  c.disc(11, 11, 7.4f, C(98, 106, 122)); c.blob(11, 11, 6.6f, 0, 2, C(70, 76, 92), C(150, 158, 174), C(220, 226, 238));
+  c.disc(11, 11, 3.0f, C(36, 40, 50)); c.disc(11, 11, 1.4f, C(180, 186, 198));
+  return c;
+}
+Canvas chestSprite() {
+  Canvas c(32, 32); Rng r(61);
+  c.bevel(3, 4, 26, 23, C(162, 114, 62), C(212, 160, 96), C(86, 56, 30));
+  for (int x = 8; x < 28; x += 5) c.rect(x, 5, 1, 21, C(110, 74, 40));
+  for (int i = 0; i < 30; i++) c.put(4 + r.i(24), 5 + r.i(20), C(140, 96, 52));
+  c.rect(3, 27, 26, 4, C(98, 64, 34)); c.rect(3, 27, 26, 1, C(150, 104, 58));
+  for (int bx : {7, 22}) {
+    c.bevel(bx, 4, 3, 23, C(104, 110, 122), C(170, 176, 190), C(52, 56, 64));
+    c.rivet(bx, 6); c.rivet(bx, 22);
+  }
+  c.bevel(13, 22, 6, 6, C(206, 164, 56), C(250, 224, 130), C(120, 88, 24));
+  c.put(15, 25, C(40, 30, 10)); c.put(16, 25, C(40, 30, 10));
+  return c;
+}
+Canvas inserterBaseSprite() {
+  Canvas c(20, 20);
+  c.disc(10, 10, 8.5f, alpha(C(0, 0, 0), 70));
+  c.bevel(3, 3, 14, 14, C(70, 76, 86), C(130, 138, 152), C(36, 40, 46));
+  c.rivet(4, 4); c.rivet(14, 4); c.rivet(4, 14); c.rivet(14, 14);
+  c.blob(10, 10, 3.4f, 0, 2, C(150, 100, 20), C(236, 186, 50), C(255, 238, 150));
+  return c;
+}
+Canvas inserterArmSprite() {  // pivot at (4,14), arm points up
+  Canvas c(8, 20);
+  c.rect(2, 4, 4, 10, C(232, 180, 40)); c.rect(2, 4, 1, 10, C(255, 230, 130)); c.rect(5, 4, 1, 10, C(150, 104, 18));
+  c.rect(2, 4, 4, 1, C(150, 104, 18));
+  c.rect(3, 1, 2, 4, C(96, 102, 116)); c.rect(3, 1, 1, 4, C(160, 166, 180));
+  c.rect(1, 0, 1, 3, C(190, 196, 208)); c.rect(6, 0, 1, 3, C(120, 126, 140)); c.rect(2, 0, 4, 1, C(150, 156, 170));
+  c.disc(4, 14, 2.2f, C(60, 64, 74)); c.put(3, 13, C(160, 166, 178));
+  return c;
+}
+
+// ------------------------------------------------------------------ items
+Canvas itemIcon(ItemId it, int S) {
+  Canvas c(S, S);
+  float k = S / 10.0f, m = S / 2.0f;
+  auto lump = [&](Col lo, Col mid, Col hi, Col glint, uint32_t seed) {
+    c.disc(m + 0.5f * k, m + 0.8f * k, 3.9f * k, alpha(C(0, 0, 0), 90));
+    c.blob(m, m - 0.2f * k, 3.7f * k, 0.18f, seed, lo, mid, hi, 0.85f, 4);
+    c.put((int)(m - 1.2f * k), (int)(m - 1.4f * k), glint);
+  };
+  auto plate = [&](Col base, Col hi, Col lo) {
+    c.rect((int)(1 * k), (int)(3 * k), (int)(8 * k), (int)(5 * k), alpha(C(0, 0, 0), 80));
+    int x = (int)(0.6f * k), y = (int)(2.2f * k), w = (int)(8.2f * k), h = (int)(5.2f * k);
+    c.bevel(x, y, w, h, base, hi, lo);
+    c.rect(x + w / 4, y + 1, std::max(1, w / 2), std::max(1, h / 4), hi);
+  };
+  switch (it) {
+    case I_IRON_ORE: { OrePal p = orePal(0); lump(p.lo, p.mid, p.hi, p.glint, 1); } break;
+    case I_COPPER_ORE: { OrePal p = orePal(1); lump(p.lo, p.mid, p.hi, p.glint, 2); } break;
+    case I_COAL: { OrePal p = orePal(2); lump(p.lo, p.mid, p.hi, p.glint, 3); } break;
+    case I_STONE: { OrePal p = orePal(3); lump(p.lo, p.mid, p.hi, p.glint, 4); } break;
+    case I_WOOD:
+      c.rect((int)(1 * k), (int)(3 * k), (int)(8 * k), (int)(4 * k), C(120, 80, 44));
+      c.rect((int)(1 * k), (int)(3 * k), (int)(8 * k), 1, C(176, 128, 76));
+      c.disc(1.5f * k, 5 * k, 2 * k, C(206, 160, 98)); c.disc(1.5f * k, 5 * k, 1.0f * k, C(150, 106, 60));
+      break;
+    case I_IRON_PLATE: plate(C(182, 192, 208), C(236, 242, 250), C(100, 108, 124)); break;
+    case I_COPPER_PLATE: plate(C(216, 130, 80), C(255, 190, 136), C(130, 68, 36)); break;
+    case I_STONE_BRICK: plate(C(176, 92, 66), C(222, 140, 108), C(104, 50, 36)); break;
+    case I_IRON_GEAR:
+      for (int t = 0; t < 8; t++) { float a = t * 0.7854f; c.disc(m + std::cos(a) * 3.4f * k, m + std::sin(a) * 3.4f * k, 1.0f * k, C(150, 158, 174)); }
+      c.blob(m, m, 3.0f * k, 0, 2, C(80, 86, 100), C(160, 168, 184), C(232, 238, 248));
+      c.disc(m, m, 1.1f * k, C(34, 38, 48));
+      break;
+    case I_COPPER_CABLE:
+      c.disc(m, m + 0.5f * k, 3.6f * k, alpha(C(0, 0, 0), 80));
+      for (int t = 0; t < 4; t++) c.disc(m, m - 0.2f * k, (3.6f - t * 0.8f) * k, t & 1 ? C(150, 80, 44) : C(224, 140, 84));
+      c.disc(m, m - 0.2f * k, 0.8f * k, C(30, 30, 34));
+      break;
+    case I_CIRCUIT:
+      c.rect((int)(0.8f * k), (int)(1.4f * k), (int)(8.4f * k), (int)(7 * k), alpha(C(0, 0, 0), 80));
+      c.bevel((int)(0.4f * k), (int)(1 * k), (int)(8.4f * k), (int)(7 * k), C(48, 150, 82), C(104, 214, 128), C(24, 84, 46));
+      c.rect((int)(3 * k), (int)(3 * k), (int)(3.2f * k), (int)(3 * k), C(24, 26, 32)); c.rect((int)(3 * k), (int)(3 * k), (int)(3.2f * k), 1, C(90, 94, 106));
+      c.rect((int)(1.5f * k), (int)(2 * k), (int)(1 * k), 1, C(236, 200, 80)); c.rect((int)(7 * k), (int)(6.5f * k), (int)(1 * k), 1, C(236, 200, 80));
+      break;
+    default: break;
+  }
+  return c;
+}
+
+// ------------------------------------------------------------------ fx / font
+Canvas smokeTex() {
+  Canvas c(24, 24);
+  for (int y = 0; y < 24; y++) for (int x = 0; x < 24; x++) {
+    float d = std::hypot(x + 0.5f - 12, y + 0.5f - 12) / 12.0f;
+    float a = clamp01(1 - d); a = a * a * (3 - 2 * a);
+    float lump = 0.85f + 0.15f * std::sin(x * 0.9f) * std::cos(y * 0.8f);
+    c.set(x, y, C(210, 210, 214, (int)(255 * a * lump)));
+  }
+  return c;
+}
+Canvas glowTex() {
+  Canvas c(96, 96);
+  for (int y = 0; y < 96; y++) for (int x = 0; x < 96; x++) {
+    float d = std::hypot(x + 0.5f - 48, y + 0.5f - 48) / 48.0f, a = clamp01(1 - d); a *= a;
+    c.set(x, y, C(255, 150, 60, (int)(255 * a)));
+  }
+  return c;
+}
+Canvas vignetteTex() {
+  Canvas c(128, 72);
+  for (int y = 0; y < 72; y++) for (int x = 0; x < 128; x++) {
+    float dx = (x + 0.5f - 64) / 64.0f, dy = (y + 0.5f - 36) / 36.0f;
+    float d = std::sqrt(dx * dx * 0.55f + dy * dy * 0.75f), a = clamp01((d - 0.55f) / 0.75f);
+    c.set(x, y, C(6, 10, 16, (int)(150 * a * a)));
+  }
+  return c;
+}
+
+// Classic 5x7 bitmap font rows, ASCII 32..95 (letters upper-case; lower-case mapped at draw time).
+const uint8_t kFont[64][7] = {
+  {0,0,0,0,0,0,0},{4,4,4,4,4,0,4},{10,10,10,0,0,0,0},{10,10,31,10,31,10,10},{4,15,20,14,5,30,4},{24,25,2,4,8,19,3},{12,18,20,8,21,18,13},{4,4,8,0,0,0,0},
+  {2,4,8,8,8,4,2},{8,4,2,2,2,4,8},{0,4,21,14,21,4,0},{0,4,4,31,4,4,0},{0,0,0,0,12,4,8},{0,0,0,31,0,0,0},{0,0,0,0,0,12,12},{1,1,2,4,8,16,16},
+  {14,17,19,21,25,17,14},{4,12,4,4,4,4,14},{14,17,1,2,4,8,31},{31,2,4,2,1,17,14},{2,6,10,18,31,2,2},{31,16,30,1,1,17,14},{6,8,16,30,17,17,14},{31,1,2,4,8,8,8},
+  {14,17,17,14,17,17,14},{14,17,17,15,1,2,12},{0,12,12,0,12,12,0},{0,12,12,0,12,4,8},{2,4,8,16,8,4,2},{0,0,31,0,31,0,0},{8,4,2,1,2,4,8},{14,17,1,2,4,0,4},
+  {14,17,23,21,23,16,14},{14,17,17,31,17,17,17},{30,17,17,30,17,17,30},{14,17,16,16,16,17,14},{28,18,17,17,17,18,28},{31,16,16,30,16,16,31},{31,16,16,30,16,16,16},{14,17,16,23,17,17,15},
+  {17,17,17,31,17,17,17},{14,4,4,4,4,4,14},{7,2,2,2,2,18,12},{17,18,20,24,20,18,17},{16,16,16,16,16,16,31},{17,27,21,21,17,17,17},{17,17,25,21,19,17,17},{14,17,17,17,17,17,14},
+  {30,17,17,30,16,16,16},{14,17,17,17,21,18,13},{30,17,17,30,20,18,17},{15,16,16,14,1,1,30},{31,4,4,4,4,4,4},{17,17,17,17,17,17,14},{17,17,17,17,17,10,4},{17,17,17,21,21,21,10},
+  {17,17,10,4,10,17,17},{17,17,17,10,4,4,4},{31,1,2,4,8,16,31},{14,8,8,8,8,8,14},{16,16,8,4,2,1,1},{14,2,2,2,2,2,14},{4,10,17,0,0,0,0},{0,0,0,0,0,0,31},
+};
+
+}  // namespace
+
+int texW(SDL_Texture* t) { int w = 0; SDL_QueryTexture(t, nullptr, nullptr, &w, nullptr); return w; }
+int texH(SDL_Texture* t) { int h = 0; SDL_QueryTexture(t, nullptr, nullptr, nullptr, &h); return h; }
+
+void Art::build(SDL_Renderer* rd) {
+  SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
+  for (int g = 0; g < G_COUNT; g++) {
+    Canvas first(32, 32);
+    for (int v = 0; v < 4; v++) {
+      Canvas c = groundTile(g, v);
+      if (v == 0) first = c;
+      ground[g][v] = c.tex(rd);
+      SDL_SetTextureBlendMode(ground[g][v], SDL_BLENDMODE_NONE);
+    }
+    if (g != G_WATER) { Canvas e = edgeStrip(first, 90 + g); edge[g] = e.tex(rd); }
+  }
+  { Canvas c = shoreStrip(); shore = c.tex(rd); }
+  for (int k = 0; k < 4; k++) for (int d = 0; d < 3; d++) for (int v = 0; v < 6; v++) { Canvas c = oreOverlay(k, d, v); ore[k][d][v] = c.tex(rd); }
+  for (int i = 0; i < 3; i++) { Canvas c = treeSprite(i); tree[i] = c.tex(rd); }
+  { Canvas c = bushSprite(); bush = c.tex(rd); }
+  { Canvas c = boulderSprite(); boulder = c.tex(rd); }
+  for (int i = 0; i < 2; i++) { Canvas c = flowerSprite(i); flowers[i] = c.tex(rd); }
+  for (int f = 0; f < 16; f++) { Canvas s = genBeltStraight(f), q = genBeltCurve(f); beltStraight[f] = s.tex(rd); beltCurve[f] = q.tex(rd); }
+  { Canvas c = genDrillBody(); drillBody = c.tex(rd); }
+  { Canvas c = genDrillHead(); drillHead = c.tex(rd); }
+  { Canvas c = genDrillChute(); drillChute = c.tex(rd); }
+  for (int i = 0; i < 4; i++) { Canvas c = furnaceSprite(i); furnace[i] = c.tex(rd); }
+  { Canvas c = assemblerSprite(); assembler = c.tex(rd); }
+  { Canvas c = gearSprite(); gear = c.tex(rd); }
+  { Canvas c = chestSprite(); chest = c.tex(rd); }
+  { Canvas c = inserterBaseSprite(); inserterBase = c.tex(rd); }
+  { Canvas c = inserterArmSprite(); inserterArm = c.tex(rd); }
+  for (int i = 1; i < I_COUNT; i++) {
+    Canvas a = itemIcon((ItemId)i, 10), b = itemIcon((ItemId)i, 20);
+    itemWorld[i] = a.tex(rd); itemUI[i] = b.tex(rd);
+  }
+  { Canvas c = shadowTex(); shadow = c.tex(rd); }
+  SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "1");
+  { Canvas c = smokeTex(); smoke = c.tex(rd); }
+  { Canvas c = glowTex(); glow = c.tex(rd); SDL_SetTextureBlendMode(glow, SDL_BLENDMODE_ADD); }
+  { Canvas c = vignetteTex(); vignette = c.tex(rd); }
+  SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
+  {
+    Canvas c(96, 32);
+    for (int g = 0; g < 64; g++) {
+      int ox = (g % 16) * 6, oy = (g / 16) * 8;
+      for (int y = 0; y < 7; y++) for (int x = 0; x < 5; x++) if (kFont[g][y] & (16 >> x)) c.set(ox + x, oy + y, C(255, 255, 255));
+    }
+    font = c.tex(rd);
+  }
+}
+
+void Art::destroy() {
+  auto kill = [](SDL_Texture*& t) { if (t) { SDL_DestroyTexture(t); t = nullptr; } };
+  for (auto& a : ground) for (auto& t : a) kill(t);
+  for (auto& t : edge) kill(t);
+  kill(shore);
+  for (auto& a : ore) for (auto& b : a) for (auto& t : b) kill(t);
+  for (auto& t : tree) kill(t);
+  kill(bush); kill(boulder);
+  for (auto& t : flowers) kill(t);
+  for (auto& t : beltStraight) kill(t);
+  for (auto& t : beltCurve) kill(t);
+  kill(drillBody); kill(drillHead); kill(drillChute);
+  for (auto& t : furnace) kill(t);
+  kill(assembler); kill(gear); kill(chest); kill(inserterBase); kill(inserterArm);
+  for (auto& t : itemWorld) kill(t);
+  for (auto& t : itemUI) kill(t);
+  kill(smoke); kill(glow); kill(vignette); kill(shadow); kill(font);
+}
+
+}  // namespace ff

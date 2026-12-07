@@ -48,6 +48,25 @@ int main() {
     CHECK(World::count(*w.entityAt(1, 0), I_COAL) == 3);
     CHECK(w.tile(0, 0).ore == I_NONE);
   }
+  { // procedural world: deterministic, spawn on land, starter ores exist, no building on water
+    World a(160, 160, 1337), b(160, 160, 1337), c(160, 160, 99);
+    a.generate(); b.generate(); c.generate();
+    bool same = true, differs = false; int water = 0; uint64_t ore[I_COUNT] = {};
+    for (int y = 0; y < 160; y++) for (int x = 0; x < 160; x++) {
+      const Tile &p = a.tile(x, y), &q = b.tile(x, y);
+      if (p.ground != q.ground || p.deco != q.deco || p.ore != q.ore || p.oreAmount != q.oreAmount) same = false;
+      if (p.ground != c.tile(x, y).ground) differs = true;
+      if (p.ground == G_WATER) water++;
+      if (p.ore != I_NONE) ore[p.ore] += p.oreAmount;
+    }
+    CHECK(same); CHECK(differs);
+    CHECK(a.tile(80, 80).ground != G_WATER);
+    CHECK(water > 160 * 160 * 0.25 && water < 160 * 160 * 0.65);
+    CHECK(ore[I_IRON_ORE] > 0 && ore[I_COPPER_ORE] > 0 && ore[I_COAL] > 0 && ore[I_STONE] > 0);
+    int wx = -1, wy = -1; for (int y = 0; y < 160 && wx < 0; y++) for (int x = 0; x < 160; x++) if (a.tile(x, y).ground == G_WATER) { wx = x; wy = y; break; }
+    CHECK(a.place(E_CHEST, wx, wy, D_E) == -1);
+    printf("worldgen: %d water tiles, iron %llu copper %llu coal %llu stone %llu\n", water, (unsigned long long)ore[I_IRON_ORE], (unsigned long long)ore[I_COPPER_ORE], (unsigned long long)ore[I_COAL], (unsigned long long)ore[I_STONE]);
+  }
   printf(fails ? "TESTS FAILED\n" : "ALL TESTS PASSED\n");
   return fails;
 }

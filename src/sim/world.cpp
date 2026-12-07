@@ -21,7 +21,8 @@ Entity* World::entityAt(int x, int y) {
 }
 
 int World::place(EntityKind k, int x, int y, Dir d) {
-  if (!inBounds(x, y) || tile(x, y).ent >= 0) return -1;
+  if (!inBounds(x, y) || tile(x, y).ent >= 0 || tile(x, y).ground == G_WATER) return -1;
+  tile(x, y).deco = DECO_NONE;  // building clears trees/rocks
   int id;
   if (!freeList_.empty()) { id = freeList_.back(); freeList_.pop_back(); ents_[id] = Entity(); }
   else { id = (int)ents_.size(); ents_.emplace_back(); }
@@ -240,6 +241,7 @@ void World::stepInserters() {
     Entity* src = entityAt(e.x - dx(e.dir), e.y - dy(e.dir));
     Entity* dst = entityAt(e.x + dx(e.dir), e.y + dy(e.dir));
     e.working = e.hand != I_NONE;
+    if (e.ret) { e.ret--; continue; }
     if (e.hand == I_NONE) {
       if (!src || !dst) continue;
       // find an item the destination wants
@@ -271,7 +273,7 @@ void World::stepInserters() {
         if (dst->kind == E_BELT) ok = beltAccept(*dst, e.hand, BELT_LEN / 2);
         else if (machineAccepts(*dst, e.hand)) ok = insertInto(*dst, e.hand, 1) == 1;
       }
-      if (ok) { e.hand = I_NONE; e.swing = 0; }
+      if (ok) { e.hand = I_NONE; e.swing = 0; e.ret = INSERTER_HALF; }
     }
   }
 }

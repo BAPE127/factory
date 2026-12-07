@@ -34,11 +34,14 @@ struct Entity {
   float mineProgress = 0;
   uint64_t produced = 0;                // lifetime output count (statistics)
   // Inserter: hand state
-  ItemId hand = I_NONE; uint8_t swing = 0;
+  ItemId hand = I_NONE; uint8_t swing = 0; uint8_t ret = 0;  // ret: return-swing ticks left
   bool working = false;                 // for status / animation
 };
 
-struct Tile { uint8_t ground = 0; ItemId ore = I_NONE; uint32_t oreAmount = 0; int32_t ent = -1; };
+enum Ground : uint8_t { G_GRASS = 0, G_DARK_GRASS, G_DIRT, G_SAND, G_WATER, G_ROCK, G_COUNT };
+enum Deco : uint8_t { DECO_NONE = 0, DECO_TREE_A, DECO_TREE_B, DECO_TREE_C, DECO_BUSH, DECO_BOULDER, DECO_FLOWERS };
+
+struct Tile { uint8_t ground = 0; uint8_t deco = 0; ItemId ore = I_NONE; uint32_t oreAmount = 0; int32_t ent = -1; };
 
 class World {
  public:
@@ -53,9 +56,11 @@ class World {
   int place(EntityKind k, int x, int y, Dir d);      // returns entity id or -1
   bool remove(int x, int y);
   Entity* entityAt(int x, int y);
+  const Entity* entityAt(int x, int y) const { if (!inBounds(x, y)) return nullptr; int id = tile(x, y).ent; return id < 0 ? nullptr : &ents_[id]; }
   const std::vector<Entity>& entities() const { return ents_; }
   std::vector<Entity>& entities() { return ents_; }
 
+  void generate();                                    // procedural terrain, decorations, ore patches
   void step();                                        // advance exactly one tick
   void run(uint64_t ticks) { for (uint64_t i = 0; i < ticks; i++) step(); }
 
