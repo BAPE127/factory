@@ -94,7 +94,7 @@ void World::stepPlayer() {
 }
 
 // ---------------------------------------------------------------- build / remove / interact
-World::PlaceStatus World::placeStatus(EntityKind k, int x, int y) const {
+World::PlaceStatus World::placeStatus(EntityKind k, int x, int y, Dir d) const {
   if (!inBounds(x, y)) return PLACE_BLOCKED;
   if (distToTile(player, x, y) > BUILD_REACH) return PLACE_OUT_OF_REACH;
   const Tile& t = tile(x, y);
@@ -106,12 +106,18 @@ World::PlaceStatus World::placeStatus(EntityKind k, int x, int y) const {
     float oy = std::max(0.0f, std::min(player.y + PLAYER_HALF, y + 1.0f) - std::max(player.y - PLAYER_HALF, (float)y));
     if (ox > 0 && oy > 0) return PLACE_BY_PLAYER;
   }
+  if (k == E_SPLITTER) {   // the second half sits to the right of travel and needs the same checks
+    int px, py; splitterPartner(x, y, d, px, py);
+    if (!inBounds(px, py)) return PLACE_BLOCKED;
+    const Tile& t2 = tile(px, py);
+    if (t2.ent >= 0 || t2.ground == G_WATER || isTree(t2.deco) || t2.deco == DECO_BOULDER) return PLACE_BLOCKED;
+  }
   if (player.inv.count(itemForEntity(k)) < 1) return PLACE_NO_ITEM;
   return PLACE_OK;
 }
 
 bool World::playerPlace(EntityKind k, int x, int y, Dir d) {
-  PlaceStatus st = placeStatus(k, x, y);
+  PlaceStatus st = placeStatus(k, x, y, d);
   if (st != PLACE_OK) {
     player.msg = st == PLACE_OUT_OF_REACH ? M_OUT_OF_REACH : st == PLACE_NO_ITEM ? M_NO_ITEM : st == PLACE_NEEDS_ORE ? M_NEEDS_ORE : st == PLACE_BY_PLAYER ? M_BY_PLAYER : M_BLOCKED;
     player.msgTick = tick_;
@@ -128,6 +134,11 @@ bool World::playerRemove(int x, int y) {
   if (distToTile(player, x, y) > BUILD_REACH) { player.msg = M_OUT_OF_REACH; player.msgTick = tick_; return false; }
   std::vector<Stack> back;
   back.push_back({itemForEntity(e->kind), 1});
+  if (e->kind == E_SPLITTER) {   // the other half's belt contents come back too (the item only once)
+    int r = (e->dir + 1) & 3, ox = e->x + (e->sp ? -dx((Dir)r) : dx((Dir)r)), oy = e->y + (e->sp ? -dy((Dir)r) : dy((Dir)r));
+    const Entity* o = entityAt(ox, oy);
+    if (o && o->kind == E_SPLITTER) for (int l = 0; l < 2; l++) for (int i = 0; i < o->beltN[l]; i++) back.push_back({o->belt[l][i].item, 1});
+  }
   for (int i = 0; i < e->nInv; i++) if (e->inv[i].n) back.push_back(e->inv[i]);
   for (int l = 0; l < 2; l++) for (int i = 0; i < e->beltN[l]; i++) back.push_back({e->belt[l][i].item, 1});
   if (e->hand != I_NONE) back.push_back({e->hand, 1});

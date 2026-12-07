@@ -17,6 +17,7 @@ constexpr int BELT_LEN = 192;        // sub-tile units along a belt tile (chosen
 constexpr int BELT_SPACING = 48;     // min gap between items -> 4 items/tile/lane
 constexpr int BELT_SPEED = 8;        // units/tick => 2.5 tiles/s basic (fast 5, express 7.5); see beltSpeed(kind)
 constexpr int BELT_MAX = 4;          // items per lane per tile
+constexpr int UG_MAX_DIST = 5;       // exit at most 5 tiles after the entrance (4 tiles of gap)
 constexpr int BELT_SIDELOAD_POS = BELT_LEN / 2;  // where side-loaded / inserted items land
 
 struct BeltItem { ItemId item = I_NONE; int16_t pos = 0; };
@@ -28,6 +29,9 @@ struct Entity {
   bool alive = false;
   // Belt: two lanes (0 = left of travel, 1 = right), each ordered by pos descending (front first).
   BeltItem belt[2][BELT_MAX]; uint8_t beltN[2] = {0, 0};
+  // Underground: ug 0 = entrance, 1 = exit. Splitter: sp 0 = anchor half, 1 = the half to its right.
+  // link = paired underground piece / splitter partner (entity id, -1 if none; recomputed on any change).
+  uint8_t ug = 0, sp = 0, rr[2] = {0, 0}; int32_t link = -1;
   int beltCount() const { return beltN[0] + beltN[1]; }
   // Machines / chests
   Stack inv[8]; int nInv = 0;           // chest/machine input+output storage
@@ -71,7 +75,7 @@ class World {
   Player player;
   PlayerInput input;                                  // set by the front end before each step()
   enum PlaceStatus { PLACE_OK, PLACE_OUT_OF_REACH, PLACE_BLOCKED, PLACE_NO_ITEM, PLACE_NEEDS_ORE, PLACE_BY_PLAYER };
-  PlaceStatus placeStatus(EntityKind k, int x, int y) const;
+  PlaceStatus placeStatus(EntityKind k, int x, int y, Dir d = D_E) const;
   bool playerPlace(EntityKind k, int x, int y, Dir d);   // consumes the building item from the inventory
   bool playerRemove(int x, int y);                       // deconstruct: item + contents back to the inventory
   bool playerInteract(int x, int y);                     // insert fuel/ore, cycle recipe, loot chest
@@ -80,6 +84,9 @@ class World {
   void setPlayerPos(float x, float y) { player.x = x; player.y = y; }
 
   BeltGeo beltGeometry(const Entity& b) const;
+  // Tile of the splitter's second half relative to the anchor at (x,y) facing d.
+  static void splitterPartner(int x, int y, Dir d, int& px, int& py) { px = x + dx((Dir)((d + 1) & 3)); py = y + dy((Dir)((d + 1) & 3)); }
+  int linkOf(const Entity& e) { if (beltDirty_) rebuildBeltOrder(); return e.link; }
   // Lane an inserter/drill facing `fromDir` at belt `b` drops onto (far lane; parallel -> right lane).
   static int dropLane(const Entity& b, Dir fromDir);
 
@@ -100,6 +107,7 @@ class World {
   void stepPlayer();
   void stepBelts();
   void rebuildBeltOrder();
+  int ugScan(const Entity& e, int sign) const;
   void stepDrills();
   void stepMachines();
   void stepInserters();

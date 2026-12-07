@@ -21,21 +21,40 @@ Entity* World::entityAt(int x, int y) {
 }
 
 int World::place(EntityKind k, int x, int y, Dir d) {
-  if (!inBounds(x, y) || tile(x, y).ent >= 0 || tile(x, y).ground == G_WATER) return -1;
-  tile(x, y).deco = DECO_NONE;  // building clears trees/rocks
-  int id;
-  if (!freeList_.empty()) { id = freeList_.back(); freeList_.pop_back(); ents_[id] = Entity(); }
-  else { id = (int)ents_.size(); ents_.emplace_back(); }
-  Entity& e = ents_[id];
-  e.kind = k; e.x = (int16_t)x; e.y = (int16_t)y; e.dir = d; e.alive = true;
-  switch (k) {
-    case E_BURNER_DRILL: e.nInv = 1; break;
-    case E_FURNACE: e.nInv = 3; break;
-    case E_ASSEMBLER: e.nInv = 5; break;   // 0..2 inputs, 3..4 outputs
-    case E_CHEST: e.nInv = 8; break;
-    default: break;
+  auto free = [&](int tx, int ty) { return inBounds(tx, ty) && tile(tx, ty).ent < 0 && tile(tx, ty).ground != G_WATER; };
+  if (!free(x, y)) return -1;
+  int px = x, py = y;
+  if (k == E_SPLITTER) { splitterPartner(x, y, d, px, py); if (!free(px, py)) return -1; }
+  auto make = [&](int tx, int ty) {
+    tile(tx, ty).deco = DECO_NONE;  // building clears trees/rocks
+    int id;
+    if (!freeList_.empty()) { id = freeList_.back(); freeList_.pop_back(); ents_[id] = Entity(); }
+    else { id = (int)ents_.size(); ents_.emplace_back(); }
+    Entity& e = ents_[id];
+    e.kind = k; e.x = (int16_t)tx; e.y = (int16_t)ty; e.dir = d; e.alive = true;
+    switch (k) {
+      case E_BURNER_DRILL: e.nInv = 1; break;
+      case E_FURNACE: e.nInv = 3; break;
+      case E_ASSEMBLER: e.nInv = 5; break;   // 0..2 inputs, 3..4 outputs
+      case E_CHEST: e.nInv = 8; break;
+      default: break;
+    }
+    tile(tx, ty).ent = id;
+    return id;
+  };
+  int ug = 0;
+  if (k == E_UNDERGROUND) {
+    // behind us (within range) an unpaired entrance of the same direction makes this piece its exit
+    Entity probe; probe.kind = k; probe.dir = d; probe.x = (int16_t)x; probe.y = (int16_t)y;
+    int c = ugScan(probe, -1);
+    if (c >= 0 && ents_[c].ug == 0 && ugScan(ents_[c], +1) < 0) ug = 1;
   }
-  tile(x, y).ent = id;
+  int id = make(x, y);
+  ents_[id].ug = (uint8_t)ug;
+  if (k == E_SPLITTER) {
+    int id2 = make(px, py);
+    ents_[id].sp = 0; ents_[id2].sp = 1;
+  }
   beltDirty_ = true;
   return id;
 }
@@ -43,10 +62,19 @@ int World::place(EntityKind k, int x, int y, Dir d) {
 bool World::remove(int x, int y) {
   Entity* e = entityAt(x, y);
   if (!e) return false;
-  int id = tile(x, y).ent;
-  e->alive = false; e->kind = E_NONE;
-  tile(x, y).ent = -1;
-  freeList_.push_back(id);
+  auto kill = [&](int tx, int ty) {
+    int id = tile(tx, ty).ent;
+    ents_[id].alive = false; ents_[id].kind = E_NONE;
+    tile(tx, ty).ent = -1;
+    freeList_.push_back(id);
+  };
+  if (e->kind == E_SPLITTER) {   // both halves go together
+    int ax = e->x, ay = e->y;
+    if (e->sp == 1) { Dir d = e->dir; int r = (d + 1) & 3; ax -= dx((Dir)r); ay -= dy((Dir)r); }
+    int px, py; splitterPartner(ax, ay, e->dir, px, py);
+    if (inBounds(px, py) && tile(px, py).ent >= 0 && ents_[tile(px, py).ent].kind == E_SPLITTER) kill(px, py);
+    if (tile(ax, ay).ent >= 0 && ents_[tile(ax, ay).ent].kind == E_SPLITTER) kill(ax, ay);
+  } else kill(x, y);
   beltDirty_ = true;
   return true;
 }
@@ -78,8 +106,9 @@ BeltGeo World::beltGeometry(const Entity& b) const {
   BeltGeo g;
   auto feeds = [&](int s) {
     const Entity* n = entityAt(b.x + dx((Dir)s), b.y + dy((Dir)s));
-    return n && isBelt(n->kind) && n->dir == (Dir)((s + 2) & 3);
+    return n && isBelt(n->kind) && n->dir == (Dir)((s + 2) & 3) && !(n->kind == E_UNDERGROUND && n->ug == 0);
   };
+  if (b.kind == E_UNDERGROUND || b.kind == E_SPLITTER) return g;   // never curves
   if (feeds((b.dir + 2) & 3)) return g;
   for (int s = 0; s < 4; s++) {
     if (s == b.dir || s == ((b.dir + 2) & 3) || !feeds(s)) continue;
@@ -118,43 +147,89 @@ bool World::beltAccept(Entity& b, int lane, ItemId it, int16_t pos) {
   return true;
 }
 
+// Nearest underground piece of the same direction within range, scanning ahead (+1) or behind (-1).
+int World::ugScan(const Entity& e, int sign) const {
+  for (int i = 1; i <= UG_MAX_DIST; i++) {
+    int tx = e.x + sign * i * dx(e.dir), ty = e.y + sign * i * dy(e.dir);
+    if (!inBounds(tx, ty)) return -1;
+    int id = tile(tx, ty).ent;
+    if (id >= 0 && ents_[id].kind == E_UNDERGROUND && ents_[id].dir == e.dir) return id;
+  }
+  return -1;
+}
+
 void World::rebuildBeltOrder() {
-  // Downstream-first order so a belt always moves before the belt feeding it:
-  // handed-over items never move twice in one tick and build order is irrelevant.
+  // 1) links: underground pairs and splitter partners
+  for (auto& e : ents_) e.link = -1;
+  for (int id = 0; id < (int)ents_.size(); id++) {
+    Entity& e = ents_[id];
+    if (!e.alive) continue;
+    if (e.kind == E_UNDERGROUND && e.ug == 0) {
+      int f = ugScan(e, +1);
+      if (f >= 0 && ents_[f].ug == 1 && ugScan(ents_[f], -1) == id) { e.link = f; ents_[f].link = id; }
+    } else if (e.kind == E_SPLITTER && e.sp == 0) {
+      int px, py; splitterPartner(e.x, e.y, e.dir, px, py);
+      if (inBounds(px, py)) { int q = tile(px, py).ent; if (q >= 0 && ents_[q].kind == E_SPLITTER && ents_[q].sp == 1) { e.link = q; ents_[q].link = id; } }
+    }
+  }
+  // 2) downstream-first order (iterative post-order DFS over successors) so a belt always moves before
+  //    the belts feeding it: handed-over items never move twice in one tick and build order is irrelevant.
   beltOrder_.clear();
-  std::vector<uint8_t> mark(ents_.size(), 0);   // 1 = on current chain, 2 = done
-  std::vector<int> chain;
+  std::vector<uint8_t> mark(ents_.size(), 0);   // 1 = on stack, 2 = done
+  struct Fr { int id; int k; };
+  std::vector<Fr> st;
+  auto succ = [&](int id, int k) -> int {
+    const Entity& b = ents_[id];
+    auto fwd = [&](const Entity& from) -> int {
+      const Entity* n = entityAt(from.x + dx(from.dir), from.y + dy(from.dir));
+      if (!n || !isBelt(n->kind) || (n->dir + 2) % 4 == from.dir || (n->kind == E_UNDERGROUND && n->ug == 1)) return -1;
+      return tile(n->x, n->y).ent;
+    };
+    if (b.kind == E_UNDERGROUND && b.ug == 0) return k == 0 ? b.link : -1;
+    if (b.kind == E_SPLITTER) { if (k == 0) return fwd(b); if (k == 1 && b.link >= 0) return fwd(ents_[b.link]); return -1; }
+    return k == 0 ? fwd(b) : -1;
+  };
   for (int id0 = 0; id0 < (int)ents_.size(); id0++) {
     if (!ents_[id0].alive || !isBelt(ents_[id0].kind) || mark[id0]) continue;
-    chain.clear();
-    int id = id0;
-    while (id >= 0 && !mark[id]) {
-      mark[id] = 1; chain.push_back(id);
-      const Entity& b = ents_[id];
-      const Entity* n = entityAt(b.x + dx(b.dir), b.y + dy(b.dir));
-      id = (n && isBelt(n->kind) && (n->dir + 2) % 4 != b.dir) ? tile(n->x, n->y).ent : -1;
+    mark[id0] = 1; st.push_back({id0, 0});
+    while (!st.empty()) {
+      Fr& f = st.back();
+      if (f.k >= 2) { mark[f.id] = 2; beltOrder_.push_back(f.id); st.pop_back(); continue; }
+      int n = succ(f.id, f.k++);
+      if (n >= 0 && !mark[n]) { mark[n] = 1; st.push_back({n, 0}); }
     }
-    for (int i = (int)chain.size() - 1; i >= 0; i--) { beltOrder_.push_back(chain[i]); mark[chain[i]] = 2; }
   }
   beltDirty_ = false;
 }
 
 void World::stepBelts() {
   if (beltDirty_) rebuildBeltOrder();
+  struct Out { Entity* to; const Entity* via; };   // `via`: the tile the item geometrically comes from
   for (int id : beltOrder_) {
     Entity& b = ents_[id];
     const int speed = beltSpeed(b.kind);
-    Entity* next = entityAt(b.x + dx(b.dir), b.y + dy(b.dir));
-    bool nextBelt = next && isBelt(next->kind) && (next->dir + 2) % 4 != b.dir;
-    // How items enter `next`: straight/curve keep their lane and overflow; anything else is a side-load
-    // onto the lane nearest the feeder, landing mid-tile.
-    bool keepLane = false; int sideLane = 0;
-    if (nextBelt) {
-      if (next->dir == b.dir) keepLane = true;
+    Out outs[2]; int nOut = 0;
+    auto consider = [&](const Entity& from, Entity* n, bool tunnel) {
+      if (!n || !isBelt(n->kind)) return;
+      if (!tunnel && ((n->dir + 2) % 4 == from.dir || (n->kind == E_UNDERGROUND && n->ug == 1))) return;
+      outs[nOut++] = {n, &from};
+    };
+    if (b.kind == E_UNDERGROUND && b.ug == 0) { if (b.link >= 0) consider(b, &ents_[b.link], true); }
+    else {
+      consider(b, entityAt(b.x + dx(b.dir), b.y + dy(b.dir)), false);
+      if (b.kind == E_SPLITTER && b.link >= 0) { const Entity& pb = ents_[b.link]; consider(pb, entityAt(pb.x + dx(pb.dir), pb.y + dy(pb.dir)), false); }
+    }
+    // Lane rule per output: straight / curve / tunnel keep the lane and carry overflow; anything else is a
+    // side-load onto the lane nearest the feeder, landing mid-tile.
+    bool keep[2] = {false, false}; int sideLane[2] = {0, 0};
+    for (int o = 0; o < nOut; o++) {
+      Entity* n = outs[o].to; const Entity& from = *outs[o].via;
+      if (b.kind == E_UNDERGROUND && b.ug == 0) keep[o] = true;
+      else if (n->dir == from.dir) keep[o] = true;
       else {
-        BeltGeo g = beltGeometry(*next);
-        if (g.curve && g.feeder == (int)((b.dir + 2) & 3)) keepLane = true;
-        else sideLane = ((b.dir + 2) & 3) == ((next->dir + 3) & 3) ? 0 : 1;
+        BeltGeo g = beltGeometry(*n);
+        if (g.curve && g.feeder == (int)((from.dir + 2) & 3)) keep[o] = true;
+        else sideLane[o] = ((from.dir + 2) & 3) == ((n->dir + 3) & 3) ? 0 : 1;
       }
     }
     for (int lane = 0; lane < 2; lane++) {
@@ -162,9 +237,15 @@ void World::stepBelts() {
       for (int i = 0; i < n; i++) {
         int target = L[i].pos + speed;
         int limit = i == 0 ? BELT_LEN - 1 : L[i - 1].pos - BELT_SPACING;
-        if (i == 0 && nextBelt && target >= BELT_LEN) {
-          bool ok = keepLane ? beltAccept(*next, lane, L[0].item, (int16_t)(target - BELT_LEN))
-                             : beltAccept(*next, sideLane, L[0].item, BELT_SIDELOAD_POS);
+        if (i == 0 && nOut && target >= BELT_LEN) {
+          bool ok = false;
+          int first = (b.kind == E_SPLITTER && nOut == 2) ? b.rr[lane] : 0;   // splitter: alternate outputs
+          for (int t = 0; t < nOut && !ok; t++) {
+            int o = (first + t) % nOut;
+            ok = keep[o] ? beltAccept(*outs[o].to, lane, L[0].item, (int16_t)(target - BELT_LEN))
+                         : beltAccept(*outs[o].to, sideLane[o], L[0].item, BELT_SIDELOAD_POS);
+            if (ok && b.kind == E_SPLITTER && nOut == 2) b.rr[lane] = (uint8_t)((o + 1) & 1);
+          }
           if (ok) { for (int j = 1; j < n; j++) L[j - 1] = L[j]; n--; i--; continue; }
         }
         if (target > limit) target = limit;
@@ -358,7 +439,7 @@ uint64_t World::checksum() const {
   auto mix = [&](uint64_t v) { h ^= v; h *= 1099511628211ull; };
   for (auto& e : ents_) {
     if (!e.alive) continue;
-    mix(e.kind); mix((uint64_t)e.x << 16 | (uint16_t)e.y);
+    mix(e.kind); mix((uint64_t)e.x << 16 | (uint16_t)e.y); mix(e.ug | e.sp << 1 | e.rr[0] << 2 | e.rr[1] << 3);
     for (int l = 0; l < 2; l++) { mix(l + 77); for (int i = 0; i < e.beltN[l]; i++) mix((uint64_t)e.belt[l][i].item << 16 | (uint16_t)e.belt[l][i].pos); }
     for (int i = 0; i < e.nInv; i++) mix((uint64_t)e.inv[i].item << 16 | e.inv[i].n);
     mix((uint64_t)(e.progress * 1000)); mix(e.hand);

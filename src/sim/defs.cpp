@@ -11,6 +11,7 @@ static const ItemDef kItems[I_COUNT] = {
   {"burner-mining-drill", 50, 0}, {"stone-furnace", 50, 0}, {"transport-belt", 100, 0},
   {"inserter", 50, 0}, {"wooden-chest", 50, 0}, {"assembling-machine", 50, 0},
   {"fast-transport-belt", 100, 0}, {"express-transport-belt", 100, 0},
+  {"underground-belt", 50, 0}, {"splitter", 50, 0},
 };
 const ItemDef& itemDef(ItemId id) { return kItems[id]; }
 
@@ -29,6 +30,8 @@ static const std::vector<Recipe> kRecipes = {
   {"fast-transport-belt", 0.5f, {{I_IRON_GEAR,5},{I_ITEM_BELT,1}}, 2, {{I_ITEM_FAST_BELT,1}}, 1, false},
   // simplified: the real recipe also needs lubricant (fluids come in a later phase)
   {"express-transport-belt", 0.5f, {{I_IRON_GEAR,10},{I_ITEM_FAST_BELT,1}}, 2, {{I_ITEM_EXPRESS_BELT,1}}, 1, false},
+  {"underground-belt", 1.0f, {{I_IRON_PLATE,10},{I_ITEM_BELT,5}}, 2, {{I_ITEM_UNDERGROUND,2}}, 1, false},
+  {"splitter", 1.0f, {{I_CIRCUIT,5},{I_IRON_PLATE,5},{I_ITEM_BELT,4}}, 3, {{I_ITEM_SPLITTER,1}}, 1, false},
   {"assembling-machine", 0.5f, {{I_CIRCUIT,3},{I_IRON_GEAR,5},{I_IRON_PLATE,9}}, 3, {{I_ITEM_ASSEMBLER,1}}, 1, false},
 };
 const std::vector<Recipe>& recipes() { return kRecipes; }
@@ -45,6 +48,7 @@ const Recipe* recipeByName(const std::string& n) {
 ItemId itemForEntity(EntityKind k) {
   switch (k) {
     case E_BURNER_DRILL: return I_ITEM_DRILL; case E_FURNACE: return I_ITEM_FURNACE; case E_BELT: return I_ITEM_BELT;
+    case E_UNDERGROUND: return I_ITEM_UNDERGROUND; case E_SPLITTER: return I_ITEM_SPLITTER;
     case E_FAST_BELT: return I_ITEM_FAST_BELT; case E_EXPRESS_BELT: return I_ITEM_EXPRESS_BELT;
     case E_INSERTER: return I_ITEM_INSERTER; case E_CHEST: return I_ITEM_CHEST; case E_ASSEMBLER: return I_ITEM_ASSEMBLER;
     default: return I_NONE;

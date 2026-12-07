@@ -109,6 +109,75 @@ int main() {
     for (int x = 4; x < 9; x++) { Entity* e = ins.entityAt(x, 5); near += e->beltN[0]; far += e->beltN[1]; }
     CHECK(near == 0 && far >= 1);
   }
+  { // underground belts: pairing, max distance, removal stops flow, conservation
+    auto sinkRun = [](World& w, int row, int x0, int xEnd, int ticks, int& fed, int& got, bool feedBoth) {
+      fed = got = 0;
+      for (int t = 0; t < ticks; t++) {
+        Entity* head = w.entityAt(x0, row);
+        for (int l = 0; l < (feedBoth ? 2 : 1); l++)
+          if (head->beltN[l] < BELT_MAX && (head->beltN[l] == 0 || head->belt[l][head->beltN[l] - 1].pos >= BELT_SPACING)) { head->belt[l][head->beltN[l]++] = {I_IRON_PLATE, 0}; fed++; }
+        w.step();
+        Entity* last = w.entityAt(xEnd, row);
+        for (int l = 0; l < 2; l++)
+          if (last->beltN[l] && last->belt[l][0].pos >= BELT_LEN - BELT_SPEED) { last->beltN[l]--; for (int i = 0; i < last->beltN[l]; i++) last->belt[l][i] = last->belt[l][i + 1]; got++; }
+      }
+    };
+    for (int gap = 1; gap <= 7; gap++) {
+      World w(40, 8, 1);
+      w.place(E_BELT, 0, 3, D_E); w.place(E_BELT, 1, 3, D_E);
+      int a = w.place(E_UNDERGROUND, 2, 3, D_E), b = w.place(E_UNDERGROUND, 2 + gap, 3, D_E);
+      for (int x = 3 + gap; x < 12 + gap; x++) w.place(E_BELT, x, 3, D_E);
+      // something in the tunnel path must not interfere: a perpendicular belt above the gap
+      if (gap > 1) w.place(E_BELT, 3, 3, D_S);
+      bool paired = w.linkOf(w.entities()[a]) == b && w.linkOf(w.entities()[b]) == a;
+      int fed, got;
+      sinkRun(w, 3, 0, 11 + gap, 900, fed, got, true);
+      bool expectOk = gap <= UG_MAX_DIST;
+      printf("underground gap %d paired=%d delivered %d of %d fed\n", gap, (int)paired, got, fed);
+      CHECK(paired == expectOk);
+      CHECK(expectOk ? got > 20 : got == 0);
+      if (gap == 3 && expectOk) {
+        // conservation: nothing lost between entrance and exit
+        int onB = 0; for (auto& e : w.entities()) if (e.alive && isBelt(e.kind)) onB += e.beltCount();
+        CHECK(onB + got == fed);
+        w.remove(2 + gap, 3);   // remove the exit -> flow stops
+        int f2, g2; sinkRun(w, 3, 0, 11 + gap, 600, f2, g2, true);   // first drains what was already past the exit
+        sinkRun(w, 3, 0, 11 + gap, 600, f2, g2, true);
+        CHECK(g2 == 0);
+      }
+    }
+  }
+  { // splitter: atomic place/remove, 50/50 split, blocked output sends everything to the free one
+    World w(24, 12, 1);
+    int id = w.place(E_SPLITTER, 8, 5, D_E);
+    CHECK(id >= 0 && w.entityAt(8, 5) && w.entityAt(8, 6) && w.entityAt(8, 5)->kind == E_SPLITTER && w.entityAt(8, 6)->kind == E_SPLITTER);
+    CHECK(w.place(E_BELT, 8, 6, D_E) < 0);                 // partner tile occupied
+    CHECK(w.remove(8, 6) && !w.entityAt(8, 5) && !w.entityAt(8, 6));   // removing either half removes both
+    CHECK(w.place(E_SPLITTER, 8, 11, D_E) < 0);            // partner would be out of the map
+    for (int pass = 0; pass < 2; pass++) {
+      World s(30, 12, 1);
+      for (int x = 0; x < 8; x++) s.place(E_BELT, x, 5, D_E);
+      s.place(E_SPLITTER, 8, 5, D_E);
+      for (int x = 9; x < 20; x++) { s.place(E_BELT, x, 5, D_E); if (!(pass == 1 && x == 9)) s.place(E_BELT, x, 6, D_E); }   // pass 1: lower output blocked
+      int gotTop = 0, gotBot = 0, fed = 0;
+      for (int t = 0; t < 1500; t++) {
+        Entity* head = s.entityAt(0, 5);
+        for (int l = 0; l < 2; l++) if (head->beltN[l] < BELT_MAX && (head->beltN[l] == 0 || head->belt[l][head->beltN[l] - 1].pos >= BELT_SPACING)) { head->belt[l][head->beltN[l]++] = {I_IRON_PLATE, 0}; fed++; }
+        s.step();
+        for (int row = 5; row <= 6; row++) { Entity* last = s.entityAt(19, row); if (!last || !isBelt(last->kind)) continue;
+          for (int l = 0; l < 2; l++) if (last->beltN[l] && last->belt[l][0].pos >= BELT_LEN - BELT_SPEED) { last->beltN[l]--; for (int i = 0; i < last->beltN[l]; i++) last->belt[l][i] = last->belt[l][i + 1]; (row == 5 ? gotTop : gotBot)++; } }
+      }
+      printf("splitter pass %d: top %d bottom %d fed %d\n", pass, gotTop, gotBot, fed);
+      if (pass == 0) { CHECK(std::abs(gotTop - gotBot) <= 2); CHECK(gotTop + gotBot > 100); }
+      else { CHECK(gotBot == 0); CHECK(gotTop > 100); }
+    }
+  }
+  { // player placing a splitter consumes exactly one item and refunds one
+    World w(20, 20, 1);
+    w.player.inv.add(I_ITEM_SPLITTER, 1); w.setPlayerPos(5.5f, 5.5f);
+    CHECK(w.playerPlace(E_SPLITTER, 8, 8, D_E) && w.player.inv.count(I_ITEM_SPLITTER) == 0);
+    CHECK(w.playerRemove(8, 9) && w.player.inv.count(I_ITEM_SPLITTER) == 1 && !w.entityAt(8, 8));
+  }
   { // depletion stops mining
     World w(4, 1, 1);
     w.tile(0, 0).ore = I_COAL; w.tile(0, 0).oreAmount = 3;

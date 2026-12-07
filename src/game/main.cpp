@@ -18,6 +18,7 @@
 
 using namespace ff;
 
+static void buildBeltShowcase(World& world, int cx, int cy);
 static void buildDemo(World& world, int icx, int icy) {
   // Two mining -> smelting lines on the iron patch next to the spawn point.
   int x0 = icx - 14;
@@ -34,6 +35,7 @@ static void buildDemo(World& world, int icx, int icy) {
   }
   for (int y = icy - 7; y < icy + 3; y++) world.place(E_FAST_BELT, x0 + 7, y, D_S);   // fast collector belt (side-loaded onto its west lane)
   world.place(E_CHEST, x0 + 7, icy + 3, D_S);
+  buildBeltShowcase(world, icx - 14, icy + 10);
   {  // assembler cell: chest -> inserter -> assembler (iron gears) -> inserter -> chest
     int y = icy + 6, ax = x0 + 2;
     int c0 = world.place(E_CHEST, ax, y, D_E); if (c0 >= 0) world.entities()[c0].inv[0] = {I_IRON_PLATE, 80};
@@ -42,6 +44,18 @@ static void buildDemo(World& world, int icx, int icy) {
     world.place(E_INSERTER, ax + 3, y, D_E);
     world.place(E_CHEST, ax + 4, y, D_E);
   }
+}
+
+static void buildBeltShowcase(World& world, int cx, int cy) {
+  // underground hop and a splitter on a short belt run, fed by a chest of plates via inserters
+  int y = cy;
+  int c = world.place(E_CHEST, cx, y, D_E); if (c >= 0) World::insertInto(world.entities()[c], I_IRON_PLATE, 200);
+  world.place(E_INSERTER, cx + 1, y, D_E);
+  for (int x = cx + 2; x < cx + 4; x++) world.place(E_BELT, x, y, D_E);
+  world.place(E_UNDERGROUND, cx + 4, y, D_E); world.place(E_UNDERGROUND, cx + 8, y, D_E);
+  world.place(E_BELT, cx + 9, y, D_E);
+  world.place(E_SPLITTER, cx + 10, y, D_E);
+  for (int x = cx + 11; x < cx + 16; x++) { world.place(E_BELT, x, y, D_E); world.place(E_BELT, x, y + 1, D_E); }
 }
 
 static float deadzone(int raw) {

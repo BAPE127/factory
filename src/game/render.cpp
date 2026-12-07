@@ -11,8 +11,9 @@ const Hotbar kHotbar[] = {
   {E_BURNER_DRILL, "BURNER DRILL"}, {E_BELT, "TRANSPORT BELT"}, {E_INSERTER, "INSERTER"},
   {E_FURNACE, "STONE FURNACE"}, {E_CHEST, "WOODEN CHEST"}, {E_ASSEMBLER, "ASSEMBLER"},
   {E_FAST_BELT, "FAST BELT"}, {E_EXPRESS_BELT, "EXPRESS BELT"},
+  {E_UNDERGROUND, "UNDERGROUND BELT"}, {E_SPLITTER, "SPLITTER"},
 };
-const int kHotbarCount = 8;
+const int kHotbarCount = 10;
 
 static const char* kDirName[4] = {"EAST", "SOUTH", "WEST", "NORTH"};
 static const int CH = 16;  // tiles per chunk side
@@ -148,6 +149,35 @@ static void tierTint(EntityKind k, Uint8& r, Uint8& g, Uint8& b) {
   if (k == E_FAST_BELT) { g = 120; b = 105; } else if (k == E_EXPRESS_BELT) { r = 110; g = 170; }
 }
 
+// Hood of an underground piece / body of a splitter half, drawn over the plain belt tile.
+void Renderer::beltOverlay(EntityKind k, Dir d, int ug, int sx, int sy, Uint8 a) {
+  const int T = TILE_PX;
+  if (k == E_UNDERGROUND) {
+    // entrance: the belt dives under a hood on its front half; exit: the hood covers the back half
+    int side = ug == 0 ? d : (d + 2) & 3;   // direction the hood sits toward
+    SDL_Rect r{sx, sy, T, T};
+    if (side == D_E) { r.x += T / 2; r.w = T / 2; } else if (side == D_W) { r.w = T / 2; }
+    else if (side == D_S) { r.y += T / 2; r.h = T / 2; } else { r.h = T / 2; }
+    fill(r.x, r.y, r.w, r.h, SDL_Color{74, 66, 66, a});
+    fill(r.x + 2, r.y + 2, r.w - 4, r.h - 4, SDL_Color{104, 94, 90, a});
+    // dark mouth on the open edge
+    SDL_Rect m = r;
+    if (side == D_E) { m.x = sx + T / 2 - 2; m.w = 3; m.y += 4; m.h -= 8; } else if (side == D_W) { m.x = sx + T / 2 - 1; m.w = 3; m.y += 4; m.h -= 8; }
+    else if (side == D_S) { m.y = sy + T / 2 - 2; m.h = 3; m.x += 4; m.w -= 8; } else { m.y = sy + T / 2 - 1; m.h = 3; m.x += 4; m.w -= 8; }
+    fill(m.x, m.y, m.w, m.h, SDL_Color{20, 18, 22, a});
+  } else if (k == E_SPLITTER) {
+    // metal housing across the middle of the tile; the two halves read as one 2-wide machine
+    SDL_Rect r{sx, sy, T, T};
+    if (d == D_E || d == D_W) { r.x += 8; r.w = T - 16; } else { r.y += 8; r.h = T - 16; }
+    fill(r.x, r.y, r.w, r.h, SDL_Color{66, 82, 104, a});
+    fill(r.x + 1, r.y + 1, r.w - 2, r.h - 2, SDL_Color{98, 120, 150, a});
+    SDL_Rect hl = r; if (d == D_E || d == D_W) { hl.h = 3; hl.y += 2; } else { hl.w = 3; hl.x += 2; }
+    fill(hl.x, hl.y, hl.w, hl.h, SDL_Color{150, 176, 208, a});
+    SDL_Rect dk = r; if (d == D_E || d == D_W) { dk.h = 3; dk.y += r.h - 5; } else { dk.w = 3; dk.x += r.w - 5; }
+    fill(dk.x, dk.y, dk.w, dk.h, SDL_Color{40, 52, 70, a});
+  }
+}
+
 void Renderer::drawBelts(const World& w, int x0, int y0, int x1, int y1, int camX, int camY) {
   x0 = std::max(x0, 0); y0 = std::max(y0, 0); x1 = std::min(x1, w.width() - 1); y1 = std::min(y1, w.height() - 1);
   for (int y = y0; y <= y1; y++)
@@ -164,6 +194,7 @@ void Renderer::drawBelts(const World& w, int x0, int y0, int x1, int y1, int cam
       if (!g.curve) SDL_RenderCopyEx(rd_, tex, nullptr, &d, e->dir * 90.0, nullptr, SDL_FLIP_NONE);
       else SDL_RenderCopyEx(rd_, tex, nullptr, &d, g.rot * 90.0, nullptr, g.flip ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
       SDL_SetTextureColorMod(tex, 255, 255, 255);
+      beltOverlay(e->kind, e->dir, e->ug, d.x, d.y, 255);
     }
   for (int y = y0; y <= y1; y++)
     for (int x = x0; x <= x1; x++) {
@@ -187,6 +218,10 @@ void Renderer::drawBelts(const World& w, int x0, int y0, int x1, int y1, int cam
             float rx = cx - 16, ry = cy - 16;
             for (int r = 0; r < g.rot; r++) { float t = rx; rx = -ry; ry = t; }
             px = 16 + rx; py = 16 + ry;
+          }
+          if (e->kind == E_UNDERGROUND) {   // buried half: items are hidden under the hood
+            int pos = e->belt[lane][i].pos;
+            if (e->ug == 0 ? pos > BELT_LEN / 2 : pos < BELT_LEN / 2) continue;
           }
           SDL_Rect d{x * TILE_PX - camX + (int)px - 4, y * TILE_PX - camY + (int)py - 4, 9, 9};
           SDL_RenderCopy(rd_, art_.itemWorld[e->belt[lane][i].item], nullptr, &d);
@@ -304,7 +339,7 @@ void Renderer::drawProps(const World& w, int x0, int y0, int x1, int y1, int cam
   {
     Entity g; g.kind = kHotbar[v.sel].kind; g.dir = (Dir)v.rot; g.x = (int16_t)v.curX; g.y = (int16_t)v.curY; g.alive = true;
     int sx = v.curX * TILE_PX - camX, sy = v.curY * TILE_PX - camY;
-    World::PlaceStatus ps = w.placeStatus(g.kind, v.curX, v.curY);
+    World::PlaceStatus ps = w.placeStatus(g.kind, v.curX, v.curY, (Dir)v.rot);
     bool ok = ps == World::PLACE_OK;
     ghostStatus_ = ps; ghostX_ = v.curX; ghostY_ = v.curY; ghostOnEntity_ = w.entityAt(v.curX, v.curY) != nullptr;
     if (ghostOnEntity_) {
@@ -313,6 +348,15 @@ void Renderer::drawProps(const World& w, int x0, int y0, int x1, int y1, int cam
       SDL_SetTextureAlphaMod(art_.beltStraight[0], 150);
       SDL_Rect d{sx, sy, TILE_PX, TILE_PX}; SDL_RenderCopyEx(rd_, art_.beltStraight[w.tick() & 15], nullptr, &d, v.rot * 90.0, nullptr, SDL_FLIP_NONE);
       SDL_SetTextureAlphaMod(art_.beltStraight[0], 255);
+      beltOverlay(g.kind, (Dir)v.rot, 0, sx, sy, 150);
+      if (g.kind == E_SPLITTER) {
+        int r = (v.rot + 1) & 3, sx2 = sx + dx((Dir)r) * TILE_PX, sy2 = sy + dy((Dir)r) * TILE_PX;
+        SDL_SetTextureAlphaMod(art_.beltStraight[0], 150);
+        SDL_Rect d2{sx2, sy2, TILE_PX, TILE_PX}; SDL_RenderCopyEx(rd_, art_.beltStraight[w.tick() & 15], nullptr, &d2, v.rot * 90.0, nullptr, SDL_FLIP_NONE);
+        SDL_SetTextureAlphaMod(art_.beltStraight[0], 255);
+        beltOverlay(E_SPLITTER, (Dir)v.rot, 0, sx2, sy2, 150);
+        fill(sx2, sy2, TILE_PX, TILE_PX, ok ? SDL_Color{80, 240, 130, 70} : SDL_Color{255, 70, 60, 90});
+      }
     } else drawEntity(w, g, sx, sy, 0.62f, true);
     SDL_Color tint = ghostOnEntity_ ? SDL_Color{255, 214, 96, 55} : ok ? SDL_Color{80, 240, 130, 70} : SDL_Color{255, 70, 60, 90};
     fill(sx, sy, TILE_PX, TILE_PX, tint);
@@ -358,7 +402,7 @@ void Renderer::updateParticles(double dt, const World& w, int x0, int y0, int x1
 
 // ----------------------------------------------------------------------------- HUD
 static const char* kindName(EntityKind k) {
-  switch (k) { case E_BURNER_DRILL: return "BURNER DRILL"; case E_BELT: return "TRANSPORT BELT"; case E_FAST_BELT: return "FAST BELT"; case E_EXPRESS_BELT: return "EXPRESS BELT"; case E_INSERTER: return "INSERTER";
+  switch (k) { case E_BURNER_DRILL: return "BURNER DRILL"; case E_BELT: return "TRANSPORT BELT"; case E_FAST_BELT: return "FAST BELT"; case E_EXPRESS_BELT: return "EXPRESS BELT"; case E_UNDERGROUND: return "UNDERGROUND BELT"; case E_SPLITTER: return "SPLITTER"; case E_INSERTER: return "INSERTER";
     case E_FURNACE: return "STONE FURNACE"; case E_ASSEMBLER: return "ASSEMBLER"; case E_CHEST: return "WOODEN CHEST"; default: return "?"; }
 }
 static const char* groundName(int g) {
@@ -426,7 +470,7 @@ void Renderer::drawInspect(const World& w, const View& v, int x, int y, int ww, 
       if (!e->recipe) { status = "NO RECIPE"; sc = {230, 70, 60, 255}; } else if (e->working) { status = "CRAFTING"; sc = {90, 235, 120, 255}; } else status = "WAITING FOR ITEMS";
       break;
     case E_INSERTER: if (e->hand != I_NONE) { status = "MOVING"; sc = {90, 235, 120, 255}; } else status = "WAITING"; break;
-    case E_BELT: case E_FAST_BELT: case E_EXPRESS_BELT: std::snprintf(buf, sizeof buf, "%d ITEMS  L%d R%d", e->beltCount(), e->beltN[0], e->beltN[1]); status = buf; sc = {170, 190, 210, 255}; break;
+    case E_BELT: case E_FAST_BELT: case E_EXPRESS_BELT: case E_UNDERGROUND: case E_SPLITTER: std::snprintf(buf, sizeof buf, "%d ITEMS  L%d R%d", e->beltCount(), e->beltN[0], e->beltN[1]); status = buf; sc = {170, 190, 210, 255}; break;
     case E_CHEST: status = "STORAGE"; sc = {170, 190, 210, 255}; break;
     default: break;
   }
@@ -450,7 +494,7 @@ void Renderer::drawInspect(const World& w, const View& v, int x, int y, int ww, 
 void Renderer::drawHud(const World& w, const View& v, int camX, int camY) {
   SDL_Color white{232, 238, 246, 255}, dim{150, 168, 188, 255}, gold{255, 214, 96, 255};
   // hotbar
-  int hbx = 12, hby = 12, slot = 52;
+  int hbx = 12, hby = 12, slot = 46;
   panel(hbx, hby, kHotbarCount * (slot + 4) + 8, slot + 8 + 26);
   for (int i = 0; i < kHotbarCount; i++) {
     int sx = hbx + 6 + i * (slot + 4), sy = hby + 6;
@@ -458,11 +502,11 @@ void Renderer::drawHud(const World& w, const View& v, int camX, int camY) {
     if (i == v.sel) { SDL_SetRenderDrawColor(rd_, 255, 214, 96, 255); SDL_Rect r{sx - 1, sy - 1, slot + 2, slot + 2}; SDL_RenderDrawRect(rd_, &r); SDL_Rect r2{sx, sy, slot, slot}; SDL_RenderDrawRect(rd_, &r2); }
     Entity g; g.kind = kHotbar[i].kind; g.dir = D_E; g.x = 1; g.y = 1; g.alive = true;
     int px = sx + (slot - 32) / 2, py = sy + (slot - 32) / 2;
-    if (isBelt(g.kind)) { SDL_Rect d{px, py, 32, 32}; Uint8 tr, tg, tb; tierTint(g.kind, tr, tg, tb); SDL_Texture* bt = art_.beltStraight[(int)(w.tick() & 15)]; SDL_SetTextureColorMod(bt, tr, tg, tb); SDL_RenderCopy(rd_, bt, nullptr, &d); SDL_SetTextureColorMod(bt, 255, 255, 255); }
+    if (isBelt(g.kind)) { SDL_Rect d{px, py, 32, 32}; Uint8 tr, tg, tb; tierTint(g.kind, tr, tg, tb); SDL_Texture* bt = art_.beltStraight[(int)(w.tick() & 15)]; SDL_SetTextureColorMod(bt, tr, tg, tb); SDL_RenderCopy(rd_, bt, nullptr, &d); SDL_SetTextureColorMod(bt, 255, 255, 255); beltOverlay(g.kind, D_E, 0, px, py, 255); }
     else drawEntity(w, g, px, py, 1.0f, true);
     int have = w.player.inv.count(itemForEntity(kHotbar[i].kind));
     if (!have) fill(sx, sy, slot, slot, SDL_Color{10, 12, 16, 150});
-    char n[2] = {(char)('1' + i), 0}; text(sx + 3, sy + 3, n, 1, i == v.sel ? gold : dim);
+    char n[2] = {(char)(i < 9 ? '1' + i : '0'), 0}; text(sx + 3, sy + 3, n, 1, i == v.sel ? gold : dim);
     char cb[16]; std::snprintf(cb, sizeof cb, "%d", have);
     text(sx + slot - 3 - textW(cb, 2), sy + slot - 16, cb, 2, have ? white : SDL_Color{240, 100, 90, 255});
   }

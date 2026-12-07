@@ -42,7 +42,11 @@ Legend: [x] done and tested · [~] written, NOT yet compiled/tested · [ ] not s
 - [x] S2 two-lane belts (4 items/lane/tile), 3 tiers (basic/fast/express), curves keep lanes, side-load onto the
       nearest lane, inserters/drills drop on the far lane (parallel droppers use the right lane). Express recipe
       is simplified (no lubricant until fluids). Belt speeds are 2.5/5/7.5 tiles/s, not Factorio's numbers.
-- [ ] S0 prototype table, S3 undergrounds/splitters, S4 inserter variants, S5 multi-tile footprints, S6 status/stats/benchmark
+- [x] S3 underground belts (pair by placement order, max 5 tiles apart, items hidden under the hood, a belt
+      between pieces is unaffected) and splitters (two linked 1x1 halves placed/removed atomically, per-lane
+      alternating output, a blocked output sends everything to the other). Tunnel transit is instant (no travel
+      time between entrance and exit); a third piece placed between a pair breaks that pair. Hotbar is now 10 slots.
+- [ ] S0 prototype table, S4 inserter variants, S5 multi-tile footprints, S6 status/stats/benchmark
 ## Phases 4–11
 - [ ] Not started: electricity, fluids/oil, trains, robots/blueprints, enemies/pollution/military,
       circuits, modules, nuclear, research tree, rocket, saves, audio, art, packaging, device QA.

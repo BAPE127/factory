@@ -62,6 +62,7 @@ class Renderer {
 
   void bakeChunk(const World& w, int cx, int cy, Chunk& c);
   void drawTerrain(const World& w, int x0, int y0, int x1, int y1, int camX, int camY);
+  void beltOverlay(EntityKind k, Dir d, int ug, int sx, int sy, Uint8 alpha);
   void drawBelts(const World& w, int x0, int y0, int x1, int y1, int camX, int camY);
   void drawEntity(const World& w, const Entity& e, int ox, int oy, float alpha, bool ghost);
   void drawProps(const World& w, int x0, int y0, int x1, int y1, int camX, int camY, const View& v);
