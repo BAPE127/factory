@@ -74,16 +74,47 @@ int World::takeFrom(Entity& e, ItemId it, int n) {
 }
 
 // ---------------------------------------------------------------- belts
-bool World::beltAccept(Entity& b, ItemId it, int16_t pos) {
-  if (b.beltN >= BELT_MAX) return false;
-  // keep sorted by pos descending; enforce spacing against neighbours
+BeltGeo World::beltGeometry(const Entity& b) const {
+  BeltGeo g;
+  auto feeds = [&](int s) {
+    const Entity* n = entityAt(b.x + dx((Dir)s), b.y + dy((Dir)s));
+    return n && isBelt(n->kind) && n->dir == (Dir)((s + 2) & 3);
+  };
+  if (feeds((b.dir + 2) & 3)) return g;
+  for (int s = 0; s < 4; s++) {
+    if (s == b.dir || s == ((b.dir + 2) & 3) || !feeds(s)) continue;
+    int r = (b.dir - D_S + 4) & 3;
+    int sc = (s + 4 - r) & 3;
+    g.curve = true; g.rot = r; g.flip = (sc == D_E); g.feeder = s;
+    return g;
+  }
+  return g;
+}
+
+// Far lane from the dropper. Lane 0 is left of travel: left of dir d is (d+3)&3.
+// The dropper sits on side (fromDir+2)&3 of the belt tile. Parallel droppers use lane 1.
+int World::dropLane(const Entity& b, Dir fromDir) {
+  int side = (fromDir + 2) & 3;
+  if (side == b.dir || side == ((b.dir + 2) & 3)) return 1;
+  return side == ((b.dir + 3) & 3) ? 1 : 0;
+}
+
+bool World::beltRoom(const Entity& b, int lane, int pos) const {
+  if (b.beltN[lane] >= BELT_MAX) return false;
+  for (int i = 0; i < b.beltN[lane]; i++) if (std::abs(b.belt[lane][i].pos - pos) < BELT_SPACING) return false;
+  return true;
+}
+
+bool World::beltAccept(Entity& b, int lane, ItemId it, int16_t pos) {
+  BeltItem* L = b.belt[lane]; uint8_t& n = b.beltN[lane];
+  if (n >= BELT_MAX) return false;
   int idx = 0;
-  while (idx < b.beltN && b.belt[idx].pos > pos) idx++;
-  if (idx > 0 && b.belt[idx - 1].pos - pos < BELT_SPACING) return false;
-  if (idx < b.beltN && pos - b.belt[idx].pos < BELT_SPACING) return false;
-  for (int i = b.beltN; i > idx; i--) b.belt[i] = b.belt[i - 1];
-  b.belt[idx] = {it, pos};
-  b.beltN++;
+  while (idx < n && L[idx].pos > pos) idx++;
+  if (idx > 0 && L[idx - 1].pos - pos < BELT_SPACING) return false;
+  if (idx < n && pos - L[idx].pos < BELT_SPACING) return false;
+  for (int i = n; i > idx; i--) L[i] = L[i - 1];
+  L[idx] = {it, pos};
+  n++;
   return true;
 }
 
@@ -94,14 +125,14 @@ void World::rebuildBeltOrder() {
   std::vector<uint8_t> mark(ents_.size(), 0);   // 1 = on current chain, 2 = done
   std::vector<int> chain;
   for (int id0 = 0; id0 < (int)ents_.size(); id0++) {
-    if (!ents_[id0].alive || ents_[id0].kind != E_BELT || mark[id0]) continue;
+    if (!ents_[id0].alive || !isBelt(ents_[id0].kind) || mark[id0]) continue;
     chain.clear();
     int id = id0;
     while (id >= 0 && !mark[id]) {
       mark[id] = 1; chain.push_back(id);
       const Entity& b = ents_[id];
       const Entity* n = entityAt(b.x + dx(b.dir), b.y + dy(b.dir));
-      id = (n && n->kind == E_BELT && (n->dir + 2) % 4 != b.dir) ? tile(n->x, n->y).ent : -1;
+      id = (n && isBelt(n->kind) && (n->dir + 2) % 4 != b.dir) ? tile(n->x, n->y).ent : -1;
     }
     for (int i = (int)chain.size() - 1; i >= 0; i--) { beltOrder_.push_back(chain[i]); mark[chain[i]] = 2; }
   }
@@ -112,21 +143,34 @@ void World::stepBelts() {
   if (beltDirty_) rebuildBeltOrder();
   for (int id : beltOrder_) {
     Entity& b = ents_[id];
+    const int speed = beltSpeed(b.kind);
     Entity* next = entityAt(b.x + dx(b.dir), b.y + dy(b.dir));
-    bool nextBelt = next && next->kind == E_BELT && (next->dir + 2) % 4 != b.dir;
-    for (int i = 0; i < b.beltN; i++) {
-      int target = b.belt[i].pos + BELT_SPEED;
-      int limit = i == 0 ? BELT_LEN - 1 : b.belt[i - 1].pos - BELT_SPACING;
-      if (i == 0 && nextBelt && target >= BELT_LEN) {
-        // carry the overflow into the next tile (it already moved this tick)
-        if (beltAccept(*next, b.belt[0].item, (int16_t)(target - BELT_LEN))) {
-          for (int j = 1; j < b.beltN; j++) b.belt[j - 1] = b.belt[j];
-          b.beltN--; i--; continue;
-        }
+    bool nextBelt = next && isBelt(next->kind) && (next->dir + 2) % 4 != b.dir;
+    // How items enter `next`: straight/curve keep their lane and overflow; anything else is a side-load
+    // onto the lane nearest the feeder, landing mid-tile.
+    bool keepLane = false; int sideLane = 0;
+    if (nextBelt) {
+      if (next->dir == b.dir) keepLane = true;
+      else {
+        BeltGeo g = beltGeometry(*next);
+        if (g.curve && g.feeder == (int)((b.dir + 2) & 3)) keepLane = true;
+        else sideLane = ((b.dir + 2) & 3) == ((next->dir + 3) & 3) ? 0 : 1;
       }
-      if (target > limit) target = limit;
-      if (target < b.belt[i].pos) target = b.belt[i].pos;
-      b.belt[i].pos = (int16_t)target;
+    }
+    for (int lane = 0; lane < 2; lane++) {
+      BeltItem* L = b.belt[lane]; uint8_t& n = b.beltN[lane];
+      for (int i = 0; i < n; i++) {
+        int target = L[i].pos + speed;
+        int limit = i == 0 ? BELT_LEN - 1 : L[i - 1].pos - BELT_SPACING;
+        if (i == 0 && nextBelt && target >= BELT_LEN) {
+          bool ok = keepLane ? beltAccept(*next, lane, L[0].item, (int16_t)(target - BELT_LEN))
+                             : beltAccept(*next, sideLane, L[0].item, BELT_SIDELOAD_POS);
+          if (ok) { for (int j = 1; j < n; j++) L[j - 1] = L[j]; n--; i--; continue; }
+        }
+        if (target > limit) target = limit;
+        if (target < L[i].pos) target = L[i].pos;
+        L[i].pos = (int16_t)target;
+      }
     }
   }
 }
@@ -170,13 +214,6 @@ ItemId World::machineTakeOutput(Entity& e) {
   return I_NONE;
 }
 
-// Does entity accept `it`? Belts: only if space near insertion point.
-static bool beltHasRoom(const Entity& b, int pos) {
-  if (b.beltN >= BELT_MAX) return false;
-  for (int i = 0; i < b.beltN; i++) if (std::abs(b.belt[i].pos - pos) < BELT_SPACING) return false;
-  return true;
-}
-
 // ---------------------------------------------------------------- drills
 void World::stepDrills() {
   for (auto& e : ents_) {
@@ -195,7 +232,7 @@ void World::stepDrills() {
       Entity* out = entityAt(e.x + dx(e.dir), e.y + dy(e.dir));
       bool ok = false;
       if (out) {
-        if (out->kind == E_BELT) ok = beltAccept(*out, t.ore, BELT_LEN / 2);
+        if (isBelt(out->kind)) ok = beltAccept(*out, dropLane(*out, e.dir), t.ore, BELT_SIDELOAD_POS);
         else if (machineAccepts(*out, t.ore)) ok = insertInto(*out, t.ore, 1) == 1;
       }
       if (ok) {
@@ -269,17 +306,22 @@ void World::stepInserters() {
     if (e.hand == I_NONE) {
       if (!src || !dst) continue;
       // find an item the destination wants
-      ItemId pick = I_NONE; int beltIdx = -1;
+      ItemId pick = I_NONE;
+      const int dlane = isBelt(dst->kind) ? dropLane(*dst, e.dir) : 0;
       auto wanted = [&](ItemId it) {
-        if (dst->kind == E_BELT) return beltHasRoom(*dst, BELT_LEN / 2);
+        if (isBelt(dst->kind)) return beltRoom(*dst, dlane, BELT_SIDELOAD_POS);
         return machineAccepts(*dst, it);
       };
-      if (src->kind == E_BELT) {
-        for (int i = 0; i < src->beltN; i++)
-          if (src->belt[i].pos > 32 && wanted(src->belt[i].item)) { pick = src->belt[i].item; beltIdx = i; break; }
-        if (pick != I_NONE) {
-          for (int i = beltIdx + 1; i < src->beltN; i++) src->belt[i - 1] = src->belt[i];
-          src->beltN--;
+      if (isBelt(src->kind)) {
+        // take the front-most wanted item from either lane (ties: lane 0)
+        int bl = -1, bi = -1, bp = 32;
+        for (int l = 0; l < 2; l++)
+          for (int i = 0; i < src->beltN[l]; i++)
+            if (src->belt[l][i].pos > bp && wanted(src->belt[l][i].item)) { bl = l; bi = i; bp = src->belt[l][i].pos; break; }
+        if (bl >= 0) {
+          pick = src->belt[bl][bi].item;
+          for (int i = bi + 1; i < src->beltN[bl]; i++) src->belt[bl][i - 1] = src->belt[bl][i];
+          src->beltN[bl]--;
         }
       } else {
         // peek at outputs
@@ -294,7 +336,7 @@ void World::stepInserters() {
       if (e.swing < INSERTER_HALF) { e.swing++; continue; }
       bool ok = false;
       if (dst) {
-        if (dst->kind == E_BELT) ok = beltAccept(*dst, e.hand, BELT_LEN / 2);
+        if (isBelt(dst->kind)) ok = beltAccept(*dst, dropLane(*dst, e.dir), e.hand, BELT_SIDELOAD_POS);
         else if (machineAccepts(*dst, e.hand)) ok = insertInto(*dst, e.hand, 1) == 1;
       }
       if (ok) { e.hand = I_NONE; e.swing = 0; e.ret = INSERTER_HALF; }
@@ -317,7 +359,7 @@ uint64_t World::checksum() const {
   for (auto& e : ents_) {
     if (!e.alive) continue;
     mix(e.kind); mix((uint64_t)e.x << 16 | (uint16_t)e.y);
-    for (int i = 0; i < e.beltN; i++) mix((uint64_t)e.belt[i].item << 16 | (uint16_t)e.belt[i].pos);
+    for (int l = 0; l < 2; l++) { mix(l + 77); for (int i = 0; i < e.beltN[l]; i++) mix((uint64_t)e.belt[l][i].item << 16 | (uint16_t)e.belt[l][i].pos); }
     for (int i = 0; i < e.nInv; i++) mix((uint64_t)e.inv[i].item << 16 | e.inv[i].n);
     mix((uint64_t)(e.progress * 1000)); mix(e.hand);
   }

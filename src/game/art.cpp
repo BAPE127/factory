@@ -529,10 +529,12 @@ Canvas itemIcon(ItemId it, int S) {
       c.bevel((int)(1 * k), (int)(1.5f * k), (int)(8 * k), (int)(7 * k), C(158, 144, 126), C(212, 198, 176), C(84, 74, 64));
       c.disc(m, m - 0.3f * k, 2.4f * k, C(30, 20, 16)); c.disc(m, m - 0.3f * k, 1.7f * k, C(255, 140, 40)); c.disc(m, m - 0.2f * k, 0.8f * k, C(255, 230, 120));
       break;
+    case I_ITEM_FAST_BELT: case I_ITEM_EXPRESS_BELT:
     case I_ITEM_BELT:
       c.rect((int)(0.5f * k), (int)(2.5f * k), (int)(9 * k), (int)(5 * k), C(60, 64, 74));
       c.rect((int)(0.5f * k), (int)(2.5f * k), (int)(9 * k), 1, C(150, 158, 172)); c.rect((int)(0.5f * k), (int)(7 * k), (int)(9 * k), 1, C(26, 28, 34));
       for (int i = 0; i < 2; i++) { int bx = (int)((2.2f + i * 3.4f) * k); c.line(bx, (int)(3.4f * k), bx + (int)(1.2f * k), (int)(5 * k), C(226, 186, 52)); c.line(bx + (int)(1.2f * k), (int)(5 * k), bx, (int)(6.6f * k), C(226, 186, 52)); }
+      if (it != I_ITEM_BELT) { Col sc = it == I_ITEM_FAST_BELT ? C(230, 70, 60) : C(70, 140, 235); c.rect((int)(0.5f * k), (int)(2.5f * k), (int)(9 * k), 2, sc); c.rect((int)(0.5f * k), (int)(7 * k), (int)(9 * k), 1, sc); }
       break;
     case I_ITEM_INSERTER:
       c.bevel((int)(1.5f * k), (int)(4 * k), (int)(5 * k), (int)(5 * k), C(70, 76, 86), C(130, 138, 152), C(36, 40, 46));

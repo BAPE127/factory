@@ -32,7 +32,7 @@ static void buildDemo(World& world, int icx, int icy) {
     world.place(E_INSERTER, x0 + 5, y, D_E);
     world.place(E_BELT, x0 + 6, y, D_E);
   }
-  for (int y = icy - 7; y < icy + 3; y++) world.place(E_BELT, x0 + 7, y, D_S);   // collector belt south into a chest
+  for (int y = icy - 7; y < icy + 3; y++) world.place(E_FAST_BELT, x0 + 7, y, D_S);   // fast collector belt (side-loaded onto its west lane)
   world.place(E_CHEST, x0 + 7, icy + 3, D_S);
   {  // assembler cell: chest -> inserter -> assembler (iron gears) -> inserter -> chest
     int y = icy + 6, ax = x0 + 2;

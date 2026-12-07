@@ -16,7 +16,7 @@ bool World::blockedForPlayer(int tx, int ty) const {
   const Tile& t = tile(tx, ty);
   if (t.ground == G_WATER) return true;
   if (isTree(t.deco) || t.deco == DECO_BOULDER) return true;
-  if (t.ent >= 0 && ents_[t.ent].kind != E_BELT) return true;   // belts are walkable
+  if (t.ent >= 0 && !isBelt(ents_[t.ent].kind)) return true;   // belts are walkable
   return false;
 }
 
@@ -101,7 +101,7 @@ World::PlaceStatus World::placeStatus(EntityKind k, int x, int y) const {
   if (t.ent >= 0 || t.ground == G_WATER) return PLACE_BLOCKED;
   if (isTree(t.deco) || t.deco == DECO_BOULDER) return PLACE_BLOCKED;   // clear it by hand first
   if (k == E_BURNER_DRILL && (t.ore == I_NONE || t.oreAmount == 0)) return PLACE_NEEDS_ORE;
-  if (k != E_BELT) {  // walkable belts may be built under the engineer; everything else may not
+  if (!isBelt(k)) {  // walkable belts may be built under the engineer; everything else may not
     float ox = std::max(0.0f, std::min(player.x + PLAYER_HALF, x + 1.0f) - std::max(player.x - PLAYER_HALF, (float)x));
     float oy = std::max(0.0f, std::min(player.y + PLAYER_HALF, y + 1.0f) - std::max(player.y - PLAYER_HALF, (float)y));
     if (ox > 0 && oy > 0) return PLACE_BY_PLAYER;
@@ -129,7 +129,7 @@ bool World::playerRemove(int x, int y) {
   std::vector<Stack> back;
   back.push_back({itemForEntity(e->kind), 1});
   for (int i = 0; i < e->nInv; i++) if (e->inv[i].n) back.push_back(e->inv[i]);
-  for (int i = 0; i < e->beltN; i++) back.push_back({e->belt[i].item, 1});
+  for (int l = 0; l < 2; l++) for (int i = 0; i < e->beltN[l]; i++) back.push_back({e->belt[l][i].item, 1});
   if (e->hand != I_NONE) back.push_back({e->hand, 1});
   if (!player.inv.canFit(back)) { player.msg = M_INV_FULL; player.msgTick = tick_; return false; }
   for (auto& st : back) player.inv.add(st.item, st.n);

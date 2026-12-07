@@ -38,14 +38,17 @@ Legend: [x] done and tested · [~] written, NOT yet compiled/tested · [ ] not s
 ## Phase 3 — Factory engine
 - [x] Burner drills, belts (4 items/tile, spacing, handoff), inserters (swing timing), stone furnaces
       (fuel), assemblers, chests, depletion — covered by tests/test_main.cpp
-- [ ] Underground belts, splitters, belt lane model, curves, long/fast/filter/stack inserters, electric machines, UI
+- [x] S1 belts step downstream-first (order independent, exact throughput, tested)
+- [x] S2 two-lane belts (4 items/lane/tile), 3 tiers (basic/fast/express), curves keep lanes, side-load onto the
+      nearest lane, inserters/drills drop on the far lane (parallel droppers use the right lane). Express recipe
+      is simplified (no lubricant until fluids). Belt speeds are 2.5/5/7.5 tiles/s, not Factorio's numbers.
+- [ ] S0 prototype table, S3 undergrounds/splitters, S4 inserter variants, S5 multi-tile footprints, S6 status/stats/benchmark
 ## Phases 4–11
 - [ ] Not started: electricity, fluids/oil, trains, robots/blueprints, enemies/pollution/military,
       circuits, modules, nuclear, research tree, rocket, saves, audio, art, packaging, device QA.
 
 ## Known limitations / bugs
-- Belts model 1 lane, 4 items/tile (no 2-lane/side-loading yet); belt order is entity-index dependent
-  (deterministic but not physically exact at merges).
+- Belts: no in-place tier upgrade (remove and rebuild); lane-drop rules for inserters are our own, not Factorio's.
 - Assembler/furnace run without power (power system is Phase 4).
 - Inserters ignore stack-size bonuses and only handle 1x1 entities.
 - Entities are 1x1 only; multi-tile footprint needed for real assemblers/drills.

@@ -10,8 +10,9 @@ namespace ff {
 const Hotbar kHotbar[] = {
   {E_BURNER_DRILL, "BURNER DRILL"}, {E_BELT, "TRANSPORT BELT"}, {E_INSERTER, "INSERTER"},
   {E_FURNACE, "STONE FURNACE"}, {E_CHEST, "WOODEN CHEST"}, {E_ASSEMBLER, "ASSEMBLER"},
+  {E_FAST_BELT, "FAST BELT"}, {E_EXPRESS_BELT, "EXPRESS BELT"},
 };
-const int kHotbarCount = 6;
+const int kHotbarCount = 8;
 
 static const char* kDirName[4] = {"EAST", "SOUTH", "WEST", "NORTH"};
 static const int CH = 16;  // tiles per chunk side
@@ -142,56 +143,54 @@ void Renderer::drawTerrain(const World& w, int x0, int y0, int x1, int y1, int c
 }
 
 // ----------------------------------------------------------------------------- belts
-struct BeltGeo { bool curve = false; bool flip = false; int rot = 0; };
-static BeltGeo beltGeometry(const World& w, const Entity& b) {
-  BeltGeo g;
-  auto feeds = [&](int s) {
-    const Entity* n = w.entityAt(b.x + dx((Dir)s), b.y + dy((Dir)s));
-    return n && n->kind == E_BELT && n->dir == (Dir)((s + 2) & 3);
-  };
-  if (feeds((b.dir + 2) & 3)) return g;
-  for (int s = 0; s < 4; s++) {
-    if (s == b.dir || s == ((b.dir + 2) & 3) || !feeds(s)) continue;
-    int r = (b.dir - D_S + 4) & 3;
-    int sc = (s + 4 - r) & 3;
-    g.curve = true; g.rot = r; g.flip = (sc == D_E);
-    return g;
-  }
-  return g;
+static void tierTint(EntityKind k, Uint8& r, Uint8& g, Uint8& b) {
+  r = g = b = 255;
+  if (k == E_FAST_BELT) { g = 120; b = 105; } else if (k == E_EXPRESS_BELT) { r = 110; g = 170; }
 }
 
 void Renderer::drawBelts(const World& w, int x0, int y0, int x1, int y1, int camX, int camY) {
-  int ph = (int)(w.tick() & 15);
   x0 = std::max(x0, 0); y0 = std::max(y0, 0); x1 = std::min(x1, w.width() - 1); y1 = std::min(y1, w.height() - 1);
   for (int y = y0; y <= y1; y++)
     for (int x = x0; x <= x1; x++) {
       const Entity* e = w.entityAt(x, y);
-      if (!e || e->kind != E_BELT) continue;
-      BeltGeo g = beltGeometry(w, *e);
+      if (!e || !isBelt(e->kind)) continue;
+      BeltGeo g = w.beltGeometry(*e);
       SDL_Rect d{x * TILE_PX - camX, y * TILE_PX - camY, TILE_PX, TILE_PX};
-      if (!g.curve) SDL_RenderCopyEx(rd_, art_.beltStraight[ph], nullptr, &d, e->dir * 90.0, nullptr, SDL_FLIP_NONE);
-      else SDL_RenderCopyEx(rd_, art_.beltCurve[ph], nullptr, &d, g.rot * 90.0, nullptr, g.flip ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
+      // animation phase advances faster on faster tiers
+      int bph = (int)((w.tick() * (uint64_t)(beltSpeed(e->kind) / BELT_SPEED)) & 15);
+      Uint8 tr, tg, tb; tierTint(e->kind, tr, tg, tb);
+      SDL_Texture* tex = g.curve ? art_.beltCurve[bph] : art_.beltStraight[bph];
+      SDL_SetTextureColorMod(tex, tr, tg, tb);
+      if (!g.curve) SDL_RenderCopyEx(rd_, tex, nullptr, &d, e->dir * 90.0, nullptr, SDL_FLIP_NONE);
+      else SDL_RenderCopyEx(rd_, tex, nullptr, &d, g.rot * 90.0, nullptr, g.flip ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
+      SDL_SetTextureColorMod(tex, 255, 255, 255);
     }
   for (int y = y0; y <= y1; y++)
     for (int x = x0; x <= x1; x++) {
       const Entity* e = w.entityAt(x, y);
-      if (!e || e->kind != E_BELT || !e->beltN) continue;
-      BeltGeo g = beltGeometry(w, *e);
-      for (int i = 0; i < e->beltN; i++) {
-        float f = e->belt[i].pos / (float)BELT_LEN, px, py;
-        if (!g.curve) {
-          px = 16 + (dx(e->dir) ? (f - 0.5f) * 32 * dx(e->dir) : 0);
-          py = 16 + (dy(e->dir) ? (f - 0.5f) * 32 * dy(e->dir) : 0);
-        } else {
-          float th = 1.5707963f * (1 - f), cx = 16 * std::cos(th), cy = 32 - 16 * std::sin(th);
-          if (g.flip) cx = 32 - cx;
-          float rx = cx - 16, ry = cy - 16;
-          for (int r = 0; r < g.rot; r++) { float t = rx; rx = -ry; ry = t; }
-          px = 16 + rx; py = 16 + ry;
+      if (!e || !isBelt(e->kind) || !e->beltCount()) continue;
+      BeltGeo g = w.beltGeometry(*e);
+      const int lx = dy(e->dir), ly = -dx(e->dir);   // left-of-travel unit vector: (d+3)&3
+      for (int lane = 0; lane < 2; lane++)
+        for (int i = 0; i < e->beltN[lane]; i++) {
+          float f = e->belt[lane][i].pos / (float)BELT_LEN, px, py;
+          if (!g.curve) {
+            float off = lane == 0 ? 8.0f : -8.0f;   // lane 0 = left
+            px = 16 + (dx(e->dir) ? (f - 0.5f) * 32 * dx(e->dir) : 0) + lx * off;
+            py = 16 + (dy(e->dir) ? (f - 0.5f) * 32 * dy(e->dir) : 0) + ly * off;
+          } else {
+            // canonical curve: enters from the west edge, leaves south, pivoting about (0,32): a right turn,
+            // so the right lane (1) is the inner arc. A flipped curve is a left turn: lane 0 is inner.
+            float rad = (lane == 1) != g.flip ? 8.0f : 24.0f;
+            float th = 1.5707963f * (1 - f), cx = rad * std::cos(th), cy = 32 - rad * std::sin(th);
+            if (g.flip) cx = 32 - cx;
+            float rx = cx - 16, ry = cy - 16;
+            for (int r = 0; r < g.rot; r++) { float t = rx; rx = -ry; ry = t; }
+            px = 16 + rx; py = 16 + ry;
+          }
+          SDL_Rect d{x * TILE_PX - camX + (int)px - 4, y * TILE_PX - camY + (int)py - 4, 9, 9};
+          SDL_RenderCopy(rd_, art_.itemWorld[e->belt[lane][i].item], nullptr, &d);
         }
-        SDL_Rect d{x * TILE_PX - camX + (int)px - 5, y * TILE_PX - camY + (int)py - 5, 10, 10};
-        SDL_RenderCopy(rd_, art_.itemWorld[e->belt[i].item], nullptr, &d);
-      }
     }
 }
 
@@ -290,7 +289,7 @@ void Renderer::drawProps(const World& w, int x0, int y0, int x1, int y1, int cam
       }
       if (t.ent >= 0) {
         const Entity& e = w.entities()[t.ent];
-        if (e.kind != E_BELT) drawEntity(w, e, sx, sy, 1.0f, false);
+        if (!isBelt(e.kind)) drawEntity(w, e, sx, sy, 1.0f, false);
       }
     }
     if (y == (int)std::floor(w.player.y)) drawPlayer(w, camX, camY);
@@ -310,7 +309,7 @@ void Renderer::drawProps(const World& w, int x0, int y0, int x1, int y1, int cam
     ghostStatus_ = ps; ghostX_ = v.curX; ghostY_ = v.curY; ghostOnEntity_ = w.entityAt(v.curX, v.curY) != nullptr;
     if (ghostOnEntity_) {
       // cursor over an existing building: no placement ghost, just a neutral "interact" highlight
-    } else if (g.kind == E_BELT) {
+    } else if (isBelt(g.kind)) {
       SDL_SetTextureAlphaMod(art_.beltStraight[0], 150);
       SDL_Rect d{sx, sy, TILE_PX, TILE_PX}; SDL_RenderCopyEx(rd_, art_.beltStraight[w.tick() & 15], nullptr, &d, v.rot * 90.0, nullptr, SDL_FLIP_NONE);
       SDL_SetTextureAlphaMod(art_.beltStraight[0], 255);
@@ -359,7 +358,7 @@ void Renderer::updateParticles(double dt, const World& w, int x0, int y0, int x1
 
 // ----------------------------------------------------------------------------- HUD
 static const char* kindName(EntityKind k) {
-  switch (k) { case E_BURNER_DRILL: return "BURNER DRILL"; case E_BELT: return "TRANSPORT BELT"; case E_INSERTER: return "INSERTER";
+  switch (k) { case E_BURNER_DRILL: return "BURNER DRILL"; case E_BELT: return "TRANSPORT BELT"; case E_FAST_BELT: return "FAST BELT"; case E_EXPRESS_BELT: return "EXPRESS BELT"; case E_INSERTER: return "INSERTER";
     case E_FURNACE: return "STONE FURNACE"; case E_ASSEMBLER: return "ASSEMBLER"; case E_CHEST: return "WOODEN CHEST"; default: return "?"; }
 }
 static const char* groundName(int g) {
@@ -377,7 +376,7 @@ void Renderer::drawMinimap(const World& w, const View& v, int camX, int camY, in
           case G_WATER: c = 0xFF1E5088; break; case G_SAND: c = 0xFFC8B478; break; case G_DIRT: c = 0xFF80603E; break;
           case G_ROCK: c = 0xFF70727A; break; case G_DARK_GRASS: c = 0xFF2A5C32; break; default: c = 0xFF4A8036; }
         if (t.ore == I_IRON_ORE) c = 0xFF9CB0D8; else if (t.ore == I_COPPER_ORE) c = 0xFFE0804A; else if (t.ore == I_COAL) c = 0xFF181820; else if (t.ore == I_STONE) c = 0xFFD8C898;
-        if (t.ent >= 0) c = w.entities()[t.ent].kind == E_BELT ? 0xFFE6BE34 : 0xFFFFFFFF;
+        if (t.ent >= 0) c = isBelt(w.entities()[t.ent].kind) ? 0xFFE6BE34 : 0xFFFFFFFF;
         miniPx_[ty * 256 + tx] = c;
       }
     SDL_UpdateTexture(mini_, nullptr, miniPx_.data(), 256 * 4);
@@ -427,7 +426,7 @@ void Renderer::drawInspect(const World& w, const View& v, int x, int y, int ww, 
       if (!e->recipe) { status = "NO RECIPE"; sc = {230, 70, 60, 255}; } else if (e->working) { status = "CRAFTING"; sc = {90, 235, 120, 255}; } else status = "WAITING FOR ITEMS";
       break;
     case E_INSERTER: if (e->hand != I_NONE) { status = "MOVING"; sc = {90, 235, 120, 255}; } else status = "WAITING"; break;
-    case E_BELT: std::snprintf(buf, sizeof buf, "%d ITEMS", e->beltN); status = buf; sc = {170, 190, 210, 255}; break;
+    case E_BELT: case E_FAST_BELT: case E_EXPRESS_BELT: std::snprintf(buf, sizeof buf, "%d ITEMS  L%d R%d", e->beltCount(), e->beltN[0], e->beltN[1]); status = buf; sc = {170, 190, 210, 255}; break;
     case E_CHEST: status = "STORAGE"; sc = {170, 190, 210, 255}; break;
     default: break;
   }
@@ -459,7 +458,7 @@ void Renderer::drawHud(const World& w, const View& v, int camX, int camY) {
     if (i == v.sel) { SDL_SetRenderDrawColor(rd_, 255, 214, 96, 255); SDL_Rect r{sx - 1, sy - 1, slot + 2, slot + 2}; SDL_RenderDrawRect(rd_, &r); SDL_Rect r2{sx, sy, slot, slot}; SDL_RenderDrawRect(rd_, &r2); }
     Entity g; g.kind = kHotbar[i].kind; g.dir = D_E; g.x = 1; g.y = 1; g.alive = true;
     int px = sx + (slot - 32) / 2, py = sy + (slot - 32) / 2;
-    if (g.kind == E_BELT) { SDL_Rect d{px, py, 32, 32}; SDL_RenderCopy(rd_, art_.beltStraight[(int)(w.tick() & 15)], nullptr, &d); }
+    if (isBelt(g.kind)) { SDL_Rect d{px, py, 32, 32}; Uint8 tr, tg, tb; tierTint(g.kind, tr, tg, tb); SDL_Texture* bt = art_.beltStraight[(int)(w.tick() & 15)]; SDL_SetTextureColorMod(bt, tr, tg, tb); SDL_RenderCopy(rd_, bt, nullptr, &d); SDL_SetTextureColorMod(bt, 255, 255, 255); }
     else drawEntity(w, g, px, py, 1.0f, true);
     int have = w.player.inv.count(itemForEntity(kHotbar[i].kind));
     if (!have) fill(sx, sy, slot, slot, SDL_Color{10, 12, 16, 150});

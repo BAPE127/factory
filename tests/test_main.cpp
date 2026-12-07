@@ -35,32 +35,79 @@ int main() {
     w.place(E_CHEST, 30, 0, D_E);
     w.place(E_CHEST, 0, 1, D_E);
     int ins = 0;
-    for (int t = 0; t < 600; t++) { if (w.entityAt(0, 0)->beltN < 1 && w.entityAt(0,0)->beltN < BELT_MAX) { Entity* b = w.entityAt(0, 0); int16_t lastpos = b->beltN ? b->belt[b->beltN-1].pos : 9999; if (lastpos >= BELT_SPACING) { b->belt[b->beltN++] = {I_IRON_PLATE, 0}; ins++; } } w.step(); }
-    int onBelts = 0; for (auto& e : w.entities()) if (e.kind == E_BELT) onBelts += e.beltN;
+    for (int t = 0; t < 600; t++) { { Entity* b = w.entityAt(0, 0); int16_t lastpos = b->beltN[0] ? b->belt[0][b->beltN[0]-1].pos : 9999; if (lastpos >= BELT_SPACING) { b->belt[0][b->beltN[0]++] = {I_IRON_PLATE, 0}; ins++; } } w.step(); }
+    int onBelts = 0; for (auto& e : w.entities()) if (e.kind == E_BELT) onBelts += e.beltCount();
     printf("inserted %d, on belts %d\n", ins, onBelts);
     CHECK(onBelts == ins);   // nothing created or lost (end of belt blocks)
   }
-  { // belt throughput is exact and independent of entity creation order
-    int delivered[2];
-    for (int rev = 0; rev < 2; rev++) {
-      World w(64, 2, 1);
-      const int N = 40;
-      for (int k = 0; k < N; k++) { int x = rev ? N - 1 - k : k; w.place(E_BELT, x, 0, D_E); }
-      int got = 0;
-      for (int t = 0; t < 60 * 60 + 40 * 32 + 8; t++) {
-        if (t == 40 * 32 + 8) got = 0;   // warm-up: pipeline fill
-        Entity* head = w.entityAt(0, 0);
-        if (head->beltN < BELT_MAX && (head->beltN == 0 || head->belt[head->beltN - 1].pos >= BELT_SPACING)) head->belt[head->beltN++] = {I_IRON_PLATE, 0};
-        w.step();
-        Entity* last = w.entityAt(N - 1, 0);   // sink at the end
-        if (last->beltN && last->belt[0].pos >= BELT_LEN - BELT_SPEED) { last->beltN--; for (int i = 0; i < last->beltN; i++) last->belt[i] = last->belt[i + 1]; got++; }
+  { // belt throughput per tier, both lanes, independent of entity creation order
+    const EntityKind kinds[3] = {E_BELT, E_FAST_BELT, E_EXPRESS_BELT};
+    for (int ki = 0; ki < 3; ki++) {
+      int delivered[2];
+      const int sp = beltSpeed(kinds[ki]);
+      for (int rev = 0; rev < 2; rev++) {
+        World w(64, 2, 1);
+        const int N = 40;
+        for (int k = 0; k < N; k++) { int x = rev ? N - 1 - k : k; w.place(kinds[ki], x, 0, D_E); }
+        int got = 0;
+        const int warm = N * BELT_LEN / sp + 16;
+        for (int t = 0; t < 60 * 60 + warm; t++) {
+          if (t == warm) got = 0;
+          Entity* head = w.entityAt(0, 0);
+          for (int l = 0; l < 2; l++)
+            if (head->beltN[l] < BELT_MAX && (head->beltN[l] == 0 || head->belt[l][head->beltN[l] - 1].pos >= BELT_SPACING)) head->belt[l][head->beltN[l]++] = {I_IRON_PLATE, 0};
+          w.step();
+          Entity* last = w.entityAt(N - 1, 0);   // sink at the end
+          for (int l = 0; l < 2; l++)
+            if (last->beltN[l] && last->belt[l][0].pos >= BELT_LEN - sp) { last->beltN[l]--; for (int i = 0; i < last->beltN[l]; i++) last->belt[l][i] = last->belt[l][i + 1]; got++; }
+        }
+        delivered[rev] = got;
       }
-      delivered[rev] = got;
+      int ideal = 2 * 60 * 60 * sp / BELT_SPACING;
+      printf("tier %d delivered/min: fwd %d rev %d (ideal %d)\n", ki, delivered[0], delivered[1], ideal);
+      CHECK(delivered[0] == delivered[1]);
+      CHECK(std::abs(delivered[0] - ideal) <= 2);
     }
-    printf("belt delivered/min: fwd %d rev %d (ideal %d)\n", delivered[0], delivered[1], 60 * 60 * BELT_SPEED / BELT_SPACING);
-    CHECK(delivered[0] == delivered[1]);
-    int ideal = 60 * 60 * BELT_SPEED / BELT_SPACING;
-    CHECK(std::abs(delivered[0] - ideal) <= 1);
+  }
+  { // curve keeps lanes; side-load goes onto the lane nearest the feeder; inserter drops on the far lane
+    World w(12, 12, 1);
+    // east belt (0..2,5) turns into a south belt at (3,5)->(3,8)
+    for (int x = 0; x < 3; x++) w.place(E_BELT, x, 5, D_E);
+    for (int y = 5; y < 9; y++) w.place(E_BELT, 3, y, D_S);
+    CHECK(w.beltGeometry(*w.entityAt(3, 5)).curve);
+    w.entityAt(0, 5)->belt[0][w.entityAt(0, 5)->beltN[0]++] = {I_IRON_PLATE, 0};    // left lane (north side)
+    w.entityAt(0, 5)->belt[1][w.entityAt(0, 5)->beltN[1]++] = {I_COPPER_PLATE, 0};  // right lane
+    w.run(60 * 4);
+    int l0 = 0, l1 = 0; bool laneOk = true;
+    for (int y = 5; y < 9; y++) { Entity* e = w.entityAt(3, y);
+      for (int i = 0; i < e->beltN[0]; i++) { l0++; laneOk &= e->belt[0][i].item == I_IRON_PLATE; }
+      for (int i = 0; i < e->beltN[1]; i++) { l1++; laneOk &= e->belt[1][i].item == I_COPPER_PLATE; } }
+    CHECK(l0 == 1 && l1 == 1 && laneOk);   // lanes preserved around the curve
+
+    // side-load: belt (8,2) east, feeder from the north (8,1) south-facing and from the south (8,3) north-facing
+    World s(12, 12, 1);
+    for (int x = 6; x < 11; x++) s.place(E_BELT, x, 2, D_E);
+    s.place(E_BELT, 8, 1, D_S); s.place(E_BELT, 8, 3, D_N);
+    CHECK(!s.beltGeometry(*s.entityAt(8, 2)).curve);   // a belt feeding from behind: both feeders are side-loads
+    s.entityAt(8, 1)->belt[0][s.entityAt(8, 1)->beltN[0]++] = {I_IRON_PLATE, 128};
+    s.entityAt(8, 3)->belt[0][s.entityAt(8, 3)->beltN[0]++] = {I_COPPER_PLATE, 128};
+    s.run(60);
+    bool northOnLeft = false, southOnRight = false;
+    for (int x = 6; x < 11; x++) { Entity* e = s.entityAt(x, 2);
+      for (int i = 0; i < e->beltN[0]; i++) if (e->belt[0][i].item == I_IRON_PLATE) northOnLeft = true;
+      for (int i = 0; i < e->beltN[1]; i++) if (e->belt[1][i].item == I_COPPER_PLATE) southOnRight = true; }
+    CHECK(northOnLeft);    // east-bound: north side is the left lane
+    CHECK(southOnRight);
+
+    // inserter from the north drops on the far (south = right = lane 1) lane
+    World ins(12, 12, 1);
+    for (int x = 4; x < 9; x++) ins.place(E_BELT, x, 5, D_E);
+    ins.place(E_INSERTER, 6, 4, D_S);
+    int c = ins.place(E_CHEST, 6, 3, D_S); World::insertInto(ins.entities()[c], I_IRON_PLATE, 3);
+    ins.run(60 * 3);
+    int near = 0, far = 0;
+    for (int x = 4; x < 9; x++) { Entity* e = ins.entityAt(x, 5); near += e->beltN[0]; far += e->beltN[1]; }
+    CHECK(near == 0 && far >= 1);
   }
   { // depletion stops mining
     World w(4, 1, 1);

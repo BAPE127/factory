@@ -13,10 +13,11 @@ enum Dir : uint8_t { D_E = 0, D_S = 1, D_W = 2, D_N = 3 };
 inline int dx(Dir d) { return d == D_E ? 1 : d == D_W ? -1 : 0; }
 inline int dy(Dir d) { return d == D_S ? 1 : d == D_N ? -1 : 0; }
 
-constexpr int BELT_LEN = 256;        // sub-tile units along a belt tile
-constexpr int BELT_SPACING = 64;     // min gap between items -> 4 items/tile
-constexpr int BELT_SPEED = 8;        // units/tick => 1.875 tiles/s (basic belt)
-constexpr int BELT_MAX = 4;
+constexpr int BELT_LEN = 192;        // sub-tile units along a belt tile (chosen so 8/16/24 and the spacing divide evenly)
+constexpr int BELT_SPACING = 48;     // min gap between items -> 4 items/tile/lane
+constexpr int BELT_SPEED = 8;        // units/tick => 2.5 tiles/s basic (fast 5, express 7.5); see beltSpeed(kind)
+constexpr int BELT_MAX = 4;          // items per lane per tile
+constexpr int BELT_SIDELOAD_POS = BELT_LEN / 2;  // where side-loaded / inserted items land
 
 struct BeltItem { ItemId item = I_NONE; int16_t pos = 0; };
 
@@ -25,8 +26,9 @@ struct Entity {
   Dir dir = D_E;
   int16_t x = 0, y = 0;
   bool alive = false;
-  // Belt: items ordered by pos descending (front first).
-  BeltItem belt[BELT_MAX]; uint8_t beltN = 0;
+  // Belt: two lanes (0 = left of travel, 1 = right), each ordered by pos descending (front first).
+  BeltItem belt[2][BELT_MAX]; uint8_t beltN[2] = {0, 0};
+  int beltCount() const { return beltN[0] + beltN[1]; }
   // Machines / chests
   Stack inv[8]; int nInv = 0;           // chest/machine input+output storage
   const Recipe* recipe = nullptr;       // furnace/assembler
@@ -38,6 +40,10 @@ struct Entity {
   ItemId hand = I_NONE; uint8_t swing = 0; uint8_t ret = 0;  // ret: return-swing ticks left
   bool working = false;                 // for status / animation
 };
+
+// Shape of a belt tile, derived from its neighbours (shared by simulation and renderer).
+// A belt with no belt feeding it from behind but one feeding it from a side is a curve.
+struct BeltGeo { bool curve = false; bool flip = false; int rot = 0; int feeder = -1; /* side index of curve feeder */ };
 
 enum Ground : uint8_t { G_GRASS = 0, G_DARK_GRASS, G_DIRT, G_SAND, G_WATER, G_ROCK, G_COUNT };
 enum Deco : uint8_t { DECO_NONE = 0, DECO_TREE_A, DECO_TREE_B, DECO_TREE_C, DECO_BUSH, DECO_BOULDER, DECO_FLOWERS };
@@ -73,6 +79,10 @@ class World {
   bool boxBlocked(float cx, float cy) const;
   void setPlayerPos(float x, float y) { player.x = x; player.y = y; }
 
+  BeltGeo beltGeometry(const Entity& b) const;
+  // Lane an inserter/drill facing `fromDir` at belt `b` drops onto (far lane; parallel -> right lane).
+  static int dropLane(const Entity& b, Dir fromDir);
+
   void generate();                                    // procedural terrain, decorations, ore patches
   void step();                                        // advance exactly one tick
   void run(uint64_t ticks) { for (uint64_t i = 0; i < ticks; i++) step(); }
@@ -93,7 +103,8 @@ class World {
   void stepDrills();
   void stepMachines();
   void stepInserters();
-  bool beltAccept(Entity& b, ItemId it, int16_t pos);
+  bool beltAccept(Entity& b, int lane, ItemId it, int16_t pos);
+  bool beltRoom(const Entity& b, int lane, int pos) const;
   bool machineAccepts(const Entity& e, ItemId it) const;
   ItemId machineTakeOutput(Entity& e);
   int w_, h_; uint64_t tick_ = 0, seed_;

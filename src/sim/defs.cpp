@@ -10,6 +10,7 @@ static const ItemDef kItems[I_COUNT] = {
   {"iron-gear", 100, 0}, {"copper-cable", 200, 0}, {"electronic-circuit", 200, 0},
   {"burner-mining-drill", 50, 0}, {"stone-furnace", 50, 0}, {"transport-belt", 100, 0},
   {"inserter", 50, 0}, {"wooden-chest", 50, 0}, {"assembling-machine", 50, 0},
+  {"fast-transport-belt", 100, 0}, {"express-transport-belt", 100, 0},
 };
 const ItemDef& itemDef(ItemId id) { return kItems[id]; }
 
@@ -25,6 +26,9 @@ static const std::vector<Recipe> kRecipes = {
   {"stone-furnace",  0.5f, {{I_STONE,5}},                                    1, {{I_ITEM_FURNACE,1}},   1, false},
   {"burner-mining-drill", 2.0f, {{I_IRON_GEAR,3},{I_IRON_PLATE,3},{I_ITEM_FURNACE,1}}, 3, {{I_ITEM_DRILL,1}}, 1, false},
   {"wooden-chest",   0.5f, {{I_WOOD,2}},                                     1, {{I_ITEM_CHEST,1}},     1, false},
+  {"fast-transport-belt", 0.5f, {{I_IRON_GEAR,5},{I_ITEM_BELT,1}}, 2, {{I_ITEM_FAST_BELT,1}}, 1, false},
+  // simplified: the real recipe also needs lubricant (fluids come in a later phase)
+  {"express-transport-belt", 0.5f, {{I_IRON_GEAR,10},{I_ITEM_FAST_BELT,1}}, 2, {{I_ITEM_EXPRESS_BELT,1}}, 1, false},
   {"assembling-machine", 0.5f, {{I_CIRCUIT,3},{I_IRON_GEAR,5},{I_IRON_PLATE,9}}, 3, {{I_ITEM_ASSEMBLER,1}}, 1, false},
 };
 const std::vector<Recipe>& recipes() { return kRecipes; }
@@ -41,6 +45,7 @@ const Recipe* recipeByName(const std::string& n) {
 ItemId itemForEntity(EntityKind k) {
   switch (k) {
     case E_BURNER_DRILL: return I_ITEM_DRILL; case E_FURNACE: return I_ITEM_FURNACE; case E_BELT: return I_ITEM_BELT;
+    case E_FAST_BELT: return I_ITEM_FAST_BELT; case E_EXPRESS_BELT: return I_ITEM_EXPRESS_BELT;
     case E_INSERTER: return I_ITEM_INSERTER; case E_CHEST: return I_ITEM_CHEST; case E_ASSEMBLER: return I_ITEM_ASSEMBLER;
     default: return I_NONE;
   }
