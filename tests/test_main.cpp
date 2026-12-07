@@ -178,6 +178,48 @@ int main() {
     CHECK(w.playerPlace(E_SPLITTER, 8, 8, D_E) && w.player.inv.count(I_ITEM_SPLITTER) == 0);
     CHECK(w.playerRemove(8, 9) && w.player.inv.count(I_ITEM_SPLITTER) == 1 && !w.entityAt(8, 8));
   }
+  { // inserter variants: long reach, fast swing, filter
+    auto moved = [](EntityKind k, int gap, ItemId filter, bool mixed, ItemId& firstSeen, int& wrong) {
+      World w(20, 4, 1);
+      int reach = inserterReach(k);
+      int c0 = w.place(E_CHEST, 2, 1, D_E);
+      World::insertInto(w.entities()[c0], I_IRON_PLATE, 150);
+      if (mixed) World::insertInto(w.entities()[c0], I_COPPER_PLATE, 150);
+      int ix = 2 + gap;
+      int in = w.place(k, ix, 1, D_E);
+      w.entities()[in].filter = filter;
+      int c1 = w.place(E_CHEST, ix + reach, 1, D_E);
+      w.run(60 * 30);
+      firstSeen = I_NONE; wrong = 0;
+      const Entity& dstc = w.entities()[c1];
+      int total = 0;
+      for (int i = 0; i < dstc.nInv; i++) if (dstc.inv[i].n) { total += dstc.inv[i].n; if (filter != I_NONE && dstc.inv[i].item != filter) wrong += dstc.inv[i].n; if (firstSeen == I_NONE) firstSeen = dstc.inv[i].item; }
+      return total;
+    };
+    ItemId fs; int wrong;
+    int basic = moved(E_INSERTER, 1, I_NONE, false, fs, wrong);
+    int fast = moved(E_FAST_INSERTER, 1, I_NONE, false, fs, wrong);
+    int lng = moved(E_LONG_INSERTER, 2, I_NONE, false, fs, wrong);
+    printf("inserters moved in 30s: basic %d fast %d long %d\n", basic, fast, lng);
+    CHECK(basic >= 15 && basic <= 26);
+    CHECK(fast >= basic * 2);
+    CHECK(lng > basic && lng >= 20);
+    // basic inserter cannot bridge a 2-tile gap; long one bridges it
+    { World w(20, 4, 1); int c0 = w.place(E_CHEST, 2, 1, D_E); World::insertInto(w.entities()[c0], I_IRON_PLATE, 10);
+      w.place(E_INSERTER, 4, 1, D_E); int c1 = w.place(E_CHEST, 6, 1, D_E); w.run(600); CHECK(World::count(w.entities()[c1], I_IRON_PLATE) == 0); }
+    // filter
+    int none = moved(E_FILTER_INSERTER, 1, I_NONE, true, fs, wrong);
+    int cu = moved(E_FILTER_INSERTER, 1, I_COPPER_PLATE, true, fs, wrong);
+    CHECK(none == 0);
+    CHECK(cu > 20 && wrong == 0 && fs == I_COPPER_PLATE);
+    // interact cycles the filter through the plain items and back to none
+    World w(8, 8, 1); w.place(E_FILTER_INSERTER, 3, 3, D_E); w.setPlayerPos(3.5f, 5.5f);
+    Entity* f = w.entityAt(3, 3);
+    CHECK(f->filter == I_NONE);
+    w.playerInteract(3, 3); CHECK(f->filter == I_IRON_ORE);
+    for (int i = 0; i < 11; i++) w.playerInteract(3, 3);
+    CHECK(f->filter == I_NONE);
+  }
   { // depletion stops mining
     World w(4, 1, 1);
     w.tile(0, 0).ore = I_COAL; w.tile(0, 0).oreAmount = 3;

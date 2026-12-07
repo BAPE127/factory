@@ -31,6 +31,7 @@ struct Entity {
   BeltItem belt[2][BELT_MAX]; uint8_t beltN[2] = {0, 0};
   // Underground: ug 0 = entrance, 1 = exit. Splitter: sp 0 = anchor half, 1 = the half to its right.
   // link = paired underground piece / splitter partner (entity id, -1 if none; recomputed on any change).
+  ItemId filter = I_NONE;                // filter inserter: the only item it moves (none = idle)
   uint8_t ug = 0, sp = 0, rr[2] = {0, 0}; int32_t link = -1;
   int beltCount() const { return beltN[0] + beltN[1]; }
   // Machines / chests
@@ -114,7 +115,6 @@ class World {
   bool beltAccept(Entity& b, int lane, ItemId it, int16_t pos);
   bool beltRoom(const Entity& b, int lane, int pos) const;
   bool machineAccepts(const Entity& e, ItemId it) const;
-  ItemId machineTakeOutput(Entity& e);
   int w_, h_; uint64_t tick_ = 0, seed_;
   std::vector<Tile> tiles_;
   std::vector<Entity> ents_;

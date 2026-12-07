@@ -30,6 +30,7 @@ struct View {
 struct Hotbar { EntityKind kind; const char* name; };
 extern const Hotbar kHotbar[];
 extern const int kHotbarCount;
+extern const int kHotbarPage;   // slots shown at once; L1/R1 move through all and the page follows
 
 class Renderer {
  public:

@@ -281,18 +281,17 @@ bool World::machineAccepts(const Entity& e, ItemId it) const {
   }
 }
 
-ItemId World::machineTakeOutput(Entity& e) {
+// Slot of `e` an inserter may take from (first item satisfying `ok`), or -1. Read-only peek.
+template <class F> static int outputSlot(const Entity& e, F ok) {
+  int lo = 0, hi = 0;
   switch (e.kind) {
-    case E_FURNACE: if (e.inv[1].n) { ItemId it = e.inv[1].item; takeFrom(e, it, 1); return it; } break;
-    case E_ASSEMBLER:
-      for (int i = 3; i < 5; i++) if (e.inv[i].n) { ItemId it = e.inv[i].item; e.inv[i].n--; if (!e.inv[i].n) e.inv[i].item = I_NONE; return it; }
-      break;
-    case E_CHEST:
-      for (int i = 0; i < e.nInv; i++) if (e.inv[i].n) { ItemId it = e.inv[i].item; e.inv[i].n--; if (!e.inv[i].n) e.inv[i].item = I_NONE; return it; }
-      break;
-    default: break;
+    case E_FURNACE: lo = 1; hi = 2; break;
+    case E_ASSEMBLER: lo = 3; hi = 5; break;
+    case E_CHEST: lo = 0; hi = e.nInv; break;
+    default: return -1;
   }
-  return I_NONE;
+  for (int i = lo; i < hi; i++) if (e.inv[i].n && ok(e.inv[i].item)) return i;
+  return -1;
 }
 
 // ---------------------------------------------------------------- drills
@@ -379,20 +378,23 @@ void World::stepMachines() {
 // ---------------------------------------------------------------- inserters
 void World::stepInserters() {
   for (auto& e : ents_) {
-    if (!e.alive || e.kind != E_INSERTER) continue;
-    Entity* src = entityAt(e.x - dx(e.dir), e.y - dy(e.dir));
-    Entity* dst = entityAt(e.x + dx(e.dir), e.y + dy(e.dir));
+    if (!e.alive || !isInserter(e.kind)) continue;
+    const int reach = inserterReach(e.kind), half = inserterHalf(e.kind);
+    Entity* src = entityAt(e.x - reach * dx(e.dir), e.y - reach * dy(e.dir));
+    Entity* dst = entityAt(e.x + reach * dx(e.dir), e.y + reach * dy(e.dir));
     e.working = e.hand != I_NONE;
     if (e.ret) { e.ret--; continue; }
     if (e.hand == I_NONE) {
       if (!src || !dst) continue;
-      // find an item the destination wants
-      ItemId pick = I_NONE;
+      const bool filtered = e.kind == E_FILTER_INSERTER;
+      if (filtered && e.filter == I_NONE) continue;   // an unset filter inserter does nothing
       const int dlane = isBelt(dst->kind) ? dropLane(*dst, e.dir) : 0;
       auto wanted = [&](ItemId it) {
+        if (filtered && it != e.filter) return false;
         if (isBelt(dst->kind)) return beltRoom(*dst, dlane, BELT_SIDELOAD_POS);
         return machineAccepts(*dst, it);
       };
+      ItemId pick = I_NONE;
       if (isBelt(src->kind)) {
         // take the front-most wanted item from either lane (ties: lane 0)
         int bl = -1, bi = -1, bp = 32;
@@ -405,22 +407,21 @@ void World::stepInserters() {
           src->beltN[bl]--;
         }
       } else {
-        // peek at outputs
-        Entity probe = *src; ItemId it = machineTakeOutput(probe);
-        if (it != I_NONE && wanted(it)) { pick = machineTakeOutput(*src); }
-        else if (src->kind == E_CHEST) {
-          for (int i = 0; i < src->nInv; i++) if (src->inv[i].n && wanted(src->inv[i].item)) { pick = src->inv[i].item; takeFrom(*src, pick, 1); break; }
+        int slot = outputSlot(*src, wanted);
+        if (slot >= 0) {
+          pick = src->inv[slot].item;
+          if (!--src->inv[slot].n) src->inv[slot].item = I_NONE;
         }
       }
       if (pick != I_NONE) { e.hand = pick; e.swing = 0; }
     } else {
-      if (e.swing < INSERTER_HALF) { e.swing++; continue; }
+      if (e.swing < half) { e.swing++; continue; }
       bool ok = false;
       if (dst) {
         if (isBelt(dst->kind)) ok = beltAccept(*dst, dropLane(*dst, e.dir), e.hand, BELT_SIDELOAD_POS);
         else if (machineAccepts(*dst, e.hand)) ok = insertInto(*dst, e.hand, 1) == 1;
       }
-      if (ok) { e.hand = I_NONE; e.swing = 0; e.ret = INSERTER_HALF; }
+      if (ok) { e.hand = I_NONE; e.swing = 0; e.ret = (uint8_t)half; }
     }
   }
 }
@@ -442,7 +443,7 @@ uint64_t World::checksum() const {
     mix(e.kind); mix((uint64_t)e.x << 16 | (uint16_t)e.y); mix(e.ug | e.sp << 1 | e.rr[0] << 2 | e.rr[1] << 3);
     for (int l = 0; l < 2; l++) { mix(l + 77); for (int i = 0; i < e.beltN[l]; i++) mix((uint64_t)e.belt[l][i].item << 16 | (uint16_t)e.belt[l][i].pos); }
     for (int i = 0; i < e.nInv; i++) mix((uint64_t)e.inv[i].item << 16 | e.inv[i].n);
-    mix((uint64_t)(e.progress * 1000)); mix(e.hand);
+    mix((uint64_t)(e.progress * 1000)); mix(e.hand); mix(e.filter);
   }
   mix((uint64_t)(int64_t)(player.x * 1000)); mix((uint64_t)(int64_t)(player.y * 1000));
   for (auto& st : player.inv.s) mix((uint64_t)st.item << 16 | st.n);

@@ -12,6 +12,7 @@ static const ItemDef kItems[I_COUNT] = {
   {"inserter", 50, 0}, {"wooden-chest", 50, 0}, {"assembling-machine", 50, 0},
   {"fast-transport-belt", 100, 0}, {"express-transport-belt", 100, 0},
   {"underground-belt", 50, 0}, {"splitter", 50, 0},
+  {"long-handed-inserter", 50, 0}, {"fast-inserter", 50, 0}, {"filter-inserter", 50, 0},
 };
 const ItemDef& itemDef(ItemId id) { return kItems[id]; }
 
@@ -32,6 +33,9 @@ static const std::vector<Recipe> kRecipes = {
   {"express-transport-belt", 0.5f, {{I_IRON_GEAR,10},{I_ITEM_FAST_BELT,1}}, 2, {{I_ITEM_EXPRESS_BELT,1}}, 1, false},
   {"underground-belt", 1.0f, {{I_IRON_PLATE,10},{I_ITEM_BELT,5}}, 2, {{I_ITEM_UNDERGROUND,2}}, 1, false},
   {"splitter", 1.0f, {{I_CIRCUIT,5},{I_IRON_PLATE,5},{I_ITEM_BELT,4}}, 3, {{I_ITEM_SPLITTER,1}}, 1, false},
+  {"long-handed-inserter", 0.5f, {{I_IRON_GEAR,1},{I_IRON_PLATE,1},{I_ITEM_INSERTER,1}}, 3, {{I_ITEM_LONG_INSERTER,1}}, 1, false},
+  {"fast-inserter", 0.5f, {{I_CIRCUIT,2},{I_IRON_PLATE,2},{I_ITEM_INSERTER,1}}, 3, {{I_ITEM_FAST_INSERTER,1}}, 1, false},
+  {"filter-inserter", 0.5f, {{I_CIRCUIT,4},{I_ITEM_FAST_INSERTER,1}}, 2, {{I_ITEM_FILTER_INSERTER,1}}, 1, false},
   {"assembling-machine", 0.5f, {{I_CIRCUIT,3},{I_IRON_GEAR,5},{I_IRON_PLATE,9}}, 3, {{I_ITEM_ASSEMBLER,1}}, 1, false},
 };
 const std::vector<Recipe>& recipes() { return kRecipes; }
@@ -48,6 +52,7 @@ const Recipe* recipeByName(const std::string& n) {
 ItemId itemForEntity(EntityKind k) {
   switch (k) {
     case E_BURNER_DRILL: return I_ITEM_DRILL; case E_FURNACE: return I_ITEM_FURNACE; case E_BELT: return I_ITEM_BELT;
+    case E_LONG_INSERTER: return I_ITEM_LONG_INSERTER; case E_FAST_INSERTER: return I_ITEM_FAST_INSERTER; case E_FILTER_INSERTER: return I_ITEM_FILTER_INSERTER;
     case E_UNDERGROUND: return I_ITEM_UNDERGROUND; case E_SPLITTER: return I_ITEM_SPLITTER;
     case E_FAST_BELT: return I_ITEM_FAST_BELT; case E_EXPRESS_BELT: return I_ITEM_EXPRESS_BELT;
     case E_INSERTER: return I_ITEM_INSERTER; case E_CHEST: return I_ITEM_CHEST; case E_ASSEMBLER: return I_ITEM_ASSEMBLER;

@@ -184,6 +184,11 @@ bool World::playerInteract(int x, int y) {
       e->recipe = hr[(idx + 1) % hr.size()];
       did = true;
     } break;
+    case E_FILTER_INSERTER: {   // cycle the filter through the raw/intermediate items (none first)
+      int f = (int)e->filter + 1;
+      e->filter = f >= I_ITEM_DRILL ? I_NONE : (ItemId)f;
+      did = true;
+    } break;
     case E_CHEST:
       for (int i = 0; i < e->nInv; i++) if (e->inv[i].n) {
         int got = inv.add(e->inv[i].item, e->inv[i].n);

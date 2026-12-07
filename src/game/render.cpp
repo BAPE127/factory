@@ -12,8 +12,10 @@ const Hotbar kHotbar[] = {
   {E_FURNACE, "STONE FURNACE"}, {E_CHEST, "WOODEN CHEST"}, {E_ASSEMBLER, "ASSEMBLER"},
   {E_FAST_BELT, "FAST BELT"}, {E_EXPRESS_BELT, "EXPRESS BELT"},
   {E_UNDERGROUND, "UNDERGROUND BELT"}, {E_SPLITTER, "SPLITTER"},
+  {E_LONG_INSERTER, "LONG-HANDED INSERTER"}, {E_FAST_INSERTER, "FAST INSERTER"}, {E_FILTER_INSERTER, "FILTER INSERTER"},
 };
-const int kHotbarCount = 10;
+const int kHotbarCount = 13;
+const int kHotbarPage = 10;
 
 static const char* kDirName[4] = {"EAST", "SOUTH", "WEST", "NORTH"};
 static const int CH = 16;  // tiles per chunk side
@@ -267,21 +269,31 @@ void Renderer::drawEntity(const World& w, const Entity& e, int ox, int oy, float
       }
     } break;
     case E_CHEST: A(art_.chest); B(art_.chest, 0, 0); A(art_.chest); break;
-    case E_INSERTER: {
+    case E_INSERTER: case E_LONG_INSERTER: case E_FAST_INSERTER: case E_FILTER_INSERTER: {
+      const int half = inserterHalf(e.kind), reach = inserterReach(e.kind);
+      Uint8 tr = 255, tg = 255, tb = 255;   // arm tint tells the variants apart
+      if (e.kind == E_LONG_INSERTER) { tg = 110; tb = 100; } else if (e.kind == E_FAST_INSERTER) { tr = 110; tg = 160; } else if (e.kind == E_FILTER_INSERTER) { tr = 120; tb = 190; }
+      SDL_SetTextureColorMod(art_.inserterArm, tr, tg, tb);
       A(art_.inserterBase); A(art_.inserterArm);
       B(art_.inserterBase, 6, 6);
       float dst = dirAngle(e.dir), src = dst + 180, ang = src;
-      if (e.hand != I_NONE) ang = src + 180.f * std::min(1.0f, e.swing / 36.0f);
-      else if (e.ret) ang = dst + 180.f * (1.0f - e.ret / 36.0f);
+      if (e.hand != I_NONE) ang = src + 180.f * std::min(1.0f, e.swing / (float)half);
+      else if (e.ret) ang = dst + 180.f * (1.0f - e.ret / (float)half);
       SDL_Point cen{4, 14};
       B(art_.inserterArm, 16 - 4, 16 - 14, ang, &cen);
+      if (reach == 2) {   // long-handed: a second arm segment reaching a full tile further
+        float r2 = ang * 3.14159265f / 180.f;
+        B(art_.inserterArm, 16 - 4 + (int)(std::sin(r2) * 16), 16 - 14 - (int)(std::cos(r2) * 16), ang, &cen);
+      }
       if (e.hand != I_NONE) {
         float r = ang * 3.14159265f / 180.f;
-        SDL_Rect d{ox + 16 + (int)(std::sin(r) * 11) - 4, oy + 16 - (int)(std::cos(r) * 11) - 4, 8, 8};
+        SDL_Rect d{ox + 16 + (int)(std::sin(r) * 11 * reach) - 4, oy + 16 - (int)(std::cos(r) * 11 * reach) - 4, 8, 8};
         SDL_RenderCopy(rd_, art_.itemWorld[e.hand], nullptr, &d);
       }
       A(art_.inserterBase); A(art_.inserterArm);
       SDL_SetTextureAlphaMod(art_.inserterBase, 255); SDL_SetTextureAlphaMod(art_.inserterArm, 255);
+      SDL_SetTextureColorMod(art_.inserterArm, 255, 255, 255);
+      if (e.kind == E_FILTER_INSERTER && !ghost && e.filter != I_NONE) { SDL_Rect d{ox + 11, oy + 22, 10, 10}; SDL_RenderCopy(rd_, art_.itemWorld[e.filter], nullptr, &d); }
     } break;
     default: break;
   }
@@ -403,6 +415,7 @@ void Renderer::updateParticles(double dt, const World& w, int x0, int y0, int x1
 // ----------------------------------------------------------------------------- HUD
 static const char* kindName(EntityKind k) {
   switch (k) { case E_BURNER_DRILL: return "BURNER DRILL"; case E_BELT: return "TRANSPORT BELT"; case E_FAST_BELT: return "FAST BELT"; case E_EXPRESS_BELT: return "EXPRESS BELT"; case E_UNDERGROUND: return "UNDERGROUND BELT"; case E_SPLITTER: return "SPLITTER"; case E_INSERTER: return "INSERTER";
+    case E_LONG_INSERTER: return "LONG-HANDED INSERTER"; case E_FAST_INSERTER: return "FAST INSERTER"; case E_FILTER_INSERTER: return "FILTER INSERTER";
     case E_FURNACE: return "STONE FURNACE"; case E_ASSEMBLER: return "ASSEMBLER"; case E_CHEST: return "WOODEN CHEST"; default: return "?"; }
 }
 static const char* groundName(int g) {
@@ -469,7 +482,10 @@ void Renderer::drawInspect(const World& w, const View& v, int x, int y, int ww, 
     case E_ASSEMBLER:
       if (!e->recipe) { status = "NO RECIPE"; sc = {230, 70, 60, 255}; } else if (e->working) { status = "CRAFTING"; sc = {90, 235, 120, 255}; } else status = "WAITING FOR ITEMS";
       break;
-    case E_INSERTER: if (e->hand != I_NONE) { status = "MOVING"; sc = {90, 235, 120, 255}; } else status = "WAITING"; break;
+    case E_FILTER_INSERTER:
+      if (e->filter == I_NONE) { status = "NO FILTER - PRESS A"; sc = {230, 70, 60, 255}; break; }
+      std::snprintf(buf, sizeof buf, "%s %s", e->hand != I_NONE ? "MOVING" : "WAITING", itemDef(e->filter).name); status = buf; sc = e->hand != I_NONE ? SDL_Color{90, 235, 120, 255} : SDL_Color{170, 190, 210, 255}; break;
+    case E_INSERTER: case E_LONG_INSERTER: case E_FAST_INSERTER: if (e->hand != I_NONE) { status = "MOVING"; sc = {90, 235, 120, 255}; } else status = "WAITING"; break;
     case E_BELT: case E_FAST_BELT: case E_EXPRESS_BELT: case E_UNDERGROUND: case E_SPLITTER: std::snprintf(buf, sizeof buf, "%d ITEMS  L%d R%d", e->beltCount(), e->beltN[0], e->beltN[1]); status = buf; sc = {170, 190, 210, 255}; break;
     case E_CHEST: status = "STORAGE"; sc = {170, 190, 210, 255}; break;
     default: break;
@@ -495,9 +511,12 @@ void Renderer::drawHud(const World& w, const View& v, int camX, int camY) {
   SDL_Color white{232, 238, 246, 255}, dim{150, 168, 188, 255}, gold{255, 214, 96, 255};
   // hotbar
   int hbx = 12, hby = 12, slot = 46;
-  panel(hbx, hby, kHotbarCount * (slot + 4) + 8, slot + 8 + 26);
-  for (int i = 0; i < kHotbarCount; i++) {
-    int sx = hbx + 6 + i * (slot + 4), sy = hby + 6;
+  if (kHotbarCount > kHotbarPage) { char pg[24]; std::snprintf(pg, sizeof pg, "PAGE %d/%d", v.sel / kHotbarPage + 1, (kHotbarCount + kHotbarPage - 1) / kHotbarPage); text(12 + 6 + 190, 12 + 52 + 16 - 2, pg, 1, SDL_Color{150, 168, 188, 255}); }
+  const int hbBase = (v.sel / kHotbarPage) * kHotbarPage, hbN = std::min(kHotbarPage, kHotbarCount - hbBase);
+  panel(hbx, hby, kHotbarPage * (slot + 4) + 8, slot + 8 + 26);
+  for (int hi = 0; hi < hbN; hi++) {
+    const int i = hbBase + hi;
+    int sx = hbx + 6 + hi * (slot + 4), sy = hby + 6;
     fill(sx, sy, slot, slot, i == v.sel ? SDL_Color{52, 62, 78, 255} : SDL_Color{26, 32, 42, 255});
     if (i == v.sel) { SDL_SetRenderDrawColor(rd_, 255, 214, 96, 255); SDL_Rect r{sx - 1, sy - 1, slot + 2, slot + 2}; SDL_RenderDrawRect(rd_, &r); SDL_Rect r2{sx, sy, slot, slot}; SDL_RenderDrawRect(rd_, &r2); }
     Entity g; g.kind = kHotbar[i].kind; g.dir = D_E; g.x = 1; g.y = 1; g.alive = true;
@@ -506,7 +525,7 @@ void Renderer::drawHud(const World& w, const View& v, int camX, int camY) {
     else drawEntity(w, g, px, py, 1.0f, true);
     int have = w.player.inv.count(itemForEntity(kHotbar[i].kind));
     if (!have) fill(sx, sy, slot, slot, SDL_Color{10, 12, 16, 150});
-    char n[2] = {(char)(i < 9 ? '1' + i : '0'), 0}; text(sx + 3, sy + 3, n, 1, i == v.sel ? gold : dim);
+    char n[2] = {(char)(hi < 9 ? '1' + hi : '0'), 0}; text(sx + 3, sy + 3, n, 1, i == v.sel ? gold : dim);
     char cb[16]; std::snprintf(cb, sizeof cb, "%d", have);
     text(sx + slot - 3 - textW(cb, 2), sy + slot - 16, cb, 2, have ? white : SDL_Color{240, 100, 90, 255});
   }

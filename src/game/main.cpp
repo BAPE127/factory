@@ -50,8 +50,8 @@ static void buildBeltShowcase(World& world, int cx, int cy) {
   // underground hop and a splitter on a short belt run, fed by a chest of plates via inserters
   int y = cy;
   int c = world.place(E_CHEST, cx, y, D_E); if (c >= 0) World::insertInto(world.entities()[c], I_IRON_PLATE, 200);
-  world.place(E_INSERTER, cx + 1, y, D_E);
-  for (int x = cx + 2; x < cx + 4; x++) world.place(E_BELT, x, y, D_E);
+  world.place(E_LONG_INSERTER, cx + 2, y, D_E);   // reaches over the empty tile onto the underground entrance
+  world.place(E_BELT, cx + 3, y - 1, D_E);
   world.place(E_UNDERGROUND, cx + 4, y, D_E); world.place(E_UNDERGROUND, cx + 8, y, D_E);
   world.place(E_BELT, cx + 9, y, D_E);
   world.place(E_SPLITTER, cx + 10, y, D_E);
@@ -188,7 +188,8 @@ int main(int argc, char** argv) {
         else if (ev.key.repeat) continue;
         else if (k == SDLK_z || k == SDLK_RETURN) actA(); else if (k == SDLK_x) actB();
         else if (k == SDLK_i) toggleUi(UI_INVENTORY); else if (k == SDLK_t) toggleUi(UI_CRAFT);
-        else if (k >= SDLK_1 && k < SDLK_1 + kHotbarCount) setSel(k - SDLK_1);
+        else if (k >= SDLK_1 && k <= SDLK_9 && (view.sel / kHotbarPage) * kHotbarPage + (k - SDLK_1) < kHotbarCount) setSel((view.sel / kHotbarPage) * kHotbarPage + (k - SDLK_1));
+        else if (k == SDLK_0 && (view.sel / kHotbarPage) * kHotbarPage + 9 < kHotbarCount) setSel((view.sel / kHotbarPage) * kHotbarPage + 9);
         else if (k == SDLK_q) setSel(view.sel - 1); else if (k == SDLK_e) setSel(view.sel + 1);
         else if (k == SDLK_r) view.rot = (view.rot + 1) & 3;
         else if (k == SDLK_v) toggleCam(); else if (k == SDLK_TAB) cycleZoom();

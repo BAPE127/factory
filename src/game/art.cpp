@@ -536,10 +536,12 @@ Canvas itemIcon(ItemId it, int S) {
       for (int i = 0; i < 2; i++) { int bx = (int)((2.2f + i * 3.4f) * k); c.line(bx, (int)(3.4f * k), bx + (int)(1.2f * k), (int)(5 * k), C(226, 186, 52)); c.line(bx + (int)(1.2f * k), (int)(5 * k), bx, (int)(6.6f * k), C(226, 186, 52)); }
       if (it != I_ITEM_BELT) { Col sc = it == I_ITEM_FAST_BELT ? C(230, 70, 60) : C(70, 140, 235); c.rect((int)(0.5f * k), (int)(2.5f * k), (int)(9 * k), 2, sc); c.rect((int)(0.5f * k), (int)(7 * k), (int)(9 * k), 1, sc); }
       break;
+    case I_ITEM_LONG_INSERTER: case I_ITEM_FAST_INSERTER: case I_ITEM_FILTER_INSERTER:
     case I_ITEM_INSERTER:
       c.bevel((int)(1.5f * k), (int)(4 * k), (int)(5 * k), (int)(5 * k), C(70, 76, 86), C(130, 138, 152), C(36, 40, 46));
       c.rect((int)(3.5f * k), (int)(5.8f * k), (int)(6 * k), (int)(1.6f * k) + 1, C(232, 180, 40)); c.rect((int)(8.6f * k), (int)(4.6f * k), 1, (int)(4 * k), C(190, 196, 208));
       c.blob(4 * k, 6.5f * k, 1.3f * k, 0, 2, C(150, 100, 20), C(236, 186, 50), C(255, 238, 150));
+      if (it != I_ITEM_INSERTER) { Col dc = it == I_ITEM_LONG_INSERTER ? C(230, 70, 60) : it == I_ITEM_FAST_INSERTER ? C(70, 140, 235) : C(150, 90, 210); c.disc(8 * k, 2.2f * k, 1.4f * k, dc); }
       break;
     case I_ITEM_CHEST:
       c.bevel((int)(1 * k), (int)(2 * k), (int)(8 * k), (int)(7 * k), C(162, 114, 62), C(212, 160, 96), C(86, 56, 30));
