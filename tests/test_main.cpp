@@ -1,5 +1,6 @@
 #include "sim/world.h"
 #include <cstdio>
+#include <cmath>
 using namespace ff;
 static int fails = 0;
 #define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); fails++; } } while (0)
@@ -66,6 +67,110 @@ int main() {
     int wx = -1, wy = -1; for (int y = 0; y < 160 && wx < 0; y++) for (int x = 0; x < 160; x++) if (a.tile(x, y).ground == G_WATER) { wx = x; wy = y; break; }
     CHECK(a.place(E_CHEST, wx, wy, D_E) == -1);
     printf("worldgen: %d water tiles, iron %llu copper %llu coal %llu stone %llu\n", water, (unsigned long long)ore[I_IRON_ORE], (unsigned long long)ore[I_COPPER_ORE], (unsigned long long)ore[I_COAL], (unsigned long long)ore[I_STONE]);
+  }
+  { // ---- player: movement + collision
+    World w(20, 6, 1);
+    w.tile(10, 2).ground = G_WATER;
+    w.tile(5, 1).deco = DECO_TREE_A;
+    w.setPlayerPos(2.5f, 2.5f);
+    w.input.mx = 1; w.run(60);
+    CHECK(w.player.x > 7.0f && w.player.x < 10.0f - PLAYER_HALF);   // ~8.9 tiles/s, but stopped by water at x=10
+    w.run(120);
+    CHECK(w.player.x <= 10.0f - PLAYER_HALF + 0.001f && w.player.x > 9.5f);  // blocked, not past it
+    CHECK(w.player.facing > -0.1f && w.player.facing < 0.1f);
+    World t(20, 6, 1); t.tile(5, 1).deco = DECO_TREE_A; t.setPlayerPos(2.5f, 1.5f);
+    t.input.mx = 1; t.run(120);
+    CHECK(t.player.x < 5.0f - PLAYER_HALF + 0.001f);               // trees block
+    World e(20, 6, 1); e.setPlayerPos(2.5f, 2.5f); e.place(E_CHEST, 5, 2, D_E); e.place(E_BELT, 3, 2, D_E);
+    e.input.mx = 1; e.run(120);
+    CHECK(e.player.x < 5.0f - PLAYER_HALF + 0.001f && e.player.x > 4.0f);   // chest blocks, belt is walkable
+    World g(20, 6, 1); g.setPlayerPos(2.5f, 2.5f); g.input.mx = 1; g.input.my = 1; g.run(30);   // diagonal speed is normalized
+    CHECK(std::hypot(g.player.x - 2.5f, g.player.y - 2.5f) < 5.0f);
+  }
+  { // ---- player: manual mining
+    World w(20, 6, 1); w.setPlayerPos(2.5f, 2.5f);
+    w.tile(3, 2).ore = I_IRON_ORE; w.tile(3, 2).oreAmount = 5;
+    w.tile(4, 3).deco = DECO_TREE_B;
+    w.input.mine = true; w.input.mineX = 3; w.input.mineY = 2;
+    w.run(65); CHECK(w.player.inv.count(I_IRON_ORE) == 1 && w.tile(3, 2).oreAmount == 4);
+    w.run(60); CHECK(w.player.inv.count(I_IRON_ORE) == 2);
+    w.input.mineX = 4; w.input.mineY = 3; w.run(40);
+    CHECK(w.player.inv.count(I_WOOD) == 4 && w.tile(4, 3).deco == DECO_NONE);
+    w.input.mineX = 15; w.input.mineY = 2; w.run(200);
+    CHECK(w.player.msg == M_OUT_OF_REACH && w.player.inv.count(I_IRON_ORE) == 2);   // beyond mining reach
+    w.input.mine = false;
+    // a building on the ore blocks manual mining of it
+    World b(20, 6, 1); b.setPlayerPos(2.5f, 2.5f); b.tile(3, 2).ore = I_COAL; b.tile(3, 2).oreAmount = 5; b.place(E_CHEST, 3, 2, D_E);
+    b.input.mine = true; b.input.mineX = 3; b.input.mineY = 2; b.run(130);
+    CHECK(b.player.inv.count(I_COAL) == 0);
+    // full inventory refuses to mine
+    World f(20, 6, 1); f.setPlayerPos(2.5f, 2.5f); f.tile(3, 2).ore = I_COAL; f.tile(3, 2).oreAmount = 5;
+    for (auto& st : f.player.inv.s) st = {I_ITEM_BELT, 100};
+    f.input.mine = true; f.input.mineX = 3; f.input.mineY = 2; f.run(130);
+    CHECK(f.player.inv.count(I_COAL) == 0 && f.player.msg == M_INV_FULL);
+  }
+  { // ---- player: hand crafting
+    World w(8, 4, 1);
+    w.player.inv.add(I_IRON_PLATE, 3);
+    const Recipe* gear = recipeByName("iron-gear");
+    CHECK(w.player.enqueueCraft(*gear));
+    CHECK(w.player.inv.count(I_IRON_PLATE) == 1);           // ingredients consumed up-front
+    CHECK(!w.player.enqueueCraft(*gear));                   // only 1 plate left
+    w.run(20); CHECK(w.player.inv.count(I_IRON_GEAR) == 0);
+    w.run(15); CHECK(w.player.inv.count(I_IRON_GEAR) == 1 && w.player.queueN == 0);
+    // chained crafting: belts need a gear and a plate
+    w.player.inv.add(I_IRON_PLATE, 4);
+    CHECK(w.player.enqueueCraft(*recipeByName("iron-gear")));
+    w.run(40);
+    CHECK(w.player.enqueueCraft(*recipeByName("transport-belt")));
+    w.run(40); CHECK(w.player.inv.count(I_ITEM_BELT) == 2);
+    CHECK(handRecipes().size() >= 9);
+  }
+  { // ---- player: place / remove / interact with reach + inventory rules
+    World w(40, 6, 1); w.setPlayerPos(2.5f, 2.5f);
+    w.player.inv.add(I_ITEM_FURNACE, 2); w.player.inv.add(I_ITEM_DRILL, 1); w.player.inv.add(I_COAL, 20); w.player.inv.add(I_IRON_ORE, 30);
+    w.tile(8, 2).ore = I_IRON_ORE; w.tile(8, 2).oreAmount = 100;
+    CHECK(w.placeStatus(E_FURNACE, 6, 2) == World::PLACE_OK);
+    CHECK(w.placeStatus(E_FURNACE, 20, 2) == World::PLACE_OUT_OF_REACH);
+    CHECK(w.placeStatus(E_FURNACE, 2, 2) == World::PLACE_BY_PLAYER);
+    CHECK(w.placeStatus(E_BURNER_DRILL, 6, 2) == World::PLACE_NEEDS_ORE);
+    CHECK(w.placeStatus(E_CHEST, 6, 2) == World::PLACE_NO_ITEM);
+    CHECK(w.playerPlace(E_FURNACE, 6, 2, D_E) && w.player.inv.count(I_ITEM_FURNACE) == 1);
+    CHECK(!w.playerPlace(E_FURNACE, 6, 2, D_E));            // occupied
+    CHECK(w.playerPlace(E_BURNER_DRILL, 8, 2, D_E));
+    CHECK(!w.playerPlace(E_FURNACE, 25, 2, D_E) && w.player.msg == M_OUT_OF_REACH);
+    // interact: fuel + ore into the furnace, fuel into the drill
+    CHECK(w.playerInteract(6, 2));
+    Entity* f = w.entityAt(6, 2);
+    CHECK(f->inv[2].n == 5 && f->inv[2].item == I_COAL && f->inv[0].n == 20 && w.player.inv.count(I_IRON_ORE) == 10);
+    CHECK(w.playerInteract(8, 2) && w.entityAt(8, 2)->inv[0].n == 5);
+    CHECK(w.player.inv.count(I_COAL) == 10);
+    // deconstruct returns the building and everything inside
+    CHECK(w.playerRemove(6, 2));
+    CHECK(w.player.inv.count(I_ITEM_FURNACE) == 2 && w.player.inv.count(I_COAL) == 15 && w.player.inv.count(I_IRON_ORE) == 30);
+    CHECK(w.entityAt(6, 2) == nullptr);
+    // chest looting
+    w.player.inv.add(I_ITEM_CHEST, 1); CHECK(w.playerPlace(E_CHEST, 5, 3, D_E));
+    World::insertInto(*w.entityAt(5, 3), I_IRON_PLATE, 30);
+    CHECK(w.playerInteract(5, 3) && w.player.inv.count(I_IRON_PLATE) == 30 && World::count(*w.entityAt(5, 3), I_IRON_PLATE) == 0);
+    // assembler recipe cycling
+    w.player.inv.add(I_ITEM_ASSEMBLER, 1); CHECK(w.playerPlace(E_ASSEMBLER, 7, 4, D_E));
+    CHECK(w.playerInteract(7, 4) && w.entityAt(7, 4)->recipe == handRecipes()[0]);
+    CHECK(w.playerInteract(7, 4) && w.entityAt(7, 4)->recipe == handRecipes()[1]);
+  }
+  { // ---- player: simulation stays deterministic with a scripted input stream
+    auto run = [](uint64_t& sum) {
+      World w(48, 48, 7); w.generate(); w.setPlayerPos(24.5f, 24.5f);
+      w.player.giveStarterKit(true);
+      for (int t = 0; t < 600; t++) {
+        w.input.mx = (t / 100) % 2 ? 1.0f : -0.6f; w.input.my = (t / 150) % 2 ? 0.3f : -0.8f;
+        w.input.mine = (t % 200) > 120; w.input.mineX = 24 + (t % 3); w.input.mineY = 24;
+        if (t == 50) w.playerPlace(E_CHEST, 25, 25, D_E);
+        w.step();
+      }
+      sum = w.checksum();
+    };
+    uint64_t a = 0, b = 0; run(a); run(b); CHECK(a == b);
   }
   printf(fails ? "TESTS FAILED\n" : "ALL TESTS PASSED\n");
   return fails;

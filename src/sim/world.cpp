@@ -279,6 +279,7 @@ void World::stepInserters() {
 }
 
 void World::step() {
+  stepPlayer();
   stepDrills();
   stepInserters();
   stepMachines();
@@ -296,6 +297,8 @@ uint64_t World::checksum() const {
     for (int i = 0; i < e.nInv; i++) mix((uint64_t)e.inv[i].item << 16 | e.inv[i].n);
     mix((uint64_t)(e.progress * 1000)); mix(e.hand);
   }
+  mix((uint64_t)(int64_t)(player.x * 1000)); mix((uint64_t)(int64_t)(player.y * 1000));
+  for (auto& st : player.inv.s) mix((uint64_t)st.item << 16 | st.n);
   return h;
 }
 

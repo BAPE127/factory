@@ -24,6 +24,7 @@ struct Art {
   SDL_Texture* inserterBase = nullptr, *inserterArm = nullptr;
   SDL_Texture* itemWorld[I_COUNT] = {};   // 10x10
   SDL_Texture* itemUI[I_COUNT] = {};      // 20x20
+  SDL_Texture* player[8][4] = {};         // [facing 0=E,1=SE,2=S..7=NE][walk frame]
   SDL_Texture* smoke = nullptr, *glow = nullptr, *vignette = nullptr, *shadow = nullptr;
   SDL_Texture* font = nullptr;            // 16x4 grid of 6x8 glyphs, ASCII 32..95
 

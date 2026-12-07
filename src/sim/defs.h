@@ -9,7 +9,10 @@ namespace ff {
 enum ItemId : uint8_t {
   I_NONE = 0, I_IRON_ORE, I_COPPER_ORE, I_COAL, I_STONE, I_WOOD,
   I_IRON_PLATE, I_COPPER_PLATE, I_STONE_BRICK, I_IRON_GEAR, I_COPPER_CABLE,
-  I_CIRCUIT, I_COUNT
+  I_CIRCUIT,
+  // placeable building items
+  I_ITEM_DRILL, I_ITEM_FURNACE, I_ITEM_BELT, I_ITEM_INSERTER, I_ITEM_CHEST, I_ITEM_ASSEMBLER,
+  I_COUNT
 };
 
 struct ItemDef { const char* name; uint16_t stack; uint16_t fuelMJ; };
@@ -32,5 +35,7 @@ enum EntityKind : uint8_t {
   E_NONE = 0, E_BURNER_DRILL, E_BELT, E_INSERTER, E_FURNACE, E_ASSEMBLER, E_CHEST,
   E_COUNT
 };
+
+ItemId itemForEntity(EntityKind k);   // building item consumed/refunded by placement
 
 }  // namespace ff

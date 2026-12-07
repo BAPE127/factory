@@ -8,6 +8,8 @@ static const ItemDef kItems[I_COUNT] = {
   {"iron-ore", 50, 0}, {"copper-ore", 50, 0}, {"coal", 50, 4}, {"stone", 50, 0}, {"wood", 100, 2},
   {"iron-plate", 100, 0}, {"copper-plate", 100, 0}, {"stone-brick", 100, 0},
   {"iron-gear", 100, 0}, {"copper-cable", 200, 0}, {"electronic-circuit", 200, 0},
+  {"burner-mining-drill", 50, 0}, {"stone-furnace", 50, 0}, {"transport-belt", 100, 0},
+  {"inserter", 50, 0}, {"wooden-chest", 50, 0}, {"assembling-machine", 50, 0},
 };
 const ItemDef& itemDef(ItemId id) { return kItems[id]; }
 
@@ -18,6 +20,12 @@ static const std::vector<Recipe> kRecipes = {
   {"iron-gear",    0.5f, {{I_IRON_PLATE,2}},             1, {{I_IRON_GEAR,1}},    1, false},
   {"copper-cable", 0.5f, {{I_COPPER_PLATE,1}},           1, {{I_COPPER_CABLE,2}}, 1, false},
   {"electronic-circuit", 0.5f, {{I_IRON_PLATE,1},{I_COPPER_CABLE,3}}, 2, {{I_CIRCUIT,1}}, 1, false},
+  {"transport-belt", 0.5f, {{I_IRON_PLATE,1},{I_IRON_GEAR,1}},               2, {{I_ITEM_BELT,2}},      1, false},
+  {"inserter",       0.5f, {{I_CIRCUIT,1},{I_IRON_GEAR,1},{I_IRON_PLATE,1}}, 3, {{I_ITEM_INSERTER,1}},  1, false},
+  {"stone-furnace",  0.5f, {{I_STONE,5}},                                    1, {{I_ITEM_FURNACE,1}},   1, false},
+  {"burner-mining-drill", 2.0f, {{I_IRON_GEAR,3},{I_IRON_PLATE,3},{I_ITEM_FURNACE,1}}, 3, {{I_ITEM_DRILL,1}}, 1, false},
+  {"wooden-chest",   0.5f, {{I_WOOD,2}},                                     1, {{I_ITEM_CHEST,1}},     1, false},
+  {"assembling-machine", 0.5f, {{I_CIRCUIT,3},{I_IRON_GEAR,5},{I_IRON_PLATE,9}}, 3, {{I_ITEM_ASSEMBLER,1}}, 1, false},
 };
 const std::vector<Recipe>& recipes() { return kRecipes; }
 
@@ -28,6 +36,14 @@ const Recipe* smeltingFor(ItemId input) {
 const Recipe* recipeByName(const std::string& n) {
   for (auto& r : kRecipes) if (n == r.name) return &r;
   return nullptr;
+}
+
+ItemId itemForEntity(EntityKind k) {
+  switch (k) {
+    case E_BURNER_DRILL: return I_ITEM_DRILL; case E_FURNACE: return I_ITEM_FURNACE; case E_BELT: return I_ITEM_BELT;
+    case E_INSERTER: return I_ITEM_INSERTER; case E_CHEST: return I_ITEM_CHEST; case E_ASSEMBLER: return I_ITEM_ASSEMBLER;
+    default: return I_NONE;
+  }
 }
 
 }  // namespace ff

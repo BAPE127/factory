@@ -520,7 +520,71 @@ Canvas itemIcon(ItemId it, int S) {
       c.rect((int)(3 * k), (int)(3 * k), (int)(3.2f * k), (int)(3 * k), C(24, 26, 32)); c.rect((int)(3 * k), (int)(3 * k), (int)(3.2f * k), 1, C(90, 94, 106));
       c.rect((int)(1.5f * k), (int)(2 * k), (int)(1 * k), 1, C(236, 200, 80)); c.rect((int)(7 * k), (int)(6.5f * k), (int)(1 * k), 1, C(236, 200, 80));
       break;
+    case I_ITEM_DRILL:
+      c.bevel((int)(1 * k), (int)(1.5f * k), (int)(8 * k), (int)(7.5f * k), C(78, 82, 92), C(138, 144, 158), C(44, 47, 54));
+      c.disc(m - 0.4f * k, m, 2.8f * k, C(176, 134, 56)); c.disc(m - 0.4f * k, m, 2.0f * k, C(18, 18, 22));
+      c.disc(m - 0.4f * k, m, 1.0f * k, C(210, 214, 224)); c.rect((int)(7 * k), (int)(2 * k), (int)(1.6f * k), (int)(1.6f * k), C(180, 100, 60));
+      break;
+    case I_ITEM_FURNACE:
+      c.bevel((int)(1 * k), (int)(1.5f * k), (int)(8 * k), (int)(7 * k), C(158, 144, 126), C(212, 198, 176), C(84, 74, 64));
+      c.disc(m, m - 0.3f * k, 2.4f * k, C(30, 20, 16)); c.disc(m, m - 0.3f * k, 1.7f * k, C(255, 140, 40)); c.disc(m, m - 0.2f * k, 0.8f * k, C(255, 230, 120));
+      break;
+    case I_ITEM_BELT:
+      c.rect((int)(0.5f * k), (int)(2.5f * k), (int)(9 * k), (int)(5 * k), C(60, 64, 74));
+      c.rect((int)(0.5f * k), (int)(2.5f * k), (int)(9 * k), 1, C(150, 158, 172)); c.rect((int)(0.5f * k), (int)(7 * k), (int)(9 * k), 1, C(26, 28, 34));
+      for (int i = 0; i < 2; i++) { int bx = (int)((2.2f + i * 3.4f) * k); c.line(bx, (int)(3.4f * k), bx + (int)(1.2f * k), (int)(5 * k), C(226, 186, 52)); c.line(bx + (int)(1.2f * k), (int)(5 * k), bx, (int)(6.6f * k), C(226, 186, 52)); }
+      break;
+    case I_ITEM_INSERTER:
+      c.bevel((int)(1.5f * k), (int)(4 * k), (int)(5 * k), (int)(5 * k), C(70, 76, 86), C(130, 138, 152), C(36, 40, 46));
+      c.rect((int)(3.5f * k), (int)(5.8f * k), (int)(6 * k), (int)(1.6f * k) + 1, C(232, 180, 40)); c.rect((int)(8.6f * k), (int)(4.6f * k), 1, (int)(4 * k), C(190, 196, 208));
+      c.blob(4 * k, 6.5f * k, 1.3f * k, 0, 2, C(150, 100, 20), C(236, 186, 50), C(255, 238, 150));
+      break;
+    case I_ITEM_CHEST:
+      c.bevel((int)(1 * k), (int)(2 * k), (int)(8 * k), (int)(7 * k), C(162, 114, 62), C(212, 160, 96), C(86, 56, 30));
+      c.rect((int)(2.6f * k), (int)(2 * k), (int)(1 * k) + 1, (int)(7 * k), C(104, 110, 122)); c.rect((int)(6.4f * k), (int)(2 * k), (int)(1 * k) + 1, (int)(7 * k), C(104, 110, 122));
+      c.rect((int)(4.4f * k), (int)(5.5f * k), (int)(1.4f * k) + 1, (int)(1.8f * k), C(230, 190, 70));
+      break;
+    case I_ITEM_ASSEMBLER:
+      c.bevel((int)(0.8f * k), (int)(1 * k), (int)(8.4f * k), (int)(8 * k), C(76, 102, 134), C(136, 166, 200), C(40, 56, 80));
+      c.disc(m, m, 2.6f * k, C(170, 178, 192)); c.disc(m, m, 1.9f * k, C(98, 106, 122)); c.disc(m, m, 0.8f * k, C(34, 38, 48));
+      break;
     default: break;
+  }
+  return c;
+}
+
+// ------------------------------------------------------------------ engineer
+Canvas playerSprite(int dir8, int frame) {
+  Canvas c(32, 36);
+  float ang = dir8 * 0.7853982f, fx = std::cos(ang), fy = std::sin(ang);  // facing vector (screen space)
+  float px = -fy, py = fx;                                                 // perpendicular (his right-hand side on screen)
+  float swing = frame == 1 ? 1.0f : frame == 3 ? -1.0f : 0.0f;
+  float cx = 16, cy = 22;                                                  // feet anchor
+  // ground shadow
+  c.disc(cx, cy + 1.5f, 8.5f, alpha(C(0, 0, 0), 60)); c.disc(cx, cy + 1.5f, 6.5f, alpha(C(0, 0, 0), 40));
+  struct Part { float y; int kind; float ox, oy; };
+  std::vector<Part> parts;
+  float bob = (frame == 1 || frame == 3) ? -1.0f : 0.0f;
+  for (int side = -1; side <= 1; side += 2) {
+    float lead = swing * side * 3.0f;
+    parts.push_back({cy + (py * side * 3.0f + fy * lead), 0, cx + px * side * 3.0f + fx * lead, cy + py * side * 3.0f + fy * lead});
+    float al = -swing * side * 2.5f;
+    parts.push_back({cy - 8 + bob + py * side * 7.0f + fy * al, 1, cx + px * side * 7.0f + fx * al, cy - 9 + bob + py * side * 7.0f + fy * al});
+  }
+  parts.push_back({cy - 8 + bob - fy * 5.0f, 2, cx - fx * 5.5f, cy - 10 + bob - fy * 5.5f});   // backpack
+  parts.push_back({cy - 8 + bob, 3, cx, cy - 9 + bob});                                         // torso
+  parts.push_back({cy - 8.1f + bob + fy * 0.5f, 4, cx + fx * 2.0f, cy - 15 + bob + fy * 1.8f}); // head
+  std::sort(parts.begin(), parts.end(), [](const Part& a, const Part& b) { return a.y < b.y; });
+  for (auto& p : parts) {
+    switch (p.kind) {
+      case 0: c.blob(p.ox, p.oy, 2.7f, 0, 1, C(26, 28, 34), C(62, 66, 76), C(120, 126, 140), 0.8f, 3); break;               // boots
+      case 1: c.blob(p.ox, p.oy, 2.9f, 0, 2, C(150, 70, 20), C(228, 128, 36), C(255, 190, 90), 1.0f, 3); break;            // arms
+      case 2: c.blob(p.ox, p.oy, 4.6f, 0.05f, 3, C(56, 60, 70), C(110, 116, 130), C(176, 182, 196), 1.1f, 4); c.rect((int)p.ox - 1, (int)p.oy - 1, 2, 3, C(230, 190, 60)); break;  // pack
+      case 3: c.blob(p.ox, p.oy, 6.6f, 0.04f, 4, C(150, 66, 18), C(232, 132, 36), C(255, 196, 100), 1.15f, 5);             // torso
+              c.rect((int)(p.ox - 5 + px * 0), (int)(p.oy + 3), 10, 1, alpha(C(40, 20, 8), 120)); break;
+      case 4: c.blob(p.ox, p.oy, 5.4f, 0, 5, C(150, 160, 178), C(214, 222, 236), C(255, 255, 255), 1.0f, 5);              // helmet
+              c.blob(p.ox + fx * 3.0f, p.oy + fy * 2.6f + 0.5f, 2.9f, 0, 6, C(10, 24, 40), C(30, 70, 110), C(120, 200, 240), 0.85f, 3); break;  // visor
+    }
   }
   return c;
 }
@@ -604,6 +668,7 @@ void Art::build(SDL_Renderer* rd) {
     itemWorld[i] = a.tex(rd); itemUI[i] = b.tex(rd);
   }
   { Canvas c = shadowTex(); shadow = c.tex(rd); }
+  for (int d = 0; d < 8; d++) for (int f = 0; f < 4; f++) { Canvas c = playerSprite(d, f); player[d][f] = c.tex(rd); }
   SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "1");
   { Canvas c = smokeTex(); smoke = c.tex(rd); }
   { Canvas c = glowTex(); glow = c.tex(rd); SDL_SetTextureBlendMode(glow, SDL_BLENDMODE_ADD); }
@@ -635,6 +700,7 @@ void Art::destroy() {
   kill(assembler); kill(gear); kill(chest); kill(inserterBase); kill(inserterArm);
   for (auto& t : itemWorld) kill(t);
   for (auto& t : itemUI) kill(t);
+  for (auto& a : player) for (auto& t : a) kill(t);
   kill(smoke); kill(glow); kill(vignette); kill(shadow); kill(font);
 }
 

@@ -12,18 +12,24 @@ namespace ff {
 constexpr int TILE_PX = 32;
 constexpr int SCREEN_W = 1280, SCREEN_H = 720;
 
+enum UiMode { UI_NONE = 0, UI_INVENTORY, UI_CRAFT };
+enum CamMode { CAM_FOLLOW = 0, CAM_FREE };
+
 struct View {
-  int curX = 0, curY = 0;
-  int sel = 0, rot = 0;
+  int curX = 0, curY = 0;            // build/interact cursor tile
+  int sel = 0, rot = 0;              // hotbar slot, build rotation
   float zoom = 1.0f;
   float fps = 0;
   bool snapCamera = false;
+  float camTX = 0, camTY = 0;        // camera target (world px, view centre)
+  int camMode = CAM_FOLLOW;
+  int ui = UI_NONE;                  // open overlay
+  int uiSel = 0;                     // selection index inside the overlay
 };
 
 struct Hotbar { EntityKind kind; const char* name; };
 extern const Hotbar kHotbar[];
 extern const int kHotbarCount;
-bool canPlace(const World& w, EntityKind k, int x, int y);
 
 class Renderer {
  public:
@@ -33,6 +39,8 @@ class Renderer {
  private:
   struct Chunk { SDL_Texture* tex = nullptr; uint64_t used = 0; };
   struct Particle { float x, y, vx, vy, age, life, size; };
+  struct Spark { float x, y, vx, vy, age, life; uint8_t r, g, b; };
+  struct Floater { float x, y, age; char text[40]; SDL_Color col; };
 
   SDL_Renderer* rd_;
   Art art_;
@@ -44,6 +52,13 @@ class Renderer {
   float camX_ = 0, camY_ = 0;
   double time_ = 0;
   uint32_t rng_ = 12345;
+  std::vector<Spark> sparks_;
+  std::vector<Floater> floaters_;
+  int prevCount_[I_COUNT] = {};
+  bool havePrev_ = false;
+  World::PlaceStatus ghostStatus_ = World::PLACE_OK;
+  bool ghostOnEntity_ = false;
+  int ghostX_ = 0, ghostY_ = 0;
 
   void bakeChunk(const World& w, int cx, int cy, Chunk& c);
   void drawTerrain(const World& w, int x0, int y0, int x1, int y1, int camX, int camY);
@@ -52,6 +67,11 @@ class Renderer {
   void drawProps(const World& w, int x0, int y0, int x1, int y1, int camX, int camY, const View& v);
   void updateParticles(double dt, const World& w, int x0, int y0, int x1, int y1, int camX, int camY);
   void drawHud(const World& w, const View& v, int camX, int camY);
+  void drawPlayer(const World& w, int camX, int camY);
+  void drawMiningFx(const World& w, double dt, int camX, int camY);
+  void drawInventory(const World& w, const View& v);
+  void drawCraft(const World& w, const View& v);
+  void drawToasts(const World& w);
   void drawMinimap(const World& w, const View& v, int camX, int camY, int x, int y);
   void drawInspect(const World& w, const View& v, int x, int y, int ww, int hh);
 

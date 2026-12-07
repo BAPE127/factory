@@ -24,7 +24,17 @@ Legend: [x] done and tested · [~] written, NOT yet compiled/tested · [ ] not s
 - [~] PortMaster launch script skeleton
 - [ ] aarch64 cross build, run on device, controller mapping verification
 ## Phase 2 — World & player
-- [ ] Procedural terrain/biomes/resources (demo ore patches only), chunks, player entity, camera zoom, minimap
+- [x] Procedural island terrain, decorations, ore patches (fixed 160x160 map)
+- [x] Player entity (sim/player.*, sim/world_player.cpp): acceleration + per-axis collision (water, trees, boulders, buildings; belts walkable),
+      80-slot inventory, manual mining (ore/trees/boulders, reach 3.2), hand-crafting queue (9 recipes), build/deconstruct/interact with reach (10) +
+      inventory rules, placement status reasons. Deterministic; covered by tests (movement, collision, mining, crafting, build/remove/interact, determinism).
+- [x] Camera: follow with look-ahead toward the cursor, free camera (L3), 3 zoom levels, smoothing. Cursor is bound to the engineer (offset, clamped to reach).
+- [x] UI: hotbar with counts, inventory grid, crafting menu + queue, toasts, floating pick-up text, ghost labels, health bar, reach ring, mining laser/progress.
+- [x] Minimap. [ ] Full-screen map, chunk streaming, camera boundaries tuning, player animation beyond walk cycle (no run/idle/death).
+- Verified: unit tests, screenshots, and a driven real session (synthetic keyboard via xdotool under Xvfb: walk, place, craft, free camera, zoom).
+- NOT verified: gamepad input on real hardware (event handling written against SDL GameController API, untested with a physical pad);
+  actions (place/craft/interact) are applied between sim ticks, so a future replay/multiplayer layer must log them as inputs.
+- Health exists but nothing damages the engineer yet (Phase 7). Hand-crafting has no intermediate-product auto-crafting.
 ## Phase 3 — Factory engine
 - [x] Burner drills, belts (4 items/tile, spacing, handoff), inserters (swing timing), stone furnaces
       (fuel), assemblers, chests, depletion — covered by tests/test_main.cpp

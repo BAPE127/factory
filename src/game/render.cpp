@@ -25,14 +25,6 @@ static int groundPriority(int g) {
 }
 static float dirAngle(Dir d) { return d == D_E ? 90.f : d == D_S ? 180.f : d == D_W ? 270.f : 0.f; }  // 0 = north, clockwise
 
-bool canPlace(const World& w, EntityKind k, int x, int y) {
-  if (!w.inBounds(x, y)) return false;
-  const Tile& t = w.tile(x, y);
-  if (t.ent >= 0 || t.ground == G_WATER) return false;
-  if (k == E_BURNER_DRILL && (t.ore == I_NONE || t.oreAmount == 0)) return false;
-  return true;
-}
-
 Renderer::Renderer(SDL_Renderer* rd) : rd_(rd) {
   art_.build(rd);
   parts_.reserve(512);
@@ -282,7 +274,7 @@ void Renderer::drawProps(const World& w, int x0, int y0, int x1, int y1, int cam
       }
     }
   // z-sorted row pass: decorations (trees overlap rows above) and machines
-  for (int y = y0; y <= y1; y++)
+  for (int y = y0; y <= y1; y++) {
     for (int x = x0; x <= x1; x++) {
       const Tile& t = w.tile(x, y);
       int sx = x * TILE_PX - camX, sy = y * TILE_PX - camY;
@@ -301,24 +293,38 @@ void Renderer::drawProps(const World& w, int x0, int y0, int x1, int y1, int cam
         if (e.kind != E_BELT) drawEntity(w, e, sx, sy, 1.0f, false);
       }
     }
+    if (y == (int)std::floor(w.player.y)) drawPlayer(w, camX, camY);
+  }
+  // build-reach ring (follow mode only)
+  if (v.camMode == CAM_FOLLOW) {
+    SDL_Point pts[97]; float pcx = w.player.x * TILE_PX - camX, pcy = w.player.y * TILE_PX - camY;
+    for (int i = 0; i <= 96; i++) { float a = i * 6.2831853f / 96; pts[i] = {(int)(pcx + std::cos(a) * BUILD_REACH * TILE_PX), (int)(pcy + std::sin(a) * BUILD_REACH * TILE_PX)}; }
+    SDL_SetRenderDrawBlendMode(rd_, SDL_BLENDMODE_BLEND); SDL_SetRenderDrawColor(rd_, 255, 255, 255, 38); SDL_RenderDrawLines(rd_, pts, 97);
+  }
   // placement ghost
   {
     Entity g; g.kind = kHotbar[v.sel].kind; g.dir = (Dir)v.rot; g.x = (int16_t)v.curX; g.y = (int16_t)v.curY; g.alive = true;
     int sx = v.curX * TILE_PX - camX, sy = v.curY * TILE_PX - camY;
-    bool ok = canPlace(w, g.kind, v.curX, v.curY);
-    if (g.kind == E_BELT) {
+    World::PlaceStatus ps = w.placeStatus(g.kind, v.curX, v.curY);
+    bool ok = ps == World::PLACE_OK;
+    ghostStatus_ = ps; ghostX_ = v.curX; ghostY_ = v.curY; ghostOnEntity_ = w.entityAt(v.curX, v.curY) != nullptr;
+    if (ghostOnEntity_) {
+      // cursor over an existing building: no placement ghost, just a neutral "interact" highlight
+    } else if (g.kind == E_BELT) {
       SDL_SetTextureAlphaMod(art_.beltStraight[0], 150);
       SDL_Rect d{sx, sy, TILE_PX, TILE_PX}; SDL_RenderCopyEx(rd_, art_.beltStraight[w.tick() & 15], nullptr, &d, v.rot * 90.0, nullptr, SDL_FLIP_NONE);
       SDL_SetTextureAlphaMod(art_.beltStraight[0], 255);
     } else drawEntity(w, g, sx, sy, 0.62f, true);
-    SDL_Color tint = ok ? SDL_Color{80, 240, 130, 70} : SDL_Color{255, 70, 60, 90};
+    SDL_Color tint = ghostOnEntity_ ? SDL_Color{255, 214, 96, 55} : ok ? SDL_Color{80, 240, 130, 70} : SDL_Color{255, 70, 60, 90};
     fill(sx, sy, TILE_PX, TILE_PX, tint);
-    // direction arrow
+    // direction arrow (not shown when interacting with an existing building)
+    if (!ghostOnEntity_) {
     int cx = sx + 16, cy = sy + 16, ax = dx((Dir)v.rot), ay = dy((Dir)v.rot);
     SDL_SetRenderDrawColor(rd_, 255, 255, 255, 230);
     SDL_RenderDrawLine(rd_, cx - ax * 6, cy - ay * 6, cx + ax * 10, cy + ay * 10);
     SDL_RenderDrawLine(rd_, cx + ax * 10, cy + ay * 10, cx + ax * 5 - ay * 4, cy + ay * 5 + ax * 4);
     SDL_RenderDrawLine(rd_, cx + ax * 10, cy + ay * 10, cx + ax * 5 + ay * 4, cy + ay * 5 - ax * 4);
+    }
   }
   // animated cursor brackets
   {
@@ -382,6 +388,8 @@ void Renderer::drawMinimap(const World& w, const View& v, int camX, int camY, in
   SDL_Rect vr{x + camX / TILE_PX, y + camY / TILE_PX, (int)(SCREEN_W / v.zoom / TILE_PX), (int)(SCREEN_H / v.zoom / TILE_PX)};
   SDL_RenderDrawRect(rd_, &vr);
   if ((int)(time_ * 3) & 1) { SDL_Rect cur{x + v.curX - 1, y + v.curY - 1, 3, 3}; SDL_SetRenderDrawColor(rd_, 255, 80, 60, 255); SDL_RenderFillRect(rd_, &cur); }
+  { SDL_Rect me{x + (int)w.player.x - 2, y + (int)w.player.y - 2, 5, 5}; SDL_SetRenderDrawColor(rd_, 20, 20, 20, 255); SDL_RenderFillRect(rd_, &me);
+    SDL_Rect me2{me.x + 1, me.y + 1, 3, 3}; SDL_SetRenderDrawColor(rd_, 255, 170, 40, 255); SDL_RenderFillRect(rd_, &me2); }
 }
 
 void Renderer::drawInspect(const World& w, const View& v, int x, int y, int ww, int hh) {
@@ -453,7 +461,11 @@ void Renderer::drawHud(const World& w, const View& v, int camX, int camY) {
     int px = sx + (slot - 32) / 2, py = sy + (slot - 32) / 2;
     if (g.kind == E_BELT) { SDL_Rect d{px, py, 32, 32}; SDL_RenderCopy(rd_, art_.beltStraight[(int)(w.tick() & 15)], nullptr, &d); }
     else drawEntity(w, g, px, py, 1.0f, true);
+    int have = w.player.inv.count(itemForEntity(kHotbar[i].kind));
+    if (!have) fill(sx, sy, slot, slot, SDL_Color{10, 12, 16, 150});
     char n[2] = {(char)('1' + i), 0}; text(sx + 3, sy + 3, n, 1, i == v.sel ? gold : dim);
+    char cb[16]; std::snprintf(cb, sizeof cb, "%d", have);
+    text(sx + slot - 3 - textW(cb, 2), sy + slot - 16, cb, 2, have ? white : SDL_Color{240, 100, 90, 255});
   }
   { char buf[64]; std::snprintf(buf, sizeof buf, "%s", kHotbar[v.sel].name); text(hbx + 8, hby + slot + 16, buf, 2, gold);
     std::snprintf(buf, sizeof buf, "FACING %s", kDirName[v.rot & 3]); text(hbx + 8 + textW(kHotbar[v.sel].name, 2) + 14, hby + slot + 16, buf, 2, dim); }
@@ -478,6 +490,22 @@ void Renderer::drawHud(const World& w, const View& v, int camX, int camY) {
     std::snprintf(buf, sizeof buf, "%02d:%02d:%02d  %d FPS", s / 3600, s / 60 % 60, s % 60, (int)(v.fps + 0.5f));
     int tw = textW(buf, 2) + 20; panel(SCREEN_W / 2 - tw / 2, 12, tw, 28); text(SCREEN_W / 2 - tw / 2 + 10, 19, buf, 2, white);
   }
+  if (v.camMode == CAM_FREE) { const char* l = "FREE CAMERA"; int tw = textW(l, 2) + 20; panel(SCREEN_W / 2 - tw / 2, 46, tw, 28); text(SCREEN_W / 2 - tw / 2 + 10, 53, l, 2, gold); }
+  if (v.zoom != 1.0f) { char zb[24]; std::snprintf(zb, sizeof zb, "ZOOM %.1fX", v.zoom); text(hbx + 8, hby + slot + 36, zb, 1, dim); }
+  // health + hand-craft queue
+  {
+    const Player& pl = w.player;
+    int bx = hbx, by = hby + slot + 8 + 26 + 8;
+    fill(bx, by, 150, 10, SDL_Color{12, 14, 20, 220});
+    fill(bx + 1, by + 1, (int)(148 * pl.health / pl.maxHealth), 8, SDL_Color{110, 220, 120, 255});
+    if (pl.queueN) {
+      int qy = SCREEN_H - 12 - 30 - 8 - 34, qw = 12 + pl.queueN * 28 + 120;
+      panel(12, qy, qw, 34);
+      for (int i = 0; i < pl.queueN; i++) { SDL_Rect d{20 + i * 28, qy + 7, 20, 20}; SDL_RenderCopy(rd_, art_.itemUI[pl.queue[i].r->out[0].item], nullptr, &d); }
+      float frac = pl.queue[0].t / pl.queue[0].r->timeSec;
+      fill(20 + pl.queueN * 28 + 4, qy + 13, 100, 8, SDL_Color{30, 38, 50, 255}); fill(20 + pl.queueN * 28 + 4, qy + 13, (int)(100 * std::min(1.0f, frac)), 8, SDL_Color{90, 200, 255, 255});
+    }
+  }
   // minimap + inspector
   int mw = std::min(w.width(), 256), mh = std::min(w.height(), 256);
   int mx = SCREEN_W - mw - 18, my = SCREEN_H - mh - 18;
@@ -486,9 +514,168 @@ void Renderer::drawHud(const World& w, const View& v, int camX, int camY) {
   drawInspect(w, v, mx - 6 - 12 - 300, SCREEN_H - 12 - 118, 300, 118);
   // control hints
   {
-    const char* hint = "A PLACE   B REMOVE   Y NEXT   L1 R1 ROTATE   X FUEL   SELECT ZOOM   START QUIT";
+    const char* hint = "A BUILD  B REMOVE  X MINE  Y CRAFT  SEL BAG";
     int tw = textW(hint, 2) + 20; panel(12, SCREEN_H - 12 - 30, tw, 30); text(22, SCREEN_H - 12 - 30 + 8, hint, 2, dim);
   }
+}
+
+// ----------------------------------------------------------------------------- engineer
+void Renderer::drawPlayer(const World& w, int camX, int camY) {
+  const Player& p = w.player;
+  const float PI4 = 0.78539816f;
+  int d = ((int)std::lround(p.facing / PI4) % 8 + 8) % 8;
+  int frame = p.moving ? ((int)(p.walkPhase * 0.5f)) & 3 : 0;
+  SDL_Texture* t = art_.player[d][frame];
+  SDL_Rect dst{(int)std::lround(p.x * TILE_PX) - 16 - camX, (int)std::lround(p.y * TILE_PX) - 22 - camY, texW(t), texH(t)};
+  SDL_RenderCopy(rd_, t, nullptr, &dst);
+}
+
+void Renderer::drawMiningFx(const World& w, double dt, int camX, int camY) {
+  const Player& p = w.player;
+  float ts = (float)TILE_PX;
+  if (p.mining) {
+    float hx = p.x * ts + std::cos(p.facing) * 9, hy = p.y * ts - 10 + std::sin(p.facing) * 6;
+    float tx = (p.mineX + 0.5f) * ts, ty = (p.mineY + 0.5f) * ts;
+    float pulse = 0.6f + 0.4f * std::sin((float)time_ * 40);
+    SDL_SetRenderDrawBlendMode(rd_, SDL_BLENDMODE_ADD);
+    for (int k = -1; k <= 1; k++) {
+      int a = k == 0 ? (int)(230 * pulse) : (int)(70 * pulse);
+      SDL_SetRenderDrawColor(rd_, 255, k == 0 ? 210 : 90, k == 0 ? 160 : 40, a);
+      float nx = -(ty - hy), ny = tx - hx, nl = std::hypot(nx, ny) + 0.001f;
+      SDL_RenderDrawLine(rd_, (int)(hx - camX + nx / nl * k), (int)(hy - camY + ny / nl * k), (int)(tx - camX), (int)(ty - camY));
+    }
+    // spark burst at the impact point, tinted by what is being mined
+    const Tile& t = w.tile(p.mineX, p.mineY);
+    uint8_t cr = 255, cg = 190, cb = 90;
+    if (t.deco >= DECO_TREE_A && t.deco <= DECO_TREE_C) { cr = 150; cg = 220; cb = 90; }
+    else if (t.ore == I_IRON_ORE) { cr = 170; cg = 200; cb = 255; } else if (t.ore == I_COPPER_ORE) { cr = 255; cg = 150; cb = 80; }
+    else if (t.ore == I_STONE || t.deco == DECO_BOULDER) { cr = 230; cg = 220; cb = 190; }
+    for (int i = 0; i < 2 && sparks_.size() < 200; i++) {
+      float a = rnd() * 6.2831853f, sp = 30 + rnd() * 70;
+      sparks_.push_back({tx + (rnd() - 0.5f) * 8, ty + (rnd() - 0.5f) * 8, std::cos(a) * sp, std::sin(a) * sp - 40, 0, 0.35f + rnd() * 0.3f, cr, cg, cb});
+    }
+    // progress bar over the target tile
+    float frac = std::min(1.0f, p.mineProgress / std::max(0.01f, p.mineNeed));
+    SDL_Rect bg{(int)(tx - camX) - 13, (int)(ty - camY) - 24, 26, 5};
+    fill(bg.x, bg.y, bg.w, bg.h, SDL_Color{10, 12, 16, 220});
+    fill(bg.x + 1, bg.y + 1, (int)(24 * frac), 3, SDL_Color{255, 214, 96, 255});
+  }
+  SDL_SetRenderDrawBlendMode(rd_, SDL_BLENDMODE_ADD);
+  for (size_t i = 0; i < sparks_.size();) {
+    Spark& s = sparks_[i];
+    s.age += (float)dt; s.x += s.vx * (float)dt; s.y += s.vy * (float)dt; s.vy += 220 * (float)dt;
+    if (s.age >= s.life) { sparks_[i] = sparks_.back(); sparks_.pop_back(); continue; }
+    float f = 1 - s.age / s.life;
+    SDL_SetRenderDrawColor(rd_, (Uint8)(s.r * f), (Uint8)(s.g * f), (Uint8)(s.b * f), 255);
+    SDL_Rect r{(int)s.x - camX, (int)s.y - camY, 2, 2};
+    SDL_RenderFillRect(rd_, &r);
+    i++;
+  }
+  SDL_SetRenderDrawBlendMode(rd_, SDL_BLENDMODE_BLEND);
+}
+
+// ----------------------------------------------------------------------------- overlays
+void Renderer::drawToasts(const World& w) {
+  const Player& p = w.player;
+  const char* msg = nullptr; SDL_Color col{255, 150, 90, 255};
+  switch (p.msg) {
+    case M_OUT_OF_REACH: msg = "OUT OF REACH"; break;
+    case M_BLOCKED: msg = "SOMETHING IS IN THE WAY"; break;
+    case M_NO_ITEM: msg = "MISSING ITEM"; break;
+    case M_NEEDS_ORE: msg = "DRILLS NEED AN ORE TILE"; break;
+    case M_BY_PLAYER: msg = "YOU ARE STANDING THERE"; break;
+    case M_INV_FULL: msg = "INVENTORY FULL"; break;
+    case M_NOTHING_HERE: msg = "NOTHING HERE"; break;
+    case M_CRAFT_NO_INGREDIENTS: msg = "MISSING INGREDIENTS"; break;
+    case M_QUEUE_FULL: msg = "CRAFT QUEUE FULL"; break;
+    default: break;
+  }
+  if (!msg || w.tick() - p.msgTick > 110) return;
+  int a = (int)std::min<uint64_t>(255, (110 - (w.tick() - p.msgTick)) * 6);
+  col.a = (Uint8)a;
+  int tw = textW(msg, 2) + 24, x = SCREEN_W / 2 - tw / 2, y = SCREEN_H - 112;
+  fill(x, y, tw, 30, SDL_Color{20, 12, 10, (Uint8)(a * 210 / 255)});
+  fill(x, y, tw, 2, SDL_Color{255, 120, 70, (Uint8)(a * 200 / 255)});
+  text(x + 12, y + 8, msg, 2, col);
+}
+
+void Renderer::drawInventory(const World& w, const View& v) {
+  const Inventory& inv = w.player.inv;
+  const int cols = 10, rows = 8, slot = 44, gap = 2;
+  int pw = cols * (slot + gap) + 16, ph = rows * (slot + gap) + 16 + 74;
+  int px = 40, py = 64;
+  fill(0, 0, SCREEN_W, SCREEN_H, SDL_Color{0, 0, 0, 110});
+  panel(px, py, pw, ph);
+  char buf[96];
+  text(px + 12, py + 10, "INVENTORY", 2, SDL_Color{255, 214, 96, 255});
+  std::snprintf(buf, sizeof buf, "%d / %d SLOTS", inv.usedSlots(), Inventory::SLOTS);
+  text(px + pw - 12 - textW(buf, 2), py + 10, buf, 2, SDL_Color{150, 168, 188, 255});
+  int gx = px + 8, gy = py + 36;
+  for (int i = 0; i < Inventory::SLOTS; i++) {
+    int sx = gx + (i % cols) * (slot + gap), sy = gy + (i / cols) * (slot + gap);
+    bool selected = i == v.uiSel;
+    fill(sx, sy, slot, slot, selected ? SDL_Color{58, 70, 90, 255} : SDL_Color{26, 32, 42, 255});
+    fill(sx, sy, slot, 1, SDL_Color{12, 16, 22, 255}); fill(sx, sy, 1, slot, SDL_Color{12, 16, 22, 255});
+    const Stack& st = inv.s[i];
+    if (st.n) {
+      SDL_Rect d{sx + 2, sy + 2, 40, 40}; SDL_RenderCopy(rd_, art_.itemUI[st.item], nullptr, &d);
+      std::snprintf(buf, sizeof buf, "%d", st.n);
+      text(sx + slot - 3 - textW(buf, 2), sy + slot - 17, buf, 2, SDL_Color{255, 255, 255, 255});
+    }
+    if (selected) { SDL_SetRenderDrawColor(rd_, 255, 214, 96, 255); SDL_Rect r{sx - 1, sy - 1, slot + 2, slot + 2}; SDL_RenderDrawRect(rd_, &r); }
+  }
+  const Stack& cur = inv.s[std::clamp(v.uiSel, 0, Inventory::SLOTS - 1)];
+  int iy = gy + rows * (slot + gap) + 6;
+  if (cur.n) {
+    std::snprintf(buf, sizeof buf, "%s  X%d", itemDef(cur.item).name, cur.n);
+    text(px + 12, iy, buf, 2, SDL_Color{232, 238, 246, 255});
+    const ItemDef& id = itemDef(cur.item);
+    if (id.fuelMJ) { std::snprintf(buf, sizeof buf, "FUEL VALUE %d MJ", id.fuelMJ); text(px + 12, iy + 20, buf, 2, SDL_Color{150, 168, 188, 255}); }
+    bool building = cur.item >= I_ITEM_DRILL;
+    if (building) text(px + 12, iy + 20, "A SELECTS THIS BUILDING", 2, SDL_Color{150, 168, 188, 255});
+  } else text(px + 12, iy, "EMPTY SLOT", 2, SDL_Color{110, 124, 142, 255});
+  text(px + pw - 12 - textW("B CLOSE", 2), iy + 40, "B CLOSE", 2, SDL_Color{150, 168, 188, 255});
+}
+
+void Renderer::drawCraft(const World& w, const View& v) {
+  const Player& p = w.player;
+  const auto& hr = handRecipes();
+  const int rowH = 40, n = (int)hr.size();
+  int pw = 700, ph = 46 + n * rowH + 66, px = 40, py = 64;
+  fill(0, 0, SCREEN_W, SCREEN_H, SDL_Color{0, 0, 0, 110});
+  panel(px, py, pw, ph);
+  text(px + 12, py + 10, "HAND CRAFTING", 2, SDL_Color{255, 214, 96, 255});
+  char buf[96];
+  std::snprintf(buf, sizeof buf, "QUEUE %d / %d", p.queueN, Player::QUEUE_MAX);
+  text(px + pw - 12 - textW(buf, 2), py + 10, buf, 2, SDL_Color{150, 168, 188, 255});
+  for (int i = 0; i < n; i++) {
+    const Recipe& r = *hr[i];
+    int ry = py + 36 + i * rowH; bool sel = i == v.uiSel, can = p.canCraft(r);
+    fill(px + 6, ry, pw - 12, rowH - 4, sel ? SDL_Color{58, 70, 90, 255} : SDL_Color{24, 30, 40, 255});
+    if (sel) { SDL_SetRenderDrawColor(rd_, 255, 214, 96, 255); SDL_Rect rr{px + 6, ry, pw - 12, rowH - 4}; SDL_RenderDrawRect(rd_, &rr); }
+    SDL_Rect d{px + 12, ry + 6, 24, 24}; SDL_RenderCopy(rd_, art_.itemUI[r.out[0].item], nullptr, &d);
+    std::snprintf(buf, sizeof buf, "%s%s", itemDef(r.out[0].item).name, r.out[0].n > 1 ? "" : "");
+    text(px + 44, ry + 11, buf, 2, can ? SDL_Color{232, 238, 246, 255} : SDL_Color{130, 142, 158, 255});
+    if (r.out[0].n > 1) { std::snprintf(buf, sizeof buf, "X%d", r.out[0].n); text(px + 44 + textW(itemDef(r.out[0].item).name, 2) + 8, ry + 11, buf, 2, SDL_Color{255, 214, 96, 255}); }
+    int ix = px + pw - 16;
+    for (int k = r.nIn - 1; k >= 0; k--) {
+      int have = p.inv.count(r.in[k].item);
+      SDL_Color c = have >= r.in[k].n ? SDL_Color{110, 230, 140, 255} : SDL_Color{240, 90, 80, 255};
+      std::snprintf(buf, sizeof buf, "%d", r.in[k].n);
+      int tw = textW(buf, 2); ix -= tw; text(ix, ry + 11, buf, 2, c); ix -= 24;
+      SDL_Rect ic{ix, ry + 8, 20, 20}; SDL_RenderCopy(rd_, art_.itemUI[r.in[k].item], nullptr, &ic); ix -= 12;
+    }
+  }
+  int fy = py + 36 + n * rowH + 4;
+  if (p.queueN) {
+    float frac = p.queue[0].t / p.queue[0].r->timeSec;
+    fill(px + 12, fy, pw - 24, 8, SDL_Color{30, 38, 50, 255}); fill(px + 12, fy, (int)((pw - 24) * std::min(1.0f, frac)), 8, SDL_Color{90, 200, 255, 255});
+  }
+  const Recipe& sr = *hr[std::clamp(v.uiSel, 0, n - 1)];
+  std::snprintf(buf, sizeof buf, "TIME %.1f S", sr.timeSec);
+  text(px + 12, fy + 16, buf, 2, SDL_Color{150, 168, 188, 255});
+  const char* hint = "A CRAFT   B CLOSE";
+  text(px + pw - 12 - textW(hint, 2), fy + 16, hint, 2, SDL_Color{150, 168, 188, 255});
 }
 
 // ----------------------------------------------------------------------------- frame
@@ -496,11 +683,11 @@ void Renderer::frame(const World& w, const View& v, double dt) {
   frameNo_++; time_ += dt;
   const float z = v.zoom;
   float vw = SCREEN_W / z, vh = SCREEN_H / z;
-  float tx = v.curX * TILE_PX + 16 - vw / 2, ty = v.curY * TILE_PX + 16 - vh / 2;
+  float tx = v.camTX - vw / 2, ty = v.camTY - vh / 2;
   tx = std::clamp(tx, -64.0f, std::max(-64.0f, w.width() * (float)TILE_PX - vw + 64));
   ty = std::clamp(ty, -64.0f, std::max(-64.0f, w.height() * (float)TILE_PX - vh + 64));
   if (v.snapCamera || frameNo_ == 1) { camX_ = tx; camY_ = ty; }
-  else { float k = 1 - std::exp(-9.0f * (float)dt); camX_ += (tx - camX_) * k; camY_ += (ty - camY_) * k; }
+  else { float k = 1 - std::exp((v.camMode == CAM_FREE ? -14.0f : -8.0f) * (float)dt); camX_ += (tx - camX_) * k; camY_ += (ty - camY_) * k; }
   int camX = (int)std::floor(camX_), camY = (int)std::floor(camY_);
   int x0 = (int)std::floor(camX / (float)TILE_PX), y0 = (int)std::floor(camY / (float)TILE_PX);
   int x1 = (int)std::floor((camX + vw) / TILE_PX), y1 = (int)std::floor((camY + vh) / TILE_PX);
@@ -534,9 +721,42 @@ void Renderer::frame(const World& w, const View& v, double dt) {
     SDL_Rect d{(int)p.x - camX - sz / 2, (int)p.y - camY - sz / 2, sz, sz};
     SDL_RenderCopy(rd_, art_.smoke, nullptr, &d);
   }
+  drawMiningFx(w, dt, camX, camY);
   SDL_RenderSetScale(rd_, 1, 1);
   { SDL_Rect d{0, 0, SCREEN_W, SCREEN_H}; SDL_RenderCopy(rd_, art_.vignette, nullptr, &d); }
+  // pick-up feedback: floating "+N ITEM" whenever the inventory count of something goes up
+  {
+    for (int i = 1; i < I_COUNT; i++) {
+      int c = w.player.inv.count((ItemId)i);
+      if (havePrev_ && c > prevCount_[i] && floaters_.size() < 12) {
+        Floater f{}; f.x = w.player.x * TILE_PX; f.y = w.player.y * TILE_PX - 30; f.age = 0;
+        std::snprintf(f.text, sizeof f.text, "+%d %s", c - prevCount_[i], itemDef((ItemId)i).name); f.col = SDL_Color{150, 240, 150, 255};
+        floaters_.push_back(f);
+      }
+      prevCount_[i] = c;
+    }
+    havePrev_ = true;
+    for (size_t i = 0; i < floaters_.size();) {
+      Floater& f = floaters_[i]; f.age += (float)dt;
+      if (f.age > 1.4f) { floaters_[i] = floaters_.back(); floaters_.pop_back(); continue; }
+      int sx = (int)((f.x - camX) * z) - textW(f.text, 2) / 2, sy = (int)((f.y - camY - f.age * 26) * z) - (int)(i % 3) * 16;
+      SDL_Color c = f.col; c.a = (Uint8)(255 * std::min(1.0f, (1.4f - f.age) * 2.5f));
+      text(sx, sy, f.text, 2, c); i++;
+    }
+  }
   drawHud(w, v, camX, camY);
+  // label next to the cursor: why a build is refused, or what A will do
+  if (v.ui == UI_NONE) {
+    const char* lab = nullptr; SDL_Color lc{255, 120, 100, 255};
+    if (ghostOnEntity_) { lab = "A INTERACT"; lc = SDL_Color{255, 214, 96, 255}; }
+    else switch (ghostStatus_) {
+      case World::PLACE_OUT_OF_REACH: lab = "TOO FAR"; break; case World::PLACE_NO_ITEM: lab = "NONE LEFT"; break;
+      case World::PLACE_NEEDS_ORE: lab = "NEEDS ORE"; break; case World::PLACE_BLOCKED: lab = "BLOCKED"; break;
+      case World::PLACE_BY_PLAYER: lab = "MOVE AWAY"; break; default: break; }
+    if (lab) { int sx = (int)((ghostX_ * TILE_PX - camX) * z + 16 * z) - textW(lab, 2) / 2, sy = (int)((ghostY_ * TILE_PX - camY) * z) - 22; fill(sx - 4, sy - 3, textW(lab, 2) + 8, 20, SDL_Color{12, 14, 20, 200}); text(sx, sy, lab, 2, lc); }
+  }
+  drawToasts(w);
+  if (v.ui == UI_INVENTORY) drawInventory(w, v); else if (v.ui == UI_CRAFT) drawCraft(w, v);
 }
 
 }  // namespace ff

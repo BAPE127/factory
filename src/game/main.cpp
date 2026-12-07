@@ -1,13 +1,18 @@
 // Factory Frontier - SDL2 front end (vertical slice).
 // The simulation advances in fixed 60 Hz ticks, independent of render frame rate.
-// Gamepad: left stick/D-pad move cursor, A place, B remove, Y next building, L1/R1 rotate,
-// X fuel/recipe, Select zoom, Start quit.  Keyboard: arrows, Z place, X remove, C next,
-// 1-6 select, Q/E rotate, F fuel, Tab zoom, Esc quit.
+//
+// Gamepad:  Left stick move engineer | Right stick move build cursor (or pan in free camera)
+//   A build / interact   B remove    X hold to mine    Y crafting menu   Select inventory
+//   L1/R1 previous/next building   L2 rotate   R2 hold for quick build   L3 camera mode   R3 zoom   Start quit
+// Keyboard: WASD move | arrows cursor | Z build/interact | X remove | C hold mine | T craft | I inventory
+//   Q/E or 1-6 building | R rotate | V camera mode | Tab zoom | Esc quit
 #include <SDL.h>
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <memory>
 #include "game/render.h"
 #include "sim/world.h"
 
@@ -25,14 +30,11 @@ static void buildDemo(World& world, int icx, int icy) {
     int f = world.place(E_FURNACE, x0 + 4, y, D_E);
     if (f >= 0) world.entities()[f].inv[2] = {I_COAL, 20};
     world.place(E_INSERTER, x0 + 5, y, D_E);
-    world.place(E_BELT, x0 + 6, y, D_E); world.place(E_BELT, x0 + 7, y, D_S);
-    world.place(E_BELT, x0 + 7, y + 1, D_S);
+    world.place(E_BELT, x0 + 6, y, D_E);
   }
-  // collector belt running south into a chest
-  for (int y = icy - 5; y < icy + 3; y++) world.place(E_BELT, x0 + 7, y, D_S);
+  for (int y = icy - 7; y < icy + 3; y++) world.place(E_BELT, x0 + 7, y, D_S);   // collector belt south into a chest
   world.place(E_CHEST, x0 + 7, icy + 3, D_S);
-  // assembler cell: chest -> inserter -> assembler (iron gears) -> inserter -> chest
-  {
+  {  // assembler cell: chest -> inserter -> assembler (iron gears) -> inserter -> chest
     int y = icy + 6, ax = x0 + 2;
     int c0 = world.place(E_CHEST, ax, y, D_E); if (c0 >= 0) world.entities()[c0].inv[0] = {I_IRON_PLATE, 80};
     world.place(E_INSERTER, ax + 1, y, D_E);
@@ -40,20 +42,30 @@ static void buildDemo(World& world, int icx, int icy) {
     world.place(E_INSERTER, ax + 3, y, D_E);
     world.place(E_CHEST, ax + 4, y, D_E);
   }
-  // a belt that turns a corner, for show
-  for (int x = x0 + 8; x < x0 + 12; x++) world.place(E_BELT, x, icy - 7, D_E);
+}
+
+static float deadzone(int raw) {
+  float v = raw / 32767.0f;
+  if (std::fabs(v) < 0.18f) return 0;
+  return (v - (v > 0 ? 0.18f : -0.18f)) / 0.82f;
 }
 
 int main(int argc, char** argv) {
-  bool demo = false; const char* shotPath = nullptr; double warm = 0; int atX = -1, atY = -1; float zoom = 1.0f; unsigned long seed = 1337; int shotFrames = 90;
+  bool demo = false; const char* shotPath = nullptr; double warm = 0; float zoom = 1.0f; unsigned long seed = 1337; int shotFrames = 90;
+  float optSpawnX = -1, optSpawnY = -1; int optUi = 0; bool optMine = false, optFree = false; float optCurX = 3, optCurY = 0, optWalkX = 0, optWalkY = 0;
   for (int i = 1; i < argc; i++) {
     if (!std::strcmp(argv[i], "--demo")) demo = true;
     else if (!std::strcmp(argv[i], "--shot") && i + 1 < argc) { shotPath = argv[++i]; demo = true; }
     else if (!std::strcmp(argv[i], "--warm") && i + 1 < argc) warm = std::atof(argv[++i]);
-    else if (!std::strcmp(argv[i], "--at") && i + 2 < argc) { atX = std::atoi(argv[++i]); atY = std::atoi(argv[++i]); }
     else if (!std::strcmp(argv[i], "--zoom") && i + 1 < argc) zoom = (float)std::atof(argv[++i]);
     else if (!std::strcmp(argv[i], "--seed") && i + 1 < argc) seed = std::strtoul(argv[++i], nullptr, 10);
     else if (!std::strcmp(argv[i], "--frames") && i + 1 < argc) shotFrames = std::atoi(argv[++i]);
+    else if (!std::strcmp(argv[i], "--ui") && i + 1 < argc) optUi = std::atoi(argv[++i]);
+    else if (!std::strcmp(argv[i], "--spawn") && i + 2 < argc) { optSpawnX = (float)std::atof(argv[++i]); optSpawnY = (float)std::atof(argv[++i]); }
+    else if (!std::strcmp(argv[i], "--mine")) optMine = true;
+    else if (!std::strcmp(argv[i], "--free")) optFree = true;
+    else if (!std::strcmp(argv[i], "--cursor") && i + 2 < argc) { optCurX = (float)std::atof(argv[++i]); optCurY = (float)std::atof(argv[++i]); }
+    else if (!std::strcmp(argv[i], "--walk") && i + 2 < argc) { optWalkX = (float)std::atof(argv[++i]); optWalkY = (float)std::atof(argv[++i]); }
   }
   if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER | SDL_INIT_TIMER) != 0) {
     std::fprintf(stderr, "SDL_Init failed: %s\n", SDL_GetError());
@@ -76,34 +88,77 @@ int main(int argc, char** argv) {
   World world(160, 160, seed);
   world.generate();
   const int icx = world.width() / 2, icy = world.height() / 2;
-  if (demo) buildDemo(world, icx, icy);
+  if (demo) { buildDemo(world, icx, icy); world.setPlayerPos(icx - 3.5f, icy - 1.5f); }
+  else world.setPlayerPos(icx + 0.5f, icy + 0.5f);
+  if (optSpawnX >= 0) world.setPlayerPos(optSpawnX, optSpawnY);
+  world.player.giveStarterKit(demo);
   if (warm > 0) world.run((uint64_t)(warm * TICKS_PER_SEC));
 
+  if (shotPath && optMine) {  // debug: aim the cursor at the nearest mineable tile (ore or tree) within reach
+    float best = 1e9f; int bx = -1, by = -1;
+    for (int y = (int)world.player.y - 3; y <= (int)world.player.y + 3; y++)
+      for (int x = (int)world.player.x - 3; x <= (int)world.player.x + 3; x++) {
+        if (!world.inBounds(x, y)) continue;
+        const Tile& t = world.tile(x, y);
+        bool ok = t.ent < 0 && ((t.ore != I_NONE && t.oreAmount) || (t.deco >= DECO_TREE_A && t.deco <= DECO_TREE_C) || t.deco == DECO_BOULDER);
+        float d = std::hypot(x + 0.5f - world.player.x, y + 0.5f - world.player.y);
+        if (ok && d < best && d < MINE_REACH - 0.2f) { best = d; bx = x; by = y; }
+      }
+    if (bx >= 0) { optCurX = bx + 0.5f - world.player.x; optCurY = by + 0.5f - world.player.y; }
+  }
   View view;
-  view.curX = atX >= 0 ? atX : icx - 8; view.curY = atY >= 0 ? atY : icy - 3; view.zoom = zoom;
-  Renderer renderer(rd);
+  view.zoom = zoom; view.ui = optUi; view.camMode = optFree ? CAM_FREE : CAM_FOLLOW;
+  float curOffX = optCurX, curOffY = optCurY;           // cursor offset from the engineer (follow mode)
+  float freeX = world.player.x * TILE_PX, freeY = world.player.y * TILE_PX;  // free-camera centre (px)
+  if (optFree) { freeX += optCurX * TILE_PX; freeY += optCurY * TILE_PX; }
+  auto rendererPtr = std::make_unique<Renderer>(rd);
+  Renderer& renderer = *rendererPtr;
   bool quit = false;
   Uint64 freq = SDL_GetPerformanceFrequency(), last = SDL_GetPerformanceCounter();
-  double acc = 0, fpsAcc = 0; int fpsFrames = 0, moveCool = 0, frames = 0;
+  double acc = 0, fpsAcc = 0; int fpsFrames = 0, frames = 0, quickCool = 0;
+  bool prevL2 = false;
   const double dt = 1.0 / TICKS_PER_SEC;
+  const int nRecipes = (int)handRecipes().size();
+  static const float kZoom[3] = {1.0f, 0.5f, 2.0f};
 
-  auto move = [&](int ddx, int ddy) {
-    view.curX = std::clamp(view.curX + ddx, 0, world.width() - 1); view.curY = std::clamp(view.curY + ddy, 0, world.height() - 1);
+  auto clampCursor = [&] {
+    float l = std::hypot(curOffX, curOffY), maxL = BUILD_REACH + 0.5f;
+    if (l > maxL) { curOffX *= maxL / l; curOffY *= maxL / l; }
   };
-  auto doPlace = [&] {
-    EntityKind k = kHotbar[view.sel].kind;
-    if (canPlace(world, k, view.curX, view.curY)) world.place(k, view.curX, view.curY, (Dir)view.rot);
+  auto cursorTile = [&](int& tx, int& ty) {
+    if (view.camMode == CAM_FREE) { tx = (int)std::floor(freeX / TILE_PX); ty = (int)std::floor(freeY / TILE_PX); }
+    else { tx = (int)std::floor(world.player.x + curOffX); ty = (int)std::floor(world.player.y + curOffY); }
+    tx = std::clamp(tx, 0, world.width() - 1); ty = std::clamp(ty, 0, world.height() - 1);
   };
-  auto doRemove = [&] { world.remove(view.curX, view.curY); };
-  auto doFuel = [&] {
-    Entity* e = world.entityAt(view.curX, view.curY);
-    if (!e) return;
-    if (e->kind == E_BURNER_DRILL) World::insertInto(*e, I_COAL, 5);
-    if (e->kind == E_FURNACE) e->inv[2] = {I_COAL, (uint16_t)std::min(50, e->inv[2].n + 10)};
-    if (e->kind == E_ASSEMBLER) e->recipe = recipeByName(e->recipe && !std::strcmp(e->recipe->name, "iron-gear") ? "copper-cable" : "iron-gear");
+  auto nudge = [&](int ddx, int ddy) {
+    if (view.camMode == CAM_FREE) { freeX += ddx * TILE_PX; freeY += ddy * TILE_PX; }
+    else { curOffX += ddx; curOffY += ddy; clampCursor(); }
   };
-  auto rotate = [&](int d) { view.rot = (view.rot + d + 4) & 3; };
-  auto zoomToggle = [&] { view.zoom = view.zoom > 0.75f ? 0.5f : 1.0f; };
+  auto setSel = [&](int s) { view.sel = (s % kHotbarCount + kHotbarCount) % kHotbarCount; };
+  auto actA = [&] {
+    if (view.ui == UI_INVENTORY) {
+      const Stack& st = world.player.inv.s[std::clamp(view.uiSel, 0, Inventory::SLOTS - 1)];
+      for (int i = 0; i < kHotbarCount; i++) if (st.n && itemForEntity(kHotbar[i].kind) == st.item) { view.sel = i; view.ui = UI_NONE; }
+      return;
+    }
+    if (view.ui == UI_CRAFT) { world.player.enqueueCraft(*handRecipes()[std::clamp(view.uiSel, 0, nRecipes - 1)]); world.player.msgTick = world.tick(); return; }
+    if (world.entityAt(view.curX, view.curY)) world.playerInteract(view.curX, view.curY);
+    else world.playerPlace(kHotbar[view.sel].kind, view.curX, view.curY, (Dir)view.rot);
+  };
+  auto actB = [&] {
+    if (view.ui != UI_NONE) { view.ui = UI_NONE; return; }
+    world.playerRemove(view.curX, view.curY);
+  };
+  auto toggleUi = [&](int mode) { view.ui = view.ui == mode ? UI_NONE : mode; view.uiSel = 0; };
+  auto toggleCam = [&] {
+    if (view.camMode == CAM_FOLLOW) { view.camMode = CAM_FREE; freeX = world.player.x * TILE_PX + curOffX * TILE_PX; freeY = world.player.y * TILE_PX + curOffY * TILE_PX; }
+    else { view.camMode = CAM_FOLLOW; curOffX = 0; curOffY = 0; }
+  };
+  auto cycleZoom = [&] { int i = 0; for (int k = 0; k < 3; k++) if (kZoom[k] == view.zoom) i = k; view.zoom = kZoom[(i + 1) % 3]; };
+  auto menuMove = [&](int ddx, int ddy) {
+    if (view.ui == UI_INVENTORY) view.uiSel = std::clamp(view.uiSel + ddx + ddy * 10, 0, Inventory::SLOTS - 1);
+    else if (view.ui == UI_CRAFT) view.uiSel = std::clamp(view.uiSel + ddy, 0, nRecipes - 1);
+  };
 
   while (!quit) {
     SDL_Event ev;
@@ -111,46 +166,82 @@ int main(int argc, char** argv) {
       if (ev.type == SDL_QUIT) quit = true;
       if (ev.type == SDL_KEYDOWN) {
         SDL_Keycode k = ev.key.keysym.sym;
-        if (k == SDLK_ESCAPE) quit = true;
-        else if (k == SDLK_LEFT) move(-1, 0); else if (k == SDLK_RIGHT) move(1, 0);
-        else if (k == SDLK_UP) move(0, -1); else if (k == SDLK_DOWN) move(0, 1);
-        else if (ev.key.repeat) { if (k == SDLK_z) doPlace(); }
-        else if (k == SDLK_z) doPlace(); else if (k == SDLK_x) doRemove();
-        else if (k == SDLK_c) view.sel = (view.sel + 1) % kHotbarCount;
-        else if (k >= SDLK_1 && k < SDLK_1 + kHotbarCount) view.sel = k - SDLK_1;
-        else if (k == SDLK_q) rotate(-1); else if (k == SDLK_e || k == SDLK_r) rotate(1);
-        else if (k == SDLK_f) doFuel(); else if (k == SDLK_TAB) zoomToggle();
+        bool arrows = k == SDLK_LEFT || k == SDLK_RIGHT || k == SDLK_UP || k == SDLK_DOWN;
+        if (arrows) {
+          int ddx = k == SDLK_LEFT ? -1 : k == SDLK_RIGHT ? 1 : 0, ddy = k == SDLK_UP ? -1 : k == SDLK_DOWN ? 1 : 0;
+          if (view.ui != UI_NONE) menuMove(ddx, ddy); else nudge(ddx, ddy);
+        } else if (k == SDLK_ESCAPE) { if (view.ui != UI_NONE) view.ui = UI_NONE; else quit = true; }
+        else if (ev.key.repeat) continue;
+        else if (k == SDLK_z || k == SDLK_RETURN) actA(); else if (k == SDLK_x) actB();
+        else if (k == SDLK_i) toggleUi(UI_INVENTORY); else if (k == SDLK_t) toggleUi(UI_CRAFT);
+        else if (k >= SDLK_1 && k < SDLK_1 + kHotbarCount) setSel(k - SDLK_1);
+        else if (k == SDLK_q) setSel(view.sel - 1); else if (k == SDLK_e) setSel(view.sel + 1);
+        else if (k == SDLK_r) view.rot = (view.rot + 1) & 3;
+        else if (k == SDLK_v) toggleCam(); else if (k == SDLK_TAB) cycleZoom();
       }
       if (ev.type == SDL_CONTROLLERBUTTONDOWN) {
         switch (ev.cbutton.button) {
-          case SDL_CONTROLLER_BUTTON_A: doPlace(); break;
-          case SDL_CONTROLLER_BUTTON_B: doRemove(); break;
-          case SDL_CONTROLLER_BUTTON_Y: view.sel = (view.sel + 1) % kHotbarCount; break;
-          case SDL_CONTROLLER_BUTTON_X: doFuel(); break;
-          case SDL_CONTROLLER_BUTTON_LEFTSHOULDER: rotate(-1); break;
-          case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER: rotate(1); break;
-          case SDL_CONTROLLER_BUTTON_BACK: case SDL_CONTROLLER_BUTTON_RIGHTSTICK: zoomToggle(); break;
-          case SDL_CONTROLLER_BUTTON_DPAD_LEFT: move(-1, 0); break; case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: move(1, 0); break;
-          case SDL_CONTROLLER_BUTTON_DPAD_UP: move(0, -1); break; case SDL_CONTROLLER_BUTTON_DPAD_DOWN: move(0, 1); break;
+          case SDL_CONTROLLER_BUTTON_A: actA(); break;
+          case SDL_CONTROLLER_BUTTON_B: actB(); break;
+          case SDL_CONTROLLER_BUTTON_Y: toggleUi(UI_CRAFT); break;
+          case SDL_CONTROLLER_BUTTON_BACK: toggleUi(UI_INVENTORY); break;
+          case SDL_CONTROLLER_BUTTON_LEFTSHOULDER: setSel(view.sel - 1); break;
+          case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER: setSel(view.sel + 1); break;
+          case SDL_CONTROLLER_BUTTON_LEFTSTICK: toggleCam(); break;
+          case SDL_CONTROLLER_BUTTON_RIGHTSTICK: cycleZoom(); break;
+          case SDL_CONTROLLER_BUTTON_DPAD_LEFT: if (view.ui) menuMove(-1, 0); else nudge(-1, 0); break;
+          case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: if (view.ui) menuMove(1, 0); else nudge(1, 0); break;
+          case SDL_CONTROLLER_BUTTON_DPAD_UP: if (view.ui) menuMove(0, -1); else nudge(0, -1); break;
+          case SDL_CONTROLLER_BUTTON_DPAD_DOWN: if (view.ui) menuMove(0, 1); else nudge(0, 1); break;
           case SDL_CONTROLLER_BUTTON_START: quit = true; break;
           default: break;
         }
       }
     }
-    if (pad && moveCool-- <= 0) {
-      int ax = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTX), ay = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTY);
-      if (std::abs(ax) > 12000 || std::abs(ay) > 12000) { move(std::abs(ax) > 12000 ? (ax > 0 ? 1 : -1) : 0, std::abs(ay) > 12000 ? (ay > 0 ? 1 : -1) : 0); moveCool = 5; }
-      if (SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > 16000 && moveCool <= 0) { doPlace(); moveCool = 6; }
+
+    // ---- continuous input -> simulation input for this frame
+    const Uint8* ks = SDL_GetKeyboardState(nullptr);
+    float mvx = 0, mvy = 0, rx = 0, ry = 0; bool mineHeld = ks[SDL_SCANCODE_C], quickHeld = false, l2 = false;
+    if (ks[SDL_SCANCODE_A]) mvx -= 1;
+    if (ks[SDL_SCANCODE_D]) mvx += 1;
+    if (ks[SDL_SCANCODE_W]) mvy -= 1;
+    if (ks[SDL_SCANCODE_S]) mvy += 1;
+    if (pad) {
+      float lx = deadzone(SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTX)), ly = deadzone(SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTY));
+      if (lx != 0 || ly != 0) { mvx = lx; mvy = ly; }
+      rx = deadzone(SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_RIGHTX)); ry = deadzone(SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_RIGHTY));
+      mineHeld = mineHeld || SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_X);
+      quickHeld = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > 16000;
+      l2 = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERLEFT) > 16000;
     }
+    if (l2 && !prevL2) view.rot = (view.rot + 1) & 3;
+    prevL2 = l2;
+    double frameDt = 0;
+    Uint64 now = SDL_GetPerformanceCounter();
+    frameDt = (double)(now - last) / freq; last = now;
+    float fdt = (float)std::min(frameDt, 0.1);
+    if (view.camMode == CAM_FREE) { freeX += rx * 22 * TILE_PX * fdt; freeY += ry * 22 * TILE_PX * fdt; }
+    else { curOffX += rx * 13 * fdt; curOffY += ry * 13 * fdt; clampCursor(); }
+    freeX = std::clamp(freeX, 0.0f, world.width() * (float)TILE_PX); freeY = std::clamp(freeY, 0.0f, world.height() * (float)TILE_PX);
+
+    float walkX = mvx, walkY = mvy;
+    if (shotPath && (optWalkX != 0 || optWalkY != 0)) { walkX = optWalkX; walkY = optWalkY; }
+    bool menu = view.ui != UI_NONE;
+    world.input.mx = menu ? 0 : walkX; world.input.my = menu ? 0 : walkY;
+    cursorTile(view.curX, view.curY);
+    bool wantMine = (mineHeld || (shotPath && optMine)) && !menu;
+    world.input.mine = wantMine; world.input.mineX = view.curX; world.input.mineY = view.curY;
+    if (quickHeld && !menu && quickCool-- <= 0) { if (!world.entityAt(view.curX, view.curY)) world.playerPlace(kHotbar[view.sel].kind, view.curX, view.curY, (Dir)view.rot); quickCool = 5; }
 
     // Fixed-step simulation; clamp the accumulator to avoid a spiral of death on slow frames.
-    Uint64 now = SDL_GetPerformanceCounter();
-    double frameDt = (double)(now - last) / freq; last = now;
     acc += frameDt; if (acc > 0.25) acc = 0.25;
     while (acc >= dt) { world.step(); acc -= dt; }
 
     fpsAcc += frameDt; fpsFrames++;
     if (fpsAcc >= 0.5) { view.fps = (float)(fpsFrames / fpsAcc); fpsAcc = 0; fpsFrames = 0; }
+    cursorTile(view.curX, view.curY);
+    if (view.camMode == CAM_FREE) { view.camTX = freeX; view.camTY = freeY; }
+    else { view.camTX = world.player.x * TILE_PX + curOffX * TILE_PX * 0.35f; view.camTY = world.player.y * TILE_PX + curOffY * TILE_PX * 0.35f; }
     view.snapCamera = frames == 0;
     renderer.frame(world, view, std::min(frameDt, 0.1));
     if (shotPath && ++frames == shotFrames) {
@@ -162,6 +253,7 @@ int main(int argc, char** argv) {
     SDL_RenderPresent(rd);
     SDL_Delay(1);
   }
+  rendererPtr.reset();   // free textures while the SDL renderer is still alive
   if (pad) SDL_GameControllerClose(pad);
   SDL_DestroyRenderer(rd); SDL_DestroyWindow(win); SDL_Quit();
   return 0;

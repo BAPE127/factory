@@ -2,6 +2,7 @@
 // Every item physically exists in a belt slot, machine inventory, or chest.
 #pragma once
 #include "sim/defs.h"
+#include "sim/player.h"
 #include <cstdint>
 #include <vector>
 
@@ -60,6 +61,18 @@ class World {
   const std::vector<Entity>& entities() const { return ents_; }
   std::vector<Entity>& entities() { return ents_; }
 
+  // ---- engineer (player) ----
+  Player player;
+  PlayerInput input;                                  // set by the front end before each step()
+  enum PlaceStatus { PLACE_OK, PLACE_OUT_OF_REACH, PLACE_BLOCKED, PLACE_NO_ITEM, PLACE_NEEDS_ORE, PLACE_BY_PLAYER };
+  PlaceStatus placeStatus(EntityKind k, int x, int y) const;
+  bool playerPlace(EntityKind k, int x, int y, Dir d);   // consumes the building item from the inventory
+  bool playerRemove(int x, int y);                       // deconstruct: item + contents back to the inventory
+  bool playerInteract(int x, int y);                     // insert fuel/ore, cycle recipe, loot chest
+  bool blockedForPlayer(int tx, int ty) const;
+  bool boxBlocked(float cx, float cy) const;
+  void setPlayerPos(float x, float y) { player.x = x; player.y = y; }
+
   void generate();                                    // procedural terrain, decorations, ore patches
   void step();                                        // advance exactly one tick
   void run(uint64_t ticks) { for (uint64_t i = 0; i < ticks; i++) step(); }
@@ -74,6 +87,7 @@ class World {
   uint64_t produced[I_COUNT] = {};
 
  private:
+  void stepPlayer();
   void stepBelts();
   void stepDrills();
   void stepMachines();

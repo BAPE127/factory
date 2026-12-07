@@ -1,0 +1,190 @@
+// Player-facing parts of the world: movement/collision, manual mining, crafting queue,
+// and the build / deconstruct / interact actions (all reach- and inventory-checked).
+#include "sim/world.h"
+#include <algorithm>
+#include <cmath>
+
+namespace ff {
+
+static constexpr float DT = 1.0f / TICKS_PER_SEC;
+static constexpr float TREE_MINE_SEC = 0.55f, BOULDER_MINE_SEC = 1.0f, ORE_MINE_SEC = 1.0f;
+
+static bool isTree(uint8_t d) { return d >= DECO_TREE_A && d <= DECO_TREE_C; }
+
+bool World::blockedForPlayer(int tx, int ty) const {
+  if (!inBounds(tx, ty)) return true;
+  const Tile& t = tile(tx, ty);
+  if (t.ground == G_WATER) return true;
+  if (isTree(t.deco) || t.deco == DECO_BOULDER) return true;
+  if (t.ent >= 0 && ents_[t.ent].kind != E_BELT) return true;   // belts are walkable
+  return false;
+}
+
+bool World::boxBlocked(float cx, float cy) const {
+  int x0 = (int)std::floor(cx - PLAYER_HALF), x1 = (int)std::floor(cx + PLAYER_HALF);
+  int y0 = (int)std::floor(cy - PLAYER_HALF), y1 = (int)std::floor(cy + PLAYER_HALF);
+  for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) if (blockedForPlayer(x, y)) return true;
+  return false;
+}
+
+static float distToTile(const Player& p, int tx, int ty) { return std::hypot(tx + 0.5f - p.x, ty + 0.5f - p.y); }
+
+void World::stepPlayer() {
+  Player& p = player;
+  // ---- movement: smooth acceleration, per-axis collision so the engineer slides along obstacles
+  float mx = input.mx, my = input.my, len = std::hypot(mx, my);
+  if (len > 1.0f) { mx /= len; my /= len; }
+  const float speed = PLAYER_SPEED_TPS / TICKS_PER_SEC;
+  p.vx += (mx * speed - p.vx) * 0.4f; p.vy += (my * speed - p.vy) * 0.4f;
+  if (std::fabs(p.vx) < 1e-4f && mx == 0) p.vx = 0;
+  if (std::fabs(p.vy) < 1e-4f && my == 0) p.vy = 0;
+  float nx = p.x + p.vx;
+  if (!boxBlocked(nx, p.y)) p.x = nx; else p.vx = 0;
+  float ny = p.y + p.vy;
+  if (!boxBlocked(p.x, ny)) p.y = ny; else p.vy = 0;
+  float sp = std::hypot(p.vx, p.vy);
+  p.moving = sp > 0.02f;
+  if (p.moving) { p.walkPhase += sp * 1.9f; p.facing = std::atan2(p.vy, p.vx); p.tilesWalkedMilli += (uint64_t)(sp * 1000); }
+
+  // ---- manual mining of ore / trees / boulders at the target tile
+  p.mining = false;
+  if (input.mine) {
+    int tx = input.mineX, ty = input.mineY;
+    if (tx != p.mineX || ty != p.mineY) { p.mineX = tx; p.mineY = ty; p.mineProgress = 0; }
+    if (!inBounds(tx, ty)) { p.mineProgress = 0; }
+    else if (distToTile(p, tx, ty) > MINE_REACH) { p.msg = M_OUT_OF_REACH; p.msgTick = tick_; p.mineProgress = 0; }
+    else {
+      Tile& t = tile(tx, ty);
+      ItemId yield = I_NONE; int amount = 0; float need = 1;
+      if (t.ent < 0) {
+        if (isTree(t.deco)) { yield = I_WOOD; amount = 4; need = TREE_MINE_SEC; }
+        else if (t.deco == DECO_BOULDER) { yield = I_STONE; amount = 15; need = BOULDER_MINE_SEC; }
+        else if (t.ore != I_NONE && t.oreAmount) { yield = t.ore; amount = 1; need = ORE_MINE_SEC; }
+      }
+      if (yield == I_NONE) { p.msg = M_NOTHING_HERE; p.msgTick = tick_; p.mineProgress = 0; }
+      else if (!p.inv.canFit(yield, amount)) { p.msg = M_INV_FULL; p.msgTick = tick_; }
+      else {
+        p.mining = true; p.mineNeed = need;
+        p.facing = std::atan2(ty + 0.5f - p.y, tx + 0.5f - p.x);
+        p.mineProgress += DT;
+        if (p.mineProgress >= need) {
+          p.mineProgress = 0;
+          p.inv.add(yield, amount);
+          if (isTree(t.deco) || t.deco == DECO_BOULDER) t.deco = DECO_NONE;
+          else if (--t.oreAmount == 0) t.ore = I_NONE;
+          p.msg = M_MINED; p.msgTick = tick_;
+        }
+      }
+    }
+  } else p.mineProgress = 0;
+
+  // ---- hand crafting: one job at a time, finished items go to the inventory (waits if full)
+  if (p.queueN) {
+    CraftJob& j = p.queue[0];
+    j.t += DT;
+    if (j.t >= j.r->timeSec) {
+      std::vector<Stack> outs; for (int i = 0; i < j.r->nOut; i++) outs.push_back(j.r->out[i]);
+      if (p.inv.canFit(outs)) {
+        for (auto& o : outs) p.inv.add(o.item, o.n);
+        for (int i = 1; i < p.queueN; i++) p.queue[i - 1] = p.queue[i];
+        p.queueN--;
+      } else j.t = j.r->timeSec;
+    }
+  }
+}
+
+// ---------------------------------------------------------------- build / remove / interact
+World::PlaceStatus World::placeStatus(EntityKind k, int x, int y) const {
+  if (!inBounds(x, y)) return PLACE_BLOCKED;
+  if (distToTile(player, x, y) > BUILD_REACH) return PLACE_OUT_OF_REACH;
+  const Tile& t = tile(x, y);
+  if (t.ent >= 0 || t.ground == G_WATER) return PLACE_BLOCKED;
+  if (isTree(t.deco) || t.deco == DECO_BOULDER) return PLACE_BLOCKED;   // clear it by hand first
+  if (k == E_BURNER_DRILL && (t.ore == I_NONE || t.oreAmount == 0)) return PLACE_NEEDS_ORE;
+  if (k != E_BELT) {  // walkable belts may be built under the engineer; everything else may not
+    float ox = std::max(0.0f, std::min(player.x + PLAYER_HALF, x + 1.0f) - std::max(player.x - PLAYER_HALF, (float)x));
+    float oy = std::max(0.0f, std::min(player.y + PLAYER_HALF, y + 1.0f) - std::max(player.y - PLAYER_HALF, (float)y));
+    if (ox > 0 && oy > 0) return PLACE_BY_PLAYER;
+  }
+  if (player.inv.count(itemForEntity(k)) < 1) return PLACE_NO_ITEM;
+  return PLACE_OK;
+}
+
+bool World::playerPlace(EntityKind k, int x, int y, Dir d) {
+  PlaceStatus st = placeStatus(k, x, y);
+  if (st != PLACE_OK) {
+    player.msg = st == PLACE_OUT_OF_REACH ? M_OUT_OF_REACH : st == PLACE_NO_ITEM ? M_NO_ITEM : st == PLACE_NEEDS_ORE ? M_NEEDS_ORE : st == PLACE_BY_PLAYER ? M_BY_PLAYER : M_BLOCKED;
+    player.msgTick = tick_;
+    return false;
+  }
+  if (place(k, x, y, d) < 0) return false;
+  player.inv.remove(itemForEntity(k), 1);
+  return true;
+}
+
+bool World::playerRemove(int x, int y) {
+  Entity* e = entityAt(x, y);
+  if (!e) { player.msg = M_NOTHING_HERE; player.msgTick = tick_; return false; }
+  if (distToTile(player, x, y) > BUILD_REACH) { player.msg = M_OUT_OF_REACH; player.msgTick = tick_; return false; }
+  std::vector<Stack> back;
+  back.push_back({itemForEntity(e->kind), 1});
+  for (int i = 0; i < e->nInv; i++) if (e->inv[i].n) back.push_back(e->inv[i]);
+  for (int i = 0; i < e->beltN; i++) back.push_back({e->belt[i].item, 1});
+  if (e->hand != I_NONE) back.push_back({e->hand, 1});
+  if (!player.inv.canFit(back)) { player.msg = M_INV_FULL; player.msgTick = tick_; return false; }
+  for (auto& st : back) player.inv.add(st.item, st.n);
+  remove(x, y);
+  return true;
+}
+
+bool World::playerInteract(int x, int y) {
+  Entity* e = entityAt(x, y);
+  if (!e || distToTile(player, x, y) > BUILD_REACH) { player.msg = e ? M_OUT_OF_REACH : M_NOTHING_HERE; player.msgTick = tick_; return false; }
+  Inventory& inv = player.inv;
+  bool did = false;
+  auto fuelItem = [&]() { return inv.count(I_COAL) ? I_COAL : inv.count(I_WOOD) ? I_WOOD : I_NONE; };
+  auto topUpFuel = [&](Stack& slot) {
+    ItemId f = fuelItem();
+    if (f == I_NONE || (slot.n && slot.item != f)) return;
+    int want = std::min<int>(5, itemDef(f).stack) - slot.n;
+    if (want <= 0) return;
+    int got = inv.remove(f, want);
+    if (got) { slot.item = f; slot.n += got; did = true; }
+  };
+  switch (e->kind) {
+    case E_BURNER_DRILL: topUpFuel(e->inv[0]); break;
+    case E_FURNACE: {
+      topUpFuel(e->inv[2]);
+      for (ItemId ore : {I_IRON_ORE, I_COPPER_ORE, I_STONE}) {
+        if (!inv.count(ore) || (e->inv[0].n && e->inv[0].item != ore)) continue;
+        int got = inv.remove(ore, std::min(20 - (int)e->inv[0].n, inv.count(ore)));
+        if (got > 0) { e->inv[0].item = ore; e->inv[0].n += got; did = true; }
+        break;
+      }
+    } break;
+    case E_ASSEMBLER: {
+      const auto& hr = handRecipes();
+      if (e->recipe) {  // refund inputs/outputs held by the machine, then pick the next recipe
+        for (int i = 0; i < e->nInv; i++) if (e->inv[i].n) { inv.add(e->inv[i].item, e->inv[i].n); e->inv[i] = Stack(); }
+        e->progress = 0;
+      }
+      int idx = -1;
+      for (int i = 0; i < (int)hr.size(); i++) if (hr[i] == e->recipe) idx = i;
+      e->recipe = hr[(idx + 1) % hr.size()];
+      did = true;
+    } break;
+    case E_CHEST:
+      for (int i = 0; i < e->nInv; i++) if (e->inv[i].n) {
+        int got = inv.add(e->inv[i].item, e->inv[i].n);
+        e->inv[i].n -= got; if (!e->inv[i].n) e->inv[i].item = I_NONE;
+        if (got) did = true;
+      }
+      if (!did) { player.msg = M_INV_FULL; player.msgTick = tick_; }
+      break;
+    default: break;
+  }
+  if (!did && e->kind != E_CHEST) { player.msg = M_NO_ITEM; player.msgTick = tick_; }
+  return did;
+}
+
+}  // namespace ff
