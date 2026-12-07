@@ -46,3 +46,14 @@ Legend: [x] done and tested · [~] written, NOT yet compiled/tested · [ ] not s
 - Sysroot = Ubuntu 24.04 arm64 packages (libsdl2-dev + deps) extracted with `dpkg-deb -x` (glibc/libm linker scripts removed).
 - **Not run**: no qemu/arm64 hardware here. Binary requires GLIBC >= 2.34; TrimUI firmware glibc is UNVERIFIED and may be older
   (then build against an older sysroot or the PortMaster toolchain image, and/or link libstdc++ statically).
+
+## PortMaster package — built 2026-12-07 (`tools/package_portmaster.sh <sysroot>/usr` -> `dist/factoryfrontier.zip`)
+- Layout follows portmaster.games/contribute/porting/packaging: `Factory Frontier.sh`, `port.json`, `gameinfo.xml`, `README.md`,
+  `screenshot.png` (640x480, real capture of the host build), `factoryfrontier/` with `factoryfrontier.aarch64`, `libs.aarch64/`
+  (libstdc++, libgcc_s), `licenses/`. Zip integrity verified with `unzip -t`; launch script passes `bash -n`.
+- **NOT tested**: not installed via PortMaster, not run on any device or under qemu. `port.json`/script follow the docs but are unvalidated by PortMaster's checks.
+- **Compatibility risk (important)**: binary needs glibc 2.34, but the bundled GCC-13 libstdc++.so.6 needs **glibc 2.38**
+  (static libstdc++ is worse: also 2.38 via __isoc23_strtoul). Devices with older glibc will fail to start it. Proper fix:
+  rebuild with an older toolchain/sysroot (e.g. Debian bullseye/bookworm arm64 or PortMaster's build container).
+- Game start in package uses `--demo` (pre-built mining/smelting line). `FF_SAVE_DIR` is exported but saves are not implemented yet.
+- `--shot <file.bmp>` renders ~1200 frames then saves a screenshot (used for the package screenshot).

@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include "sim/world.h"
 
 using namespace ff;
@@ -71,7 +72,12 @@ static void drawWorld(SDL_Renderer* rd, const World& w, int camX, int camY) {
   }
 }
 
-int main(int, char**) {
+int main(int argc, char** argv) {
+  bool demo = false; const char* shotPath = nullptr;
+  for (int i = 1; i < argc; i++) {
+    if (!std::strcmp(argv[i], "--demo")) demo = true;
+    else if (!std::strcmp(argv[i], "--shot") && i + 1 < argc) { shotPath = argv[++i]; demo = true; }
+  }
   if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER | SDL_INIT_TIMER) != 0) {
     std::fprintf(stderr, "SDL_Init failed: %s\n", SDL_GetError());
     return 1;
@@ -93,6 +99,16 @@ int main(int, char**) {
   for (int y = 10; y < 16; y++) for (int x = 10; x < 16; x++) { world.tile(x, y).ore = I_IRON_ORE; world.tile(x, y).oreAmount = 500; }
   for (int y = 10; y < 14; y++) for (int x = 20; x < 24; x++) { world.tile(x, y).ore = I_COAL; world.tile(x, y).oreAmount = 500; }
 
+  if (demo) {  // pre-built mining -> smelting line so the slice shows something
+    for (int y = 12; y <= 13; y++) {
+      int d = world.place(E_BURNER_DRILL, 12, y, D_E); world.entities()[d].inv[0] = {I_COAL, 5};
+      world.place(E_BELT, 13, y, D_E); world.place(E_BELT, 14, y, D_E);
+      world.place(E_INSERTER, 15, y, D_E);
+      int f = world.place(E_FURNACE, 16, y, D_E); world.entities()[f].inv[2] = {I_COAL, 5};
+      world.place(E_INSERTER, 17, y, D_E); world.place(E_CHEST, 18, y, D_E);
+    }
+  }
+  int frames = 0;
   int curX = 12, curY = 12, sel = 0, rot = 0;
   const EntityKind kinds[] = {E_BURNER_DRILL, E_BELT, E_INSERTER, E_FURNACE, E_CHEST, E_ASSEMBLER};
   const int nKinds = 6;
@@ -165,6 +181,11 @@ int main(int, char**) {
     // HUD: selected building swatch
     rect(rd, 8, 8, 40 + sel * 0, 24, 30, 30, 36);
     rect(rd, 12, 12, 16, 16, 60 + sel * 30, 120, 220 - sel * 25);
+    if (shotPath && ++frames == 1200) {  // ~20 s of sim time, then capture and exit
+      SDL_Surface* sf = SDL_CreateRGBSurfaceWithFormat(0, SCREEN_W, SCREEN_H, 32, SDL_PIXELFORMAT_ARGB8888);
+      SDL_RenderReadPixels(rd, nullptr, SDL_PIXELFORMAT_ARGB8888, sf->pixels, sf->pitch);
+      SDL_SaveBMP(sf, shotPath); SDL_FreeSurface(sf); quit = true;
+    }
     SDL_RenderPresent(rd);
     SDL_Delay(1);
   }

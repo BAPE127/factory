@@ -1,0 +1,29 @@
+{
+    "version": 2,
+    "name": "factoryfrontier.zip",
+    "items": [
+        "Factory Frontier.sh",
+        "factoryfrontier"
+    ],
+    "items_opt": null,
+    "attr": {
+        "title": "Factory Frontier",
+        "desc": "Original factory-automation game (early development slice): mine, smelt and belt items with drills, inserters and furnaces.",
+        "inst": "Ready to run. Early development build with placeholder graphics.",
+        "genres": [
+            "simulation",
+            "strategy"
+        ],
+        "porter": [
+            "Factory Frontier developers"
+        ],
+        "image": {},
+        "rtr": false,
+        "exp": false,
+        "runtime": null,
+        "reqs": [],
+        "arch": [
+            "aarch64"
+        ]
+    }
+}

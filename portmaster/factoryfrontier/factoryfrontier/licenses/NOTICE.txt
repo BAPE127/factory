@@ -1,0 +1,3 @@
+Factory Frontier: original code and (placeholder) art. No Factorio code or assets are used.
+Links dynamically against SDL2 (zlib license) provided by PortMaster / the device firmware.
+libstdc++ and libgcc_s (GCC Runtime Library Exception, GPLv3) are bundled in libs.aarch64/.

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<gameList>
+  <game>
+    <path>./Factory Frontier.sh</path>
+    <name>Factory Frontier</name>
+    <desc>Original factory-automation game. Early development slice: place drills, belts, inserters, furnaces and chests and watch items flow.</desc>
+    <releasedate>20261207T000000</releasedate>
+    <developer>Factory Frontier developers</developer>
+    <publisher>Factory Frontier developers</publisher>
+    <genre>Simulation</genre>
+    <image>./factoryfrontier/screenshot.png</image>
+  </game>
+</gameList>
