@@ -1,0 +1,36 @@
+// Data-driven definitions: items, recipes, entity kinds.
+#pragma once
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace ff {
+
+enum ItemId : uint8_t {
+  I_NONE = 0, I_IRON_ORE, I_COPPER_ORE, I_COAL, I_STONE, I_WOOD,
+  I_IRON_PLATE, I_COPPER_PLATE, I_STONE_BRICK, I_IRON_GEAR, I_COPPER_CABLE,
+  I_CIRCUIT, I_COUNT
+};
+
+struct ItemDef { const char* name; uint16_t stack; uint16_t fuelMJ; };
+const ItemDef& itemDef(ItemId id);
+
+struct Stack { ItemId item = I_NONE; uint16_t n = 0; };
+
+struct Recipe {
+  const char* name;
+  float timeSec;               // crafting time at speed 1.0
+  Stack in[3];  int nIn;
+  Stack out[2]; int nOut;
+  bool smelting;               // furnace recipe vs assembler recipe
+};
+const std::vector<Recipe>& recipes();
+const Recipe* smeltingFor(ItemId input);
+const Recipe* recipeByName(const std::string& n);
+
+enum EntityKind : uint8_t {
+  E_NONE = 0, E_BURNER_DRILL, E_BELT, E_INSERTER, E_FURNACE, E_ASSEMBLER, E_CHEST,
+  E_COUNT
+};
+
+}  // namespace ff
