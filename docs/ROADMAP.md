@@ -63,8 +63,14 @@ Legend: [x] done and tested · [~] written, NOT yet compiled/tested · [ ] not s
 - [x] P3 electric mining drill (3x3, 90 kW, 0.5 ore/s, drops on the middle of its front edge), electric furnace (3x3,
       180 kW, speed 2, takes no fuel - an inserter will not push coal into it), medium pole (wire 9, 7x7 area; wire
       to a small pole is min(7.5, 9) = 7.5 as in Factorio). Medium pole recipe omits iron sticks.
+- [x] P4 render/benchmark/packaging: wires (minimum spanning forest), pole supply-area preview on the ghost, inspector shows
+      grid demand/supply/satisfaction/stored energy, new placeholder art for every power building.
+      Benchmark with a real grid (2000 belts, 200 powered inserters, 6 generators; `ff_bench`, x86 host, -O2):
+      ~38.5-39k ticks/s (about 650x real time), checksum stable. The pre-power numbers (67k -> 43k, see S6) came from
+      a bench without power, so they are not directly comparable and the bench no longer builds against old revisions.
+      Still NOT measured on the TrimUI's A523.
 ## Phases 5–11
-- [ ] Not started: electricity, fluids/oil, trains, robots/blueprints, enemies/pollution/military,
+- [ ] Not started: fluids/oil, trains, robots/blueprints, enemies/pollution/military,
       circuits, modules, nuclear, research tree, rocket, saves, audio, art, packaging, device QA.
 
 ## Known limitations / bugs
