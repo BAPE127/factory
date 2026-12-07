@@ -1,0 +1,19 @@
+{
+  "version": 2,
+  "name": "factoryfrontier.zip",
+  "items": ["Factory Frontier.sh", "factoryfrontier/"],
+  "items_opt": [],
+  "attr": {
+    "title": "Factory Frontier",
+    "porter": ["factory-frontier-dev"],
+    "desc": "Original factory automation game (in development).",
+    "inst": "Unzip into the ports folder.",
+    "genres": ["simulation", "strategy"],
+    "image": {},
+    "rtr": false,
+    "exp": false,
+    "arch": ["aarch64"],
+    "runtime": null,
+    "reqs": []
+  }
+}
