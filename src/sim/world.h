@@ -4,6 +4,7 @@
 #include "sim/defs.h"
 #include "sim/player.h"
 #include <cstdint>
+#include <utility>
 #include <vector>
 
 namespace ff {
@@ -23,7 +24,7 @@ constexpr int BELT_SIDELOAD_POS = BELT_LEN / 2;  // where side-loaded / inserted
 struct BeltItem { ItemId item = I_NONE; int16_t pos = 0; };
 
 // Why a machine is (not) working; refreshed every tick for the inspector and bottleneck analysis.
-enum MachineStatus : uint8_t { MS_IDLE = 0, MS_WORKING, MS_NO_INPUT, MS_OUTPUT_FULL, MS_NO_FUEL, MS_NO_RECIPE, MS_NO_ORE };
+enum MachineStatus : uint8_t { MS_IDLE = 0, MS_WORKING, MS_NO_INPUT, MS_OUTPUT_FULL, MS_NO_FUEL, MS_NO_RECIPE, MS_NO_ORE, MS_NO_POWER, MS_LOW_POWER };
 const char* statusName(MachineStatus s);
 
 struct Entity {
@@ -35,6 +36,10 @@ struct Entity {
   BeltItem belt[2][BELT_MAX]; uint8_t beltN[2] = {0, 0};
   // Underground: ug 0 = entrance, 1 = exit. Splitter: sp 0 = anchor half, 1 = the half to its right.
   // link = paired underground piece / splitter partner (entity id, -1 if none; recomputed on any change).
+  // Power (see World::stepPower): net = electric network index (-1 none); sat = this tick's satisfaction 0..1;
+  // demandKJ = energy the entity asked for this tick (rebuilt from scratch every tick); pacc = fractional-speed
+  // accumulator for inserters; charge = accumulator stored energy (kJ).
+  int16_t net = -1; float sat = 0, demandKJ = 0, pacc = 0, charge = 0;
   uint8_t mineIdx = 0;                   // drill: next footprint tile to mine from
   ItemId filter = I_NONE;                // filter inserter: the only item it moves (none = idle)
   uint8_t ug = 0, sp = 0, rr[2] = {0, 0}; int32_t link = -1;
@@ -116,9 +121,19 @@ class World {
   uint64_t produced[I_COUNT] = {};
   // Statistics: total items consumed (recipe inputs and burned fuel) per item id.
   uint64_t consumed[I_COUNT] = {};
+  double energyGeneratedKJ = 0;   // total electrical energy produced by generators (fuel burned follows this)
+
+  // ---- electricity ----
+  struct NetInfo { std::vector<int> members; float demandKW = 0, supplyKW = 0, satisfaction = 0, storedMJ = 0, capacityMJ = 0; int poles = 0; };
+  const NetInfo* netOf(const Entity& e) const { return e.net >= 0 && e.net < (int)nets_.size() ? &nets_[e.net] : nullptr; }
+  const std::vector<std::pair<int, int>>& wires() const { return wires_; }   // pole-id pairs joined by a wire
+  // TEST ONLY: treats every consumer as fully powered. The game never calls this; the demo runs on a real grid.
+  void testOnlyFreePower(bool on) { testFreePower_ = on; }
 
  private:
   void stepPlayer();
+  void stepPower();
+  void rebuildPower();
   void stepBelts();
   void rebuildBeltOrder();
   int ugScan(const Entity& e, int sign) const;
@@ -133,6 +148,8 @@ class World {
   std::vector<Entity> ents_;
   std::vector<int> freeList_;
   std::vector<int> beltOrder_; bool beltDirty_ = true;
+  std::vector<std::pair<int, int>> wires_;
+  std::vector<NetInfo> nets_; bool powerDirty_ = true, testFreePower_ = false;
 };
 
 }  // namespace ff

@@ -47,13 +47,23 @@ Legend: [x] done and tested · [~] written, NOT yet compiled/tested · [ ] not s
       alternating output, a blocked output sends everything to the other). Tunnel transit is instant (no travel
       time between entrance and exit); a third piece placed between a pair breaks that pair. Hotbar is now 10 slots.
 - [ ] S0 prototype table, S4 inserter variants, S5 multi-tile footprints, S6 status/stats/benchmark
-## Phases 4–11
+## Phase 4 — Electricity
+- [x] P0 prototype table
+- [x] P1 power core: small electric poles (wire reach 7.5, 5x5 supply area, any footprint tile counts), networks from wire
+      reach, solid-fuel generator (900 kW), per-tick demand/satisfaction (rebuilt from scratch each tick), inserters
+      (13-46 kW) and assemblers (75 kW) now need power and run at the grid's satisfaction. Fuel burn follows energy
+      delivered (tested); an idle grid burns nothing. Wires drawn as a minimum spanning forest.
+      Bootstrap path (decision: no burner inserter): hand-craft a generator and poles, fuel it by hand. Tested.
+      Simplifications: one combined generator replaces boiler + steam engine until fluids; idle machines draw 0
+      (Factorio has a small idle drain); power state uses floats (fine on one platform; fixed-point if cross-platform
+      replays are ever needed). `testOnlyFreePower()` exists for legacy sim tests; the game never calls it.
+## Phases 5–11
 - [ ] Not started: electricity, fluids/oil, trains, robots/blueprints, enemies/pollution/military,
       circuits, modules, nuclear, research tree, rocket, saves, audio, art, packaging, device QA.
 
 ## Known limitations / bugs
 - Belts: no in-place tier upgrade (remove and rebuild); lane-drop rules for inserters are our own, not Factorio's.
-- Assembler/furnace run without power (power system is Phase 4).
+- Stone furnaces and burner drills burn fuel (no power); electric drill/furnace come in Phase 4 P3.
 - Inserters ignore stack-size bonuses and only handle 1x1 entities.
 - Entities are 1x1 only; multi-tile footprint needed for real assemblers/drills.
 

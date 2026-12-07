@@ -172,7 +172,7 @@ bool World::playerInteract(int x, int y) {
     if (got) { slot.item = f; slot.n += got; did = true; }
   };
   switch (e->kind) {
-    case E_BURNER_DRILL: topUpFuel(e->inv[0]); break;
+    case E_BURNER_DRILL: case E_GENERATOR: topUpFuel(e->inv[0]); break;
     case E_FURNACE: {
       topUpFuel(e->inv[2]);
       for (ItemId ore : {I_IRON_ORE, I_COPPER_ORE, I_STONE, I_IRON_PLATE}) {

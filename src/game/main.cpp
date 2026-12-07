@@ -39,6 +39,13 @@ static void buildDemo(World& world, int icx, int icy) {
   for (int y = icy - 8; y < icy + 3; y++) world.place(E_FAST_BELT, x0 + 9, y, D_S);   // fast collector belt (side-loaded onto its west lane)
   world.place(E_CHEST, x0 + 9, icy + 3, D_S);
   buildBeltShowcase(world, icx - 14, icy + 10);
+  {  // the real electric grid that runs every inserter and the assembler: two fuelled generators and a pole chain
+    for (int r = 0; r < 3; r++) { int y = icy - 8 + r * 3; world.place(E_POLE, x0 + 4, y + 1, D_E); world.place(E_POLE, x0 + 7, y + 1, D_E); }
+    world.place(E_POLE, x0 + 10, icy - 7, D_E);
+    for (int gy : {icy - 8, icy - 6}) { int g = world.place(E_GENERATOR, x0 + 11, gy, D_E); if (g >= 0) world.entities()[g].inv[0] = {I_COAL, 40}; }
+    world.place(E_POLE, x0 + 4, icy + 3, D_E); world.place(E_POLE, x0 + 3, icy + 7, D_E);
+    world.place(E_POLE, x0 + 7, icy + 7, D_E); world.place(E_POLE, x0 + 2, icy + 9, D_E);
+  }
   {  // assembler cell: chest -> inserter -> assembler (iron gears, 3x3) -> inserter -> chest
     int y = icy + 6, ax = x0 + 2;
     int c0 = world.place(E_CHEST, ax, y, D_E); if (c0 >= 0) world.entities()[c0].inv[0] = {I_IRON_PLATE, 80};

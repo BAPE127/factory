@@ -14,6 +14,7 @@ static const ItemDef kItems[I_COUNT] = {
   {"fast-transport-belt", 100, 0}, {"express-transport-belt", 100, 0},
   {"underground-belt", 50, 0}, {"splitter", 50, 0},
   {"long-handed-inserter", 50, 0}, {"fast-inserter", 50, 0}, {"filter-inserter", 50, 0},
+  {"small-electric-pole", 50, 0}, {"steam-generator", 10, 0},
 };
 const ItemDef& itemDef(ItemId id) { return kItems[id]; }
 
@@ -39,6 +40,9 @@ static const std::vector<Recipe> kRecipes = {
   {"long-handed-inserter", 0.5f, {{I_IRON_GEAR,1},{I_IRON_PLATE,1},{I_ITEM_INSERTER,1}}, 3, {{I_ITEM_LONG_INSERTER,1}}, 1, false},
   {"fast-inserter", 0.5f, {{I_CIRCUIT,2},{I_IRON_PLATE,2},{I_ITEM_INSERTER,1}}, 3, {{I_ITEM_FAST_INSERTER,1}}, 1, false},
   {"filter-inserter", 0.5f, {{I_CIRCUIT,4},{I_ITEM_FAST_INSERTER,1}}, 2, {{I_ITEM_FILTER_INSERTER,1}}, 1, false},
+  {"small-electric-pole", 0.5f, {{I_WOOD,1},{I_COPPER_CABLE,1}}, 2, {{I_ITEM_POLE,2}}, 1, false},
+  // simplified: one combined solid-fuel generator stands in for boiler + steam engine until fluids exist
+  {"steam-generator", 2.0f, {{I_IRON_GEAR,8},{I_IRON_PLATE,10},{I_ITEM_FURNACE,1}}, 3, {{I_ITEM_GENERATOR,1}}, 1, false},
   {"assembling-machine", 0.5f, {{I_CIRCUIT,3},{I_IRON_GEAR,5},{I_IRON_PLATE,9}}, 3, {{I_ITEM_ASSEMBLER,1}}, 1, false},
 };
 const std::vector<Recipe>& recipes() { return kRecipes; }
@@ -58,17 +62,19 @@ const Proto kProtos[] = {
   {"",                      I_NONE,              1, 1, 0,  0,  0, 0, PW_NONE,     0, 0, 0, false},   // E_NONE
   {"BURNER DRILL",          I_ITEM_DRILL,        2, 2, 1,  0,  0, 0, PW_NONE,     0, 0, 0, false},
   {"TRANSPORT BELT",        I_ITEM_BELT,         1, 1, 0,  8,  0, 0, PW_NONE,     0, 0, 0, true},
-  {"INSERTER",              I_ITEM_INSERTER,     1, 1, 0,  0, 36, 1, PW_NONE,     0, 0, 0, false},
+  {"INSERTER",              I_ITEM_INSERTER,     1, 1, 0,  0, 36, 1, PW_CONSUMER, 13.2f, 0, 0, false},
   {"STONE FURNACE",         I_ITEM_FURNACE,      2, 2, 3,  0,  0, 0, PW_NONE,     0, 0, 0, false},
-  {"ASSEMBLER",             I_ITEM_ASSEMBLER,    3, 3, 5,  0,  0, 0, PW_NONE,     0, 0, 0, false},
+  {"ASSEMBLER",             I_ITEM_ASSEMBLER,    3, 3, 5,  0,  0, 0, PW_CONSUMER, 75, 0, 0, false},
   {"WOODEN CHEST",          I_ITEM_CHEST,        1, 1, 8,  0,  0, 0, PW_NONE,     0, 0, 0, false},
   {"FAST BELT",             I_ITEM_FAST_BELT,    1, 1, 0, 16,  0, 0, PW_NONE,     0, 0, 0, true},
   {"EXPRESS BELT",          I_ITEM_EXPRESS_BELT, 1, 1, 0, 24,  0, 0, PW_NONE,     0, 0, 0, true},
   {"UNDERGROUND BELT",      I_ITEM_UNDERGROUND,  1, 1, 0,  8,  0, 0, PW_NONE,     0, 0, 0, true},
   {"SPLITTER",              I_ITEM_SPLITTER,     1, 1, 0,  8,  0, 0, PW_NONE,     0, 0, 0, true},
-  {"LONG-HANDED INSERTER",  I_ITEM_LONG_INSERTER,1, 1, 0,  0, 28, 2, PW_NONE,     0, 0, 0, false},
-  {"FAST INSERTER",         I_ITEM_FAST_INSERTER,1, 1, 0,  0, 14, 1, PW_NONE,     0, 0, 0, false},
-  {"FILTER INSERTER",       I_ITEM_FILTER_INSERTER,1,1,0,  0, 14, 1, PW_NONE,     0, 0, 0, false},
+  {"LONG-HANDED INSERTER",  I_ITEM_LONG_INSERTER,1, 1, 0,  0, 28, 2, PW_CONSUMER, 20, 0, 0, false},
+  {"FAST INSERTER",         I_ITEM_FAST_INSERTER,1, 1, 0,  0, 14, 1, PW_CONSUMER, 46, 0, 0, false},
+  {"FILTER INSERTER",       I_ITEM_FILTER_INSERTER,1,1,0,  0, 14, 1, PW_CONSUMER, 46, 0, 0, false},
+  {"SMALL ELECTRIC POLE",   I_ITEM_POLE,         1, 1, 0,  0,  0, 0, PW_POLE,     0, 7.5f, 2.5f, false},
+  {"STEAM GENERATOR",       I_ITEM_GENERATOR,    2, 2, 1,  0,  0, 0, PW_GENERATOR,900, 0, 0, false},
 };
 static_assert(sizeof(kProtos) / sizeof(kProtos[0]) == E_COUNT, "kProtos must have one row per EntityKind");
 

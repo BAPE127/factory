@@ -1,5 +1,6 @@
 #include "sim/world.h"
 #include <cstdio>
+#include <vector>
 #include <cmath>
 using namespace ff;
 static int fails = 0;
@@ -18,7 +19,7 @@ static void buildLine(World& w) {
 
 int main() {
   { // mine -> belt -> inserter -> furnace -> inserter -> chest
-    World w(16, 4, 1); buildLine(w);
+    World w(16, 4, 1); w.testOnlyFreePower(true); buildLine(w);
     w.run(60 * 120);
     int plates = World::count(*w.entityAt(8, 0), I_IRON_PLATE);
     printf("plates after 120s: %d, ore left %u\n", plates, w.tile(0, 0).oreAmount);
@@ -26,12 +27,12 @@ int main() {
     CHECK(w.tile(0, 0).oreAmount < 1000);
   }
   { // determinism
-    World a(16, 4, 1), b(16, 4, 1); buildLine(a); buildLine(b);
+    World a(16, 4, 1), b(16, 4, 1); a.testOnlyFreePower(true); b.testOnlyFreePower(true); buildLine(a); buildLine(b);
     a.run(5000); b.run(5000);
     CHECK(a.checksum() == b.checksum());
   }
   { // belt conserves items and respects spacing/throughput
-    World w(40, 2, 1);
+    World w(40, 2, 1); w.testOnlyFreePower(true);
     for (int x = 0; x < 30; x++) w.place(E_BELT, x, 0, D_E);
     w.place(E_CHEST, 30, 0, D_E);
     w.place(E_CHEST, 0, 1, D_E);
@@ -47,7 +48,7 @@ int main() {
       int delivered[2];
       const int sp = beltSpeed(kinds[ki]);
       for (int rev = 0; rev < 2; rev++) {
-        World w(64, 2, 1);
+        World w(64, 2, 1); w.testOnlyFreePower(true);
         const int N = 40;
         for (int k = 0; k < N; k++) { int x = rev ? N - 1 - k : k; w.place(kinds[ki], x, 0, D_E); }
         int got = 0;
@@ -71,7 +72,7 @@ int main() {
     }
   }
   { // curve keeps lanes; side-load goes onto the lane nearest the feeder; inserter drops on the far lane
-    World w(12, 12, 1);
+    World w(12, 12, 1); w.testOnlyFreePower(true);
     // east belt (0..2,5) turns into a south belt at (3,5)->(3,8)
     for (int x = 0; x < 3; x++) w.place(E_BELT, x, 5, D_E);
     for (int y = 5; y < 9; y++) w.place(E_BELT, 3, y, D_S);
@@ -86,7 +87,7 @@ int main() {
     CHECK(l0 == 1 && l1 == 1 && laneOk);   // lanes preserved around the curve
 
     // side-load: belt (8,2) east, feeder from the north (8,1) south-facing and from the south (8,3) north-facing
-    World s(12, 12, 1);
+    World s(12, 12, 1); s.testOnlyFreePower(true);
     for (int x = 6; x < 11; x++) s.place(E_BELT, x, 2, D_E);
     s.place(E_BELT, 8, 1, D_S); s.place(E_BELT, 8, 3, D_N);
     CHECK(!s.beltGeometry(*s.entityAt(8, 2)).curve);   // a belt feeding from behind: both feeders are side-loads
@@ -101,7 +102,7 @@ int main() {
     CHECK(southOnRight);
 
     // inserter from the north drops on the far (south = right = lane 1) lane
-    World ins(12, 12, 1);
+    World ins(12, 12, 1); ins.testOnlyFreePower(true);
     for (int x = 4; x < 9; x++) ins.place(E_BELT, x, 5, D_E);
     ins.place(E_INSERTER, 6, 4, D_S);
     int c = ins.place(E_CHEST, 6, 3, D_S); World::insertInto(ins.entities()[c], I_IRON_PLATE, 3);
@@ -124,7 +125,7 @@ int main() {
       }
     };
     for (int gap = 1; gap <= 7; gap++) {
-      World w(40, 8, 1);
+      World w(40, 8, 1); w.testOnlyFreePower(true);
       w.place(E_BELT, 0, 3, D_E); w.place(E_BELT, 1, 3, D_E);
       int a = w.place(E_UNDERGROUND, 2, 3, D_E), b = w.place(E_UNDERGROUND, 2 + gap, 3, D_E);
       for (int x = 3 + gap; x < 12 + gap; x++) w.place(E_BELT, x, 3, D_E);
@@ -149,14 +150,14 @@ int main() {
     }
   }
   { // splitter: atomic place/remove, 50/50 split, blocked output sends everything to the free one
-    World w(24, 12, 1);
+    World w(24, 12, 1); w.testOnlyFreePower(true);
     int id = w.place(E_SPLITTER, 8, 5, D_E);
     CHECK(id >= 0 && w.entityAt(8, 5) && w.entityAt(8, 6) && w.entityAt(8, 5)->kind == E_SPLITTER && w.entityAt(8, 6)->kind == E_SPLITTER);
     CHECK(w.place(E_BELT, 8, 6, D_E) < 0);                 // partner tile occupied
     CHECK(w.remove(8, 6) && !w.entityAt(8, 5) && !w.entityAt(8, 6));   // removing either half removes both
     CHECK(w.place(E_SPLITTER, 8, 11, D_E) < 0);            // partner would be out of the map
     for (int pass = 0; pass < 2; pass++) {
-      World s(30, 12, 1);
+      World s(30, 12, 1); s.testOnlyFreePower(true);
       for (int x = 0; x < 8; x++) s.place(E_BELT, x, 5, D_E);
       s.place(E_SPLITTER, 8, 5, D_E);
       for (int x = 9; x < 20; x++) { s.place(E_BELT, x, 5, D_E); if (!(pass == 1 && x == 9)) s.place(E_BELT, x, 6, D_E); }   // pass 1: lower output blocked
@@ -174,14 +175,14 @@ int main() {
     }
   }
   { // player placing a splitter consumes exactly one item and refunds one
-    World w(20, 20, 1);
+    World w(20, 20, 1); w.testOnlyFreePower(true);
     w.player.inv.add(I_ITEM_SPLITTER, 1); w.setPlayerPos(5.5f, 5.5f);
     CHECK(w.playerPlace(E_SPLITTER, 8, 8, D_E) && w.player.inv.count(I_ITEM_SPLITTER) == 0);
     CHECK(w.playerRemove(8, 9) && w.player.inv.count(I_ITEM_SPLITTER) == 1 && !w.entityAt(8, 8));
   }
   { // inserter variants: long reach, fast swing, filter
     auto moved = [](EntityKind k, int gap, ItemId filter, bool mixed, ItemId& firstSeen, int& wrong) {
-      World w(20, 4, 1);
+      World w(20, 4, 1); w.testOnlyFreePower(true);
       int reach = inserterReach(k);
       int c0 = w.place(E_CHEST, 2, 1, D_E);
       World::insertInto(w.entities()[c0], I_IRON_PLATE, 150);
@@ -206,7 +207,7 @@ int main() {
     CHECK(fast >= basic * 2);
     CHECK(lng > basic && lng >= 20);
     // basic inserter cannot bridge a 2-tile gap; long one bridges it
-    { World w(20, 4, 1); int c0 = w.place(E_CHEST, 2, 1, D_E); World::insertInto(w.entities()[c0], I_IRON_PLATE, 10);
+    { World w(20, 4, 1); w.testOnlyFreePower(true); int c0 = w.place(E_CHEST, 2, 1, D_E); World::insertInto(w.entities()[c0], I_IRON_PLATE, 10);
       w.place(E_INSERTER, 4, 1, D_E); int c1 = w.place(E_CHEST, 6, 1, D_E); w.run(600); CHECK(World::count(w.entities()[c1], I_IRON_PLATE) == 0); }
     // filter
     int none = moved(E_FILTER_INSERTER, 1, I_NONE, true, fs, wrong);
@@ -214,7 +215,7 @@ int main() {
     CHECK(none == 0);
     CHECK(cu > 20 && wrong == 0 && fs == I_COPPER_PLATE);
     // interact cycles the filter through the plain items and back to none
-    World w(8, 8, 1); w.place(E_FILTER_INSERTER, 3, 3, D_E); w.setPlayerPos(3.5f, 5.5f);
+    World w(8, 8, 1); w.testOnlyFreePower(true); w.place(E_FILTER_INSERTER, 3, 3, D_E); w.setPlayerPos(3.5f, 5.5f);
     Entity* f = w.entityAt(3, 3);
     CHECK(f->filter == I_NONE);
     w.playerInteract(3, 3); CHECK(f->filter == I_IRON_ORE);
@@ -222,7 +223,7 @@ int main() {
     CHECK(f->filter == I_NONE);
   }
   { // ---- multi-tile footprints
-    World w(30, 20, 1);
+    World w(30, 20, 1); w.testOnlyFreePower(true);
     int f = w.place(E_FURNACE, 4, 4, D_E);
     CHECK(f >= 0);
     CHECK(w.entityAt(4, 4) == w.entityAt(5, 5) && w.entityAt(5, 4) == w.entityAt(4, 5) && w.entityAt(6, 4) == nullptr && w.entityAt(4, 6) == nullptr);
@@ -232,20 +233,20 @@ int main() {
     CHECK(w.remove(5, 5) && w.entityAt(4, 4) == nullptr && w.entityAt(5, 4) == nullptr && w.entityAt(4, 5) == nullptr);
     CHECK(w.place(E_ASSEMBLER, 4, 4, D_E) >= 0 && w.entityAt(6, 6) == w.entityAt(4, 4));   // freed tiles reusable
     // water anywhere in the footprint blocks it
-    World wt(20, 20, 1); wt.tile(11, 11).ground = G_WATER;
+    World wt(20, 20, 1); wt.testOnlyFreePower(true); wt.tile(11, 11).ground = G_WATER;
     CHECK(wt.place(E_ASSEMBLER, 10, 10, D_E) < 0 && wt.place(E_ASSEMBLER, 9, 9, D_E) < 0);
     // cursor anchoring: 3x3 centres on the cursor, 2x2 takes it as the top-left
     int ax, ay; World::anchorFor(E_ASSEMBLER, 10, 10, ax, ay); CHECK(ax == 9 && ay == 9);
     World::anchorFor(E_FURNACE, 10, 10, ax, ay); CHECK(ax == 10 && ay == 10);
     // player placement: reach, the engineer standing anywhere inside the footprint, one item
-    World p(30, 20, 1); p.setPlayerPos(10.5f, 10.5f);
+    World p(30, 20, 1); p.testOnlyFreePower(true); p.setPlayerPos(10.5f, 10.5f);
     p.player.inv.add(I_ITEM_ASSEMBLER, 2);
     CHECK(p.placeStatus(E_ASSEMBLER, 11, 11) == World::PLACE_BY_PLAYER);   // covers (10..12,10..12): the engineer's tile
     CHECK(p.placeStatus(E_ASSEMBLER, 15, 10) == World::PLACE_OK);
     CHECK(p.playerPlace(E_ASSEMBLER, 15, 10, D_E) && p.entityAt(14, 9) && p.entityAt(16, 11) && p.player.inv.count(I_ITEM_ASSEMBLER) == 1);
     CHECK(p.playerRemove(16, 11) && p.entityAt(14, 9) == nullptr && p.player.inv.count(I_ITEM_ASSEMBLER) == 2);
     // a drill needs ore under at least one footprint tile, mines every ore tile in turn, drops in front
-    World d(20, 10, 1);
+    World d(20, 10, 1); d.testOnlyFreePower(true);
     d.tile(3, 3).ore = I_IRON_ORE; d.tile(3, 3).oreAmount = 5;
     d.tile(4, 4).ore = I_COPPER_ORE; d.tile(4, 4).oreAmount = 5;
     d.player.inv.add(I_ITEM_DRILL, 2); d.setPlayerPos(8.5f, 6.5f);
@@ -264,7 +265,7 @@ int main() {
     de.dir = D_W; World::drillOutput(de, ox, oy); CHECK(ox == 9 && oy == 11);
     de.dir = D_N; World::drillOutput(de, ox, oy); CHECK(ox == 10 && oy == 9);
     // an inserter beside any tile of a 3x3 assembler feeds / empties it
-    World a(20, 10, 1);
+    World a(20, 10, 1); a.testOnlyFreePower(true);
     int ai = a.place(E_ASSEMBLER, 5, 3, D_E); a.entities()[ai].recipe = recipeByName("iron-gear");
     int src = a.place(E_CHEST, 3, 5, D_E); World::insertInto(a.entities()[src], I_IRON_PLATE, 20);
     a.place(E_INSERTER, 4, 5, D_E);              // feeds the middle-left tile (5,5)
@@ -274,7 +275,7 @@ int main() {
     CHECK(World::count(a.entities()[dst], I_IRON_GEAR) >= 2);
   }
   { // ---- machine status, consumption stats, steel and red science
-    World w(30, 10, 1);
+    World w(30, 10, 1); w.testOnlyFreePower(true);
     int f = w.place(E_FURNACE, 2, 2, D_E);
     w.step(); CHECK(w.entities()[f].status == MS_NO_INPUT);
     World::insertInto(w.entities()[f], I_IRON_ORE, 5); w.step();
@@ -286,7 +287,7 @@ int main() {
     w.entities()[f].inv[1] = {I_IRON_PLATE, 100}; w.entities()[f].inv[0] = {I_IRON_ORE, 3};   // full output stack
     w.run(5); CHECK(w.entities()[f].status == MS_OUTPUT_FULL);
     // drill statuses
-    World d(10, 10, 1);
+    World d(10, 10, 1); d.testOnlyFreePower(true);
     int dr = d.place(E_BURNER_DRILL, 2, 2, D_E);
     d.step(); CHECK(d.entities()[dr].status == MS_NO_ORE);
     d.tile(2, 2).ore = I_COAL; d.tile(2, 2).oreAmount = 50; d.step(); CHECK(d.entities()[dr].status == MS_NO_FUEL);
@@ -294,30 +295,135 @@ int main() {
     d.run(60 * 8);   // nothing in front to receive: ore piles up blocked
     CHECK(d.entities()[dr].status == MS_OUTPUT_FULL);
     // assembler statuses
-    World a(10, 10, 1);
+    World a(10, 10, 1); a.testOnlyFreePower(true);
     int as = a.place(E_ASSEMBLER, 2, 2, D_E);
     a.step(); CHECK(a.entities()[as].status == MS_NO_RECIPE);
     a.entities()[as].recipe = recipeByName("iron-gear"); a.step(); CHECK(a.entities()[as].status == MS_NO_INPUT);
     // steel: 5 plates -> 1 steel in a furnace (16 s)
-    World st(20, 6, 1);
+    World st(20, 6, 1); st.testOnlyFreePower(true);
     int sf = st.place(E_FURNACE, 2, 2, D_E); st.entities()[sf].inv[0] = {I_IRON_PLATE, 10}; st.entities()[sf].inv[2] = {I_COAL, 5};
     st.run(60 * 17); CHECK(st.entities()[sf].inv[1].item == I_STEEL_PLATE && st.entities()[sf].inv[1].n == 1);
     st.run(60 * 16); CHECK(st.entities()[sf].inv[1].n == 2 && st.entities()[sf].inv[0].n == 0);
     CHECK(st.consumed[I_IRON_PLATE] == 10 && st.produced[I_STEEL_PLATE] == 2);
     // steel furnace waits (NO_INPUT) with fewer than 5 plates
-    World st2(20, 6, 1);
+    World st2(20, 6, 1); st2.testOnlyFreePower(true);
     int sf2 = st2.place(E_FURNACE, 2, 2, D_E); st2.entities()[sf2].inv[0] = {I_IRON_PLATE, 4}; st2.entities()[sf2].inv[2] = {I_COAL, 5};
     st2.run(60 * 30); CHECK(st2.entities()[sf2].inv[1].n == 0 && st2.entities()[sf2].status == MS_NO_INPUT);
     // red science from an assembler: 1 copper plate + 1 gear -> 1 pack in 5 s (assembler speed 0.5)
-    World rs(20, 6, 1);
+    World rs(20, 6, 1); rs.testOnlyFreePower(true);
     int ra = rs.place(E_ASSEMBLER, 2, 2, D_E); rs.entities()[ra].recipe = recipeByName("automation-science-pack");
     CHECK(rs.entities()[ra].recipe != nullptr);
     rs.entities()[ra].inv[0] = {I_COPPER_PLATE, 3}; rs.entities()[ra].inv[1] = {I_IRON_GEAR, 3};
     rs.run(60 * 32);
     CHECK(rs.entities()[ra].inv[3].item == I_RED_SCIENCE && rs.entities()[ra].inv[3].n == 3 && rs.consumed[I_IRON_GEAR] == 3);
   }
+  { // ---- electricity (real grids: no free power)
+    // bootstrap: generator and pole must be hand-craftable from minable / smeltable inputs
+    {
+      auto handCraftable = [](const Recipe& r) {
+        for (int i = 0; i < r.nIn; i++) {
+          ItemId it = r.in[i].item;
+          if (it == I_IRON_PLATE || it == I_COPPER_PLATE || it == I_STONE || it == I_WOOD || it == I_STONE_BRICK || it == I_COAL) continue;
+          bool ok = false;
+          for (const Recipe* h : handRecipes()) if (h->out[0].item == it && h != &r) { for (int j = 0; j < h->nIn; j++) { ItemId q = h->in[j].item; if (q != I_IRON_PLATE && q != I_COPPER_PLATE && q != I_STONE && q != I_WOOD && q != I_IRON_GEAR && q != I_COPPER_CABLE) ok = false; else ok = true; } }
+          if (!ok) return false;
+        }
+        return true;
+      };
+      CHECK(handCraftable(*recipeByName("steam-generator")));
+      CHECK(handCraftable(*recipeByName("small-electric-pole")));
+      World w(20, 20, 1); w.setPlayerPos(10.5f, 10.5f);   // fresh game, plain starter kit, real power rules
+      w.player.giveStarterKit(false);
+      w.player.inv.add(I_IRON_PLATE, 40); w.player.inv.add(I_STONE, 10); w.player.inv.add(I_WOOD, 2); w.player.inv.add(I_COPPER_PLATE, 2);
+      // gear x8 (16 plates), cable x1, furnace, then the generator and a pole
+      for (int i = 0; i < 8; i++) CHECK(w.player.enqueueCraft(*recipeByName("iron-gear")));
+      w.run(60 * 8);
+      CHECK(w.player.enqueueCraft(*recipeByName("stone-furnace")));
+      w.run(60 * 4);
+      CHECK(w.player.enqueueCraft(*recipeByName("steam-generator")));
+      CHECK(w.player.enqueueCraft(*recipeByName("copper-cable")));
+      w.run(60 * 6);
+      CHECK(w.player.enqueueCraft(*recipeByName("small-electric-pole")));
+      w.run(60 * 3);
+      CHECK(w.player.inv.count(I_ITEM_GENERATOR) == 1 && w.player.inv.count(I_ITEM_POLE) >= 2);
+    }
+    auto chestLine = [](World& w, int y, bool power, bool fuel, int* dstOut) {   // chest -> inserter -> chest, optional grid
+      int c0 = w.place(E_CHEST, 2, y, D_E); World::insertInto(w.entities()[c0], I_IRON_PLATE, 50);
+      w.place(E_INSERTER, 3, y, D_E);
+      *dstOut = w.place(E_CHEST, 4, y, D_E);
+      if (power) {
+        w.place(E_POLE, 3, y + 1, D_E);
+        int g = w.place(E_GENERATOR, 3, y + 3, D_E);
+        if (fuel) World::insertInto(w.entities()[g], I_COAL, 5);
+      }
+    };
+    { // supply but zero demand lets an idle inserter start; no supply does not; unfuelled generator is no supply
+      World a(20, 10, 1), b(20, 10, 1), c(20, 10, 1); int da, db, dc;
+      chestLine(a, 1, true, true, &da); chestLine(b, 1, false, false, &db); chestLine(c, 1, true, false, &dc);
+      a.run(60 * 20); b.run(60 * 20); c.run(60 * 20);
+      CHECK(World::count(a.entities()[da], I_IRON_PLATE) >= 10);
+      CHECK(World::count(b.entities()[db], I_IRON_PLATE) == 0);
+      CHECK(World::count(c.entities()[dc], I_IRON_PLATE) == 0);
+      // an unconnected inserter reports NO POWER
+      CHECK(b.entityAt(3, 1)->status == MS_NO_POWER && c.entityAt(3, 1)->status == MS_NO_POWER);
+    }
+    { // fuel burned follows energy delivered; an idle grid burns nothing
+      World w(20, 10, 1); int d; chestLine(w, 1, true, true, &d);
+      w.run(60 * 60);
+      double burnedKJ = (double)w.consumed[I_COAL] * itemDef(I_COAL).fuelMJ * 1000.0;
+      CHECK(w.energyGeneratedKJ > 100);
+      CHECK(burnedKJ >= w.energyGeneratedKJ - 1 && burnedKJ - w.energyGeneratedKJ <= itemDef(I_COAL).fuelMJ * 1000.0 + 1);
+      World idle(20, 10, 1);   // pole + fuelled generator, nothing to power
+      idle.place(E_POLE, 3, 3, D_E); int g = idle.place(E_GENERATOR, 3, 5, D_E); World::insertInto(idle.entities()[g], I_COAL, 5);
+      idle.run(60 * 120);
+      CHECK(idle.energyGeneratedKJ == 0 && idle.consumed[I_COAL] == 0 && idle.entities()[g].inv[0].n == 5);
+    }
+    { // topology
+      World w(60, 10, 1);
+      int p0 = w.place(E_POLE, 2, 2, D_E), p1 = w.place(E_POLE, 9, 2, D_E), p2 = w.place(E_POLE, 17, 2, D_E), p3 = w.place(E_POLE, 20, 2, D_E);
+      w.step();
+      CHECK(w.entities()[p0].net == w.entities()[p1].net);              // 7 tiles <= reach 7.5
+      CHECK(w.entities()[p1].net != w.entities()[p2].net);              // 8 tiles apart
+      CHECK(w.entities()[p2].net == w.entities()[p3].net);
+      int bridge = w.place(E_POLE, 13, 2, D_E); (void)bridge; w.step();
+      CHECK(w.entities()[p0].net == w.entities()[p3].net);              // bridge joins both halves
+      CHECK(w.remove(13, 2)); w.step();
+      CHECK(w.entities()[p0].net != w.entities()[p3].net);              // removing the middle pole splits the network
+      // supply area: small pole covers 5x5; any footprint tile counts
+      World a(30, 12, 1);
+      a.place(E_POLE, 10, 5, D_E);
+      int in = a.place(E_ASSEMBLER, 12, 4, D_E);   // tiles x12..14: x12 is 2 tiles from the pole (inside the 5x5)
+      int out = a.place(E_ASSEMBLER, 13, 7, D_E);  // x13..15 y7..9: nearest tile (13,7) is 3 away in x -> outside
+      int far = a.place(E_ASSEMBLER, 20, 4, D_E);
+      a.step();
+      CHECK(a.entities()[in].net >= 0 && a.entities()[out].net < 0 && a.entities()[far].net < 0);
+      a.entities()[far].recipe = recipeByName("iron-gear"); a.entities()[far].inv[0] = {I_IRON_PLATE, 10}; a.step();
+      CHECK(a.entities()[far].status == MS_NO_POWER);
+    }
+    { // underpowering halves throughput; the result does not depend on entity creation order
+      auto run = [](int n, bool reverse, uint64_t& gears) {
+        World w(100, 12, 1);
+        std::vector<int> idx; for (int i = 0; i < n; i++) idx.push_back(reverse ? n - 1 - i : i);
+        for (int i : idx) {
+          int a = w.place(E_ASSEMBLER, 3 * i, 2, D_E);
+          w.entities()[a].recipe = recipeByName("iron-gear"); w.entities()[a].inv[0] = {I_IRON_PLATE, 100};
+          w.place(E_POLE, 3 * i + 1, 5, D_E);
+        }
+        int g = w.place(E_GENERATOR, 0, 6, D_E); World::insertInto(w.entities()[g], I_COAL, 10);
+        w.run(60 * 30);
+        gears = w.produced[I_IRON_GEAR];
+      };
+      uint64_t full, half, halfRev;
+      run(12, false, full); run(24, false, half); run(24, true, halfRev);
+      printf("gears in 30s: 12 assemblers (supply = demand) %llu, 24 assemblers (supply = half) %llu\n", (unsigned long long)full, (unsigned long long)half);
+      CHECK(full >= 12 * 25);
+      double ratio = (double)half / (2.0 * full);   // per-assembler rate with half the power
+      CHECK(ratio > 0.4 && ratio < 0.6);
+      CHECK(half == halfRev);
+    }
+  }
   { // depletion stops mining
-    World w(6, 2, 1);
+    World w(6, 2, 1); w.testOnlyFreePower(true);
     w.tile(0, 0).ore = I_COAL; w.tile(0, 0).oreAmount = 3;
     int d = w.place(E_BURNER_DRILL, 0, 0, D_E); World::insertInto(w.entities()[d], I_COAL, 5);
     w.place(E_CHEST, 2, 0, D_E);
@@ -326,7 +432,7 @@ int main() {
     CHECK(w.tile(0, 0).ore == I_NONE);
   }
   { // procedural world: deterministic, spawn on land, starter ores exist, no building on water
-    World a(160, 160, 1337), b(160, 160, 1337), c(160, 160, 99);
+    World a(160, 160, 1337), b(160, 160, 1337), c(160, 160, 99); a.testOnlyFreePower(true); b.testOnlyFreePower(true); c.testOnlyFreePower(true);
     a.generate(); b.generate(); c.generate();
     bool same = true, differs = false; int water = 0; uint64_t ore[I_COUNT] = {};
     for (int y = 0; y < 160; y++) for (int x = 0; x < 160; x++) {
@@ -345,7 +451,7 @@ int main() {
     printf("worldgen: %d water tiles, iron %llu copper %llu coal %llu stone %llu\n", water, (unsigned long long)ore[I_IRON_ORE], (unsigned long long)ore[I_COPPER_ORE], (unsigned long long)ore[I_COAL], (unsigned long long)ore[I_STONE]);
   }
   { // ---- player: movement + collision
-    World w(20, 6, 1);
+    World w(20, 6, 1); w.testOnlyFreePower(true);
     w.tile(10, 2).ground = G_WATER;
     w.tile(5, 1).deco = DECO_TREE_A;
     w.setPlayerPos(2.5f, 2.5f);
@@ -354,17 +460,17 @@ int main() {
     w.run(120);
     CHECK(w.player.x <= 10.0f - PLAYER_HALF + 0.001f && w.player.x > 9.5f);  // blocked, not past it
     CHECK(w.player.facing > -0.1f && w.player.facing < 0.1f);
-    World t(20, 6, 1); t.tile(5, 1).deco = DECO_TREE_A; t.setPlayerPos(2.5f, 1.5f);
+    World t(20, 6, 1); t.testOnlyFreePower(true); t.tile(5, 1).deco = DECO_TREE_A; t.setPlayerPos(2.5f, 1.5f);
     t.input.mx = 1; t.run(120);
     CHECK(t.player.x < 5.0f - PLAYER_HALF + 0.001f);               // trees block
-    World e(20, 6, 1); e.setPlayerPos(2.5f, 2.5f); e.place(E_CHEST, 5, 2, D_E); e.place(E_BELT, 3, 2, D_E);
+    World e(20, 6, 1); e.testOnlyFreePower(true); e.setPlayerPos(2.5f, 2.5f); e.place(E_CHEST, 5, 2, D_E); e.place(E_BELT, 3, 2, D_E);
     e.input.mx = 1; e.run(120);
     CHECK(e.player.x < 5.0f - PLAYER_HALF + 0.001f && e.player.x > 4.0f);   // chest blocks, belt is walkable
-    World g(20, 6, 1); g.setPlayerPos(2.5f, 2.5f); g.input.mx = 1; g.input.my = 1; g.run(30);   // diagonal speed is normalized
+    World g(20, 6, 1); g.testOnlyFreePower(true); g.setPlayerPos(2.5f, 2.5f); g.input.mx = 1; g.input.my = 1; g.run(30);   // diagonal speed is normalized
     CHECK(std::hypot(g.player.x - 2.5f, g.player.y - 2.5f) < 5.0f);
   }
   { // ---- player: manual mining
-    World w(20, 6, 1); w.setPlayerPos(2.5f, 2.5f);
+    World w(20, 6, 1); w.testOnlyFreePower(true); w.setPlayerPos(2.5f, 2.5f);
     w.tile(3, 2).ore = I_IRON_ORE; w.tile(3, 2).oreAmount = 5;
     w.tile(4, 3).deco = DECO_TREE_B;
     w.input.mine = true; w.input.mineX = 3; w.input.mineY = 2;
@@ -376,17 +482,17 @@ int main() {
     CHECK(w.player.msg == M_OUT_OF_REACH && w.player.inv.count(I_IRON_ORE) == 2);   // beyond mining reach
     w.input.mine = false;
     // a building on the ore blocks manual mining of it
-    World b(20, 6, 1); b.setPlayerPos(2.5f, 2.5f); b.tile(3, 2).ore = I_COAL; b.tile(3, 2).oreAmount = 5; b.place(E_CHEST, 3, 2, D_E);
+    World b(20, 6, 1); b.testOnlyFreePower(true); b.setPlayerPos(2.5f, 2.5f); b.tile(3, 2).ore = I_COAL; b.tile(3, 2).oreAmount = 5; b.place(E_CHEST, 3, 2, D_E);
     b.input.mine = true; b.input.mineX = 3; b.input.mineY = 2; b.run(130);
     CHECK(b.player.inv.count(I_COAL) == 0);
     // full inventory refuses to mine
-    World f(20, 6, 1); f.setPlayerPos(2.5f, 2.5f); f.tile(3, 2).ore = I_COAL; f.tile(3, 2).oreAmount = 5;
+    World f(20, 6, 1); f.testOnlyFreePower(true); f.setPlayerPos(2.5f, 2.5f); f.tile(3, 2).ore = I_COAL; f.tile(3, 2).oreAmount = 5;
     for (auto& st : f.player.inv.s) st = {I_ITEM_BELT, 100};
     f.input.mine = true; f.input.mineX = 3; f.input.mineY = 2; f.run(130);
     CHECK(f.player.inv.count(I_COAL) == 0 && f.player.msg == M_INV_FULL);
   }
   { // ---- player: hand crafting
-    World w(8, 4, 1);
+    World w(8, 4, 1); w.testOnlyFreePower(true);
     w.player.inv.add(I_IRON_PLATE, 3);
     const Recipe* gear = recipeByName("iron-gear");
     CHECK(w.player.enqueueCraft(*gear));
@@ -403,7 +509,7 @@ int main() {
     CHECK(handRecipes().size() >= 9);
   }
   { // ---- player: place / remove / interact with reach + inventory rules
-    World w(40, 6, 1); w.setPlayerPos(2.5f, 2.5f);
+    World w(40, 6, 1); w.testOnlyFreePower(true); w.setPlayerPos(2.5f, 2.5f);
     w.player.inv.add(I_ITEM_FURNACE, 2); w.player.inv.add(I_ITEM_DRILL, 1); w.player.inv.add(I_COAL, 20); w.player.inv.add(I_IRON_ORE, 30);
     w.tile(8, 2).ore = I_IRON_ORE; w.tile(8, 2).oreAmount = 100;
     CHECK(w.placeStatus(E_FURNACE, 6, 2) == World::PLACE_OK);
@@ -436,7 +542,7 @@ int main() {
   }
   { // ---- player: simulation stays deterministic with a scripted input stream
     auto run = [](uint64_t& sum) {
-      World w(48, 48, 7); w.generate(); w.setPlayerPos(24.5f, 24.5f);
+      World w(48, 48, 7); w.testOnlyFreePower(true); w.generate(); w.setPlayerPos(24.5f, 24.5f);
       w.player.giveStarterKit(true);
       for (int t = 0; t < 600; t++) {
         w.input.mx = (t / 100) % 2 ? 1.0f : -0.6f; w.input.my = (t / 150) % 2 ? 0.3f : -0.8f;

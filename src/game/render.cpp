@@ -11,8 +11,9 @@ const Hotbar kHotbar[] = {
   {E_BURNER_DRILL}, {E_BELT}, {E_INSERTER}, {E_FURNACE}, {E_CHEST}, {E_ASSEMBLER},
   {E_FAST_BELT}, {E_EXPRESS_BELT}, {E_UNDERGROUND}, {E_SPLITTER},
   {E_LONG_INSERTER}, {E_FAST_INSERTER}, {E_FILTER_INSERTER},
+  {E_POLE}, {E_GENERATOR},
 };
-const int kHotbarCount = 13;
+const int kHotbarCount = 15;
 const int kHotbarPage = 10;
 
 static const char* kDirName[4] = {"EAST", "SOUTH", "WEST", "NORTH"};
@@ -269,6 +270,8 @@ void Renderer::drawEntity(const World& w, const Entity& e, int ox, int oy, float
       }
     } break;
     case E_CHEST: A(art_.chest); B(art_.chest, 0, 0); A(art_.chest); break;
+    case E_POLE: A(art_.pole); B(art_.pole, 0, 0); A(art_.pole); break;
+    case E_GENERATOR: A(art_.generator); B(art_.generator, 0, 0); A(art_.generator); break;
     case E_INSERTER: case E_LONG_INSERTER: case E_FAST_INSERTER: case E_FILTER_INSERTER: {
       const int half = inserterHalf(e.kind), reach = inserterReach(e.kind);
       Uint8 tr = 255, tg = 255, tb = 255;   // arm tint tells the variants apart
@@ -297,7 +300,7 @@ void Renderer::drawEntity(const World& w, const Entity& e, int ox, int oy, float
     } break;
     default: break;
   }
-  for (SDL_Texture* t : {art_.drillBody, art_.drillHead, art_.drillChute, art_.assembler, art_.gear, art_.chest, art_.inserterBase, art_.inserterArm})
+  for (SDL_Texture* t : {art_.drillBody, art_.drillHead, art_.drillChute, art_.assembler, art_.gear, art_.chest, art_.pole, art_.generator, art_.inserterBase, art_.inserterArm})
     SDL_SetTextureAlphaMod(t, 255);
   for (SDL_Texture* t : art_.furnace) SDL_SetTextureAlphaMod(t, 255);
 }
@@ -311,10 +314,10 @@ void Renderer::drawProps(const World& w, int x0, int y0, int x1, int y1, int cam
       if (!e || e->x != x || e->y != y) continue;
       const Footprint fp = footprint(e->kind);
       int sx = x * TILE_PX - camX, sy = y * TILE_PX - camY;
-      if (e->kind == E_FURNACE || e->kind == E_ASSEMBLER || e->kind == E_BURNER_DRILL || e->kind == E_CHEST) {
+      if (e->kind == E_FURNACE || e->kind == E_ASSEMBLER || e->kind == E_BURNER_DRILL || e->kind == E_CHEST || e->kind == E_GENERATOR) {
         SDL_Rect d{sx - 4 + 2, sy - 4 + 3, fp.w * TILE_PX + 8, fp.h * TILE_PX + 8}; SDL_RenderCopy(rd_, art_.shadow, nullptr, &d);
       }
-      if (e->working && (e->kind == E_FURNACE || e->kind == E_BURNER_DRILL)) {
+      if (e->working && (e->kind == E_FURNACE || e->kind == E_BURNER_DRILL || e->kind == E_GENERATOR)) {
         int fl = 70 + (int)(30 * std::sin(time_ * 11 + x * 3 + y)) + (int)(rnd() * 16);
         SDL_SetTextureAlphaMod(art_.glow, (Uint8)(e->kind == E_FURNACE ? fl : fl / 3));
         int gs = 96 * fp.w; SDL_Rect d{sx + fp.w * TILE_PX / 2 - gs / 2, sy + fp.h * TILE_PX / 2 - gs / 2, gs, gs}; SDL_RenderCopy(rd_, art_.glow, nullptr, &d);
@@ -342,6 +345,17 @@ void Renderer::drawProps(const World& w, int x0, int y0, int x1, int y1, int cam
       }
     }
     if (y == (int)std::floor(w.player.y)) drawPlayer(w, camX, camY);
+  }
+  // power wires (all pole pairs within reach, with a little sag)
+  SDL_SetRenderDrawBlendMode(rd_, SDL_BLENDMODE_BLEND);
+  for (auto& wr : w.wires()) {
+    const Entity& a = w.entities()[wr.first]; const Entity& b = w.entities()[wr.second];
+    float ax = (a.x + 0.5f) * TILE_PX - camX, ay = (a.y + 0.5f) * TILE_PX - camY - 22, bx = (b.x + 0.5f) * TILE_PX - camX, by = (b.y + 0.5f) * TILE_PX - camY - 22;
+    if (std::max(ax, bx) < -8 || std::min(ax, bx) > SCREEN_W + 8 || std::max(ay, by) < -8 || std::min(ay, by) > SCREEN_H + 8) continue;
+    float len = std::hypot(bx - ax, by - ay), sag = std::min(8.0f, len * 0.06f);
+    SDL_Point pts[7];
+    for (int i = 0; i < 7; i++) { float t = i / 6.0f; pts[i] = {(int)(ax + (bx - ax) * t), (int)(ay + (by - ay) * t + sag * 4 * t * (1 - t))}; }
+    SDL_SetRenderDrawColor(rd_, 24, 20, 18, 220); SDL_RenderDrawLines(rd_, pts, 7);
   }
   // build-reach ring (follow mode only)
   if (v.camMode == CAM_FOLLOW) {
@@ -377,6 +391,11 @@ void Renderer::drawProps(const World& w, int x0, int y0, int x1, int y1, int cam
     } else drawEntity(w, g, sx, sy, 0.62f, true);
     SDL_Color tint = ghostOnEntity_ ? SDL_Color{255, 214, 96, 55} : ok ? SDL_Color{80, 240, 130, 70} : SDL_Color{255, 70, 60, 90};
     fill(sx, sy, gfp.w * TILE_PX, gfp.h * TILE_PX, tint);
+    if (proto(g.kind).power == PW_POLE) {   // supply area + wire reach preview
+      float half = proto(g.kind).supplyHalf; int sz = (int)(half * 2 * TILE_PX);
+      fill(sx + TILE_PX / 2 - sz / 2, sy + TILE_PX / 2 - sz / 2, sz, sz, SDL_Color{110, 200, 255, 38});
+      SDL_SetRenderDrawColor(rd_, 110, 200, 255, 150); SDL_Rect rr{sx + TILE_PX / 2 - sz / 2, sy + TILE_PX / 2 - sz / 2, sz, sz}; SDL_RenderDrawRect(rd_, &rr);
+    }
     // direction arrow (not shown when interacting with an existing building)
     if (!ghostOnEntity_) {
     int cx = sx + gfp.w * 16, cy = sy + gfp.h * 16, ax = dx((Dir)v.rot), ay = dy((Dir)v.rot);
@@ -403,11 +422,11 @@ void Renderer::updateParticles(double dt, const World& w, int x0, int y0, int x1
   for (int y = std::max(0, y0); y <= std::min(w.height() - 1, y1); y++)
     for (int x = std::max(0, x0); x <= std::min(w.width() - 1, x1); x++) {
       const Entity* e = w.entityAt(x, y);
-      if (!e || e->x != x || e->y != y || !e->working || (e->kind != E_FURNACE && e->kind != E_BURNER_DRILL) || parts_.size() >= 480) continue;
+      if (!e || e->x != x || e->y != y || !e->working || (e->kind != E_FURNACE && e->kind != E_BURNER_DRILL && e->kind != E_GENERATOR) || parts_.size() >= 480) continue;
       float rate = e->kind == E_FURNACE ? 7.0f : 5.0f;
       if (rnd() < rate * dt) {
         const float fs = (float)footprint(e->kind).w;
-        float px = x * TILE_PX + (e->kind == E_FURNACE ? 25 : 25.5f) * fs, py = y * TILE_PX + (e->kind == E_FURNACE ? 6 : 8) * fs;
+        float px = x * TILE_PX + (e->kind == E_GENERATOR ? 24 : e->kind == E_FURNACE ? 25 : 25.5f) * fs, py = y * TILE_PX + (e->kind == E_FURNACE ? 6 : 8) * fs;
         parts_.push_back({px + (rnd() - 0.5f) * 2, py, 6 + rnd() * 8, -16 - rnd() * 10, 0, 1.7f + rnd() * 1.2f, 0.5f + rnd() * 0.3f});
       }
     }
@@ -483,7 +502,16 @@ void Renderer::drawInspect(const World& w, const View& v, int x, int y, int ww, 
     case E_CHEST: status = "STORAGE"; sc = {170, 190, 210, 255}; break;
     default: break;
   }
+  if (proto(e->kind).power == PW_CONSUMER && e->status == MS_NO_POWER) { status = "NO POWER"; sc = {230, 70, 60, 255}; }
+  else if (proto(e->kind).power == PW_CONSUMER && e->status == MS_LOW_POWER) { status = "LOW POWER"; sc = {240, 190, 60, 255}; }
   fill(x + 10, ty + 3, 8, 8, sc); text(x + 24, ty, status, 2, sc); ty += 20;
+  if (proto(e->kind).power != PW_NONE) {
+    if (const World::NetInfo* ni = w.netOf(*e)) {
+      std::snprintf(buf, sizeof buf, "GRID %d POLES  %.0f/%.0f KW", ni->poles, ni->demandKW, ni->supplyKW); text(x + 10, ty, buf, 1, dim); ty += 12;
+      std::snprintf(buf, sizeof buf, "SATISFACTION %d%%%s", (int)(ni->satisfaction * 100 + 0.5f), ni->capacityMJ > 0 ? "" : ""); text(x + 10, ty, buf, 1, dim); ty += 12;
+      if (ni->capacityMJ > 0) { std::snprintf(buf, sizeof buf, "STORED %.1f/%.0f MJ", ni->storedMJ, ni->capacityMJ); text(x + 10, ty, buf, 1, dim); ty += 12; }
+    } else if (proto(e->kind).power != PW_POLE) { text(x + 10, ty, "NOT IN ANY POLE AREA", 1, dim); ty += 12; }
+  }
   if (e->kind == E_FURNACE || e->kind == E_ASSEMBLER) {
     float need = e->recipe ? e->recipe->timeSec : 1.0f; float frac = e->progress / (e->kind == E_ASSEMBLER ? need : need);
     fill(x + 10, ty, ww - 20, 7, SDL_Color{30, 38, 50, 255}); fill(x + 10, ty, (int)((ww - 20) * std::min(1.0f, frac)), 7, SDL_Color{90, 200, 255, 255}); ty += 12;

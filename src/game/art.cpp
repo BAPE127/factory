@@ -458,6 +458,27 @@ Canvas chestSprite() {
   c.put(15, 25, C(40, 30, 10)); c.put(16, 25, C(40, 30, 10));
   return c;
 }
+Canvas poleSprite() {   // wooden pole with a cross-arm and two insulators
+  Canvas c(32, 32);
+  c.disc(16, 28, 7, alpha(C(0, 0, 0), 60));
+  c.bevel(14, 6, 4, 22, C(130, 88, 48), C(176, 128, 74), C(78, 50, 26));
+  c.bevel(7, 8, 18, 3, C(120, 80, 44), C(170, 122, 70), C(70, 46, 24));
+  for (int ix : {8, 23}) { c.disc(ix + 0.5f, 7, 1.7f, C(188, 206, 214)); c.disc(ix + 0.5f, 6.6f, 0.8f, C(240, 248, 252)); }
+  c.disc(16, 5, 2.2f, C(150, 108, 60));
+  return c;
+}
+Canvas generatorSprite() {   // combined boiler + engine stand-in: steel casing, chimney, fire window
+  Canvas c(32, 32);
+  c.bevel(2, 9, 28, 21, C(92, 104, 122), C(150, 164, 186), C(46, 54, 68));
+  c.bevel(21, 1, 6, 10, C(120, 98, 86), C(176, 150, 130), C(70, 54, 46));
+  c.rect(21, 1, 6, 2, C(46, 40, 38));
+  c.bevel(5, 14, 11, 10, C(30, 26, 26), C(60, 52, 50), C(14, 12, 12));
+  c.disc(10.5f, 19.5f, 3.6f, C(255, 130, 30)); c.disc(10.5f, 19.8f, 2.2f, C(255, 214, 100));
+  for (int i = 0; i < 4; i++) c.rect(19, 15 + i * 3, 9, 1, C(60, 70, 86));
+  c.rivet(4, 11); c.rivet(27, 11); c.rivet(4, 27); c.rivet(27, 27);
+  c.bevel(18, 24, 10, 4, C(176, 140, 48), C(236, 206, 108), C(110, 84, 24));
+  return c;
+}
 Canvas inserterBaseSprite() {
   Canvas c(20, 20);
   c.disc(10, 10, 8.5f, alpha(C(0, 0, 0), 70));
@@ -547,6 +568,14 @@ Canvas itemIcon(ItemId it, int S) {
       c.rect((int)(3.5f * k), (int)(5.8f * k), (int)(6 * k), (int)(1.6f * k) + 1, C(232, 180, 40)); c.rect((int)(8.6f * k), (int)(4.6f * k), 1, (int)(4 * k), C(190, 196, 208));
       c.blob(4 * k, 6.5f * k, 1.3f * k, 0, 2, C(150, 100, 20), C(236, 186, 50), C(255, 238, 150));
       if (it != I_ITEM_INSERTER) { Col dc = it == I_ITEM_LONG_INSERTER ? C(230, 70, 60) : it == I_ITEM_FAST_INSERTER ? C(70, 140, 235) : C(150, 90, 210); c.disc(8 * k, 2.2f * k, 1.4f * k, dc); }
+      break;
+    case I_ITEM_POLE:
+      c.rect((int)(4.2f * k), (int)(1.5f * k), (int)(1.6f * k) + 1, (int)(7.5f * k), C(150, 104, 58)); c.rect((int)(1.5f * k), (int)(2.5f * k), (int)(7 * k), (int)(1 * k) + 1, C(176, 128, 74));
+      c.disc(2 * k, 2.3f * k, 0.7f * k, C(200, 220, 228)); c.disc(8 * k, 2.3f * k, 0.7f * k, C(200, 220, 228));
+      break;
+    case I_ITEM_GENERATOR:
+      c.bevel((int)(1 * k), (int)(3 * k), (int)(8 * k), (int)(6 * k), C(92, 104, 122), C(150, 164, 186), C(46, 54, 68));
+      c.rect((int)(6.5f * k), (int)(0.8f * k), (int)(2 * k), (int)(3 * k), C(130, 104, 90)); c.disc(3.8f * k, 6 * k, 1.5f * k, C(255, 150, 40));
       break;
     case I_ITEM_CHEST:
       c.bevel((int)(1 * k), (int)(2 * k), (int)(8 * k), (int)(7 * k), C(162, 114, 62), C(212, 160, 96), C(86, 56, 30));
@@ -670,6 +699,8 @@ void Art::build(SDL_Renderer* rd) {
   { Canvas c = assemblerSprite(); assembler = c.tex(rd); }
   { Canvas c = gearSprite(); gear = c.tex(rd); }
   { Canvas c = chestSprite(); chest = c.tex(rd); }
+  { Canvas c = poleSprite(); pole = c.tex(rd); }
+  { Canvas c = generatorSprite(); generator = c.tex(rd); }
   { Canvas c = inserterBaseSprite(); inserterBase = c.tex(rd); }
   { Canvas c = inserterArmSprite(); inserterArm = c.tex(rd); }
   for (int i = 1; i < I_COUNT; i++) {
@@ -706,7 +737,7 @@ void Art::destroy() {
   for (auto& t : beltCurve) kill(t);
   kill(drillBody); kill(drillHead); kill(drillChute);
   for (auto& t : furnace) kill(t);
-  kill(assembler); kill(gear); kill(chest); kill(inserterBase); kill(inserterArm);
+  kill(assembler); kill(gear); kill(chest); kill(pole); kill(generator); kill(inserterBase); kill(inserterArm);
   for (auto& t : itemWorld) kill(t);
   for (auto& t : itemUI) kill(t);
   for (auto& a : player) for (auto& t : a) kill(t);

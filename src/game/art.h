@@ -20,7 +20,7 @@ struct Art {
   SDL_Texture* drillBody = nullptr, *drillHead = nullptr, *drillChute = nullptr;
   SDL_Texture* furnace[4] = {};           // idle, fire0..2
   SDL_Texture* assembler = nullptr, *gear = nullptr;
-  SDL_Texture* chest = nullptr;
+  SDL_Texture* chest = nullptr, *pole = nullptr, *generator = nullptr;
   SDL_Texture* inserterBase = nullptr, *inserterArm = nullptr;
   SDL_Texture* itemWorld[I_COUNT] = {};   // 10x10
   SDL_Texture* itemUI[I_COUNT] = {};      // 20x20

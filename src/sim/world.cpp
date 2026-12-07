@@ -1,5 +1,6 @@
 #include "sim/world.h"
 #include <algorithm>
+#include <cmath>
 
 namespace ff {
 
@@ -15,7 +16,8 @@ static constexpr int MACHINE_INPUT_CAP = 10;
 const char* statusName(MachineStatus s) {
   switch (s) {
     case MS_WORKING: return "WORKING"; case MS_NO_INPUT: return "NO INPUT"; case MS_OUTPUT_FULL: return "OUTPUT FULL";
-    case MS_NO_FUEL: return "NO FUEL"; case MS_NO_RECIPE: return "NO RECIPE"; case MS_NO_ORE: return "NO ORE"; default: return "IDLE";
+    case MS_NO_FUEL: return "NO FUEL"; case MS_NO_RECIPE: return "NO RECIPE"; case MS_NO_ORE: return "NO ORE";
+    case MS_NO_POWER: return "NO POWER"; case MS_LOW_POWER: return "LOW POWER"; default: return "IDLE";
   }
 }
 
@@ -61,6 +63,7 @@ int World::place(EntityKind k, int x, int y, Dir d) {
     ents_[id].sp = 0; ents_[id2].sp = 1;
   }
   beltDirty_ = true;
+  if (proto(k).power != PW_NONE) powerDirty_ = true;
   return id;
 }
 
@@ -82,6 +85,7 @@ bool World::remove(int x, int y) {
     const Entity& en = ents_[id];
     const Footprint fp = footprint(en.kind);
     const int ax = en.x, ay = en.y;
+    if (proto(en.kind).power != PW_NONE) powerDirty_ = true;
     for (int j = 0; j < fp.h; j++) for (int i = 0; i < fp.w; i++) tile(ax + i, ay + j).ent = -1;
     ents_[id].alive = false; ents_[id].kind = E_NONE;
     freeList_.push_back(id);
@@ -280,6 +284,8 @@ bool World::machineAccepts(const Entity& e, ItemId it) const {
   switch (e.kind) {
     case E_BURNER_DRILL:
       return d.fuelMJ > 0 && count(e, it) < FUEL_CAP;
+    case E_GENERATOR:
+      return d.fuelMJ > 0 && count(e, it) < FUEL_CAP * 2;
     case E_FURNACE: {
       if (d.fuelMJ > 0 && count(e, it) < FUEL_CAP && (e.inv[2].n == 0 || e.inv[2].item == it)) return true;
       if (!smeltingFor(it)) return false;
@@ -386,11 +392,15 @@ void World::stepMachines() {
           if (o.n && (o.item != r->out[i].item || o.n + r->out[i].n > itemDef(o.item).stack)) outOk = false;
         }
         if (!haveIn || !outOk) { e.status = outOk ? MS_NO_INPUT : MS_OUTPUT_FULL; continue; }
+        e.demandKJ = proto(e.kind).drawKW * DT;          // wants to start: ask for power
+        if (e.sat <= 0) { e.status = MS_NO_POWER; continue; }
         for (int i = 0; i < r->nIn; i++) { consumed[r->in[i].item] += r->in[i].n; e.inv[i].n -= r->in[i].n; if (!e.inv[i].n) e.inv[i].item = I_NONE; }
         e.progress = 1e-6f;
       }
-      e.working = true; e.status = MS_WORKING;
-      e.progress += DT * ASSEMBLER_SPEED;
+      e.demandKJ = proto(e.kind).drawKW * DT;
+      if (e.sat <= 0) { e.status = MS_NO_POWER; continue; }
+      e.working = true; e.status = e.sat < 0.99f ? MS_LOW_POWER : MS_WORKING;
+      e.progress += DT * ASSEMBLER_SPEED * e.sat;
       if (e.progress >= r->timeSec) {
         e.progress = 0;
         for (int i = 0; i < r->nOut; i++) {
@@ -411,6 +421,13 @@ void World::stepInserters() {
     Entity* src = entityAt(e.x - reach * dx(e.dir), e.y - reach * dy(e.dir));
     Entity* dst = entityAt(e.x + reach * dx(e.dir), e.y + reach * dy(e.dir));
     e.working = e.hand != I_NONE;
+    // electric: runs at the network's satisfaction (fractional speed via an accumulator); idle ones draw nothing
+    if (e.hand != I_NONE || e.ret) e.demandKJ = proto(e.kind).drawKW * DT;
+    if (e.sat <= 0) { e.status = MS_NO_POWER; continue; }
+    e.pacc += e.sat;
+    if (e.pacc < 1.0f) { e.status = MS_LOW_POWER; continue; }
+    e.pacc -= 1.0f;
+    e.status = e.hand != I_NONE ? MS_WORKING : MS_IDLE;
     if (e.ret) { e.ret--; continue; }
     if (e.hand == I_NONE) {
       if (!src || !dst) continue;
@@ -454,8 +471,111 @@ void World::stepInserters() {
   }
 }
 
+// ---------------------------------------------------------------- electricity
+static constexpr float ACC_CAPACITY_KJ = 5000.f;   // accumulator: 5 MJ
+static constexpr float ACC_RATE_KW = 300.f;
+
+void World::rebuildPower() {
+  powerDirty_ = false;
+  nets_.clear(); wires_.clear();
+  for (auto& e : ents_) { e.net = -1; if (proto(e.kind).power == PW_CONSUMER) e.sat = 0; }
+  std::vector<int> poles;
+  for (int id = 0; id < (int)ents_.size(); id++) if (ents_[id].alive && proto(ents_[id].kind).power == PW_POLE) poles.push_back(id);
+  const int n = (int)poles.size();
+  std::vector<int> par(n); for (int i = 0; i < n; i++) par[i] = i;
+  auto find = [&](int i) { while (par[i] != i) { par[i] = par[par[i]]; i = par[i]; } return i; };
+  struct Edge { float d2; int i, j; };
+  std::vector<Edge> edges;
+  for (int i = 0; i < n; i++) for (int j = i + 1; j < n; j++) {
+    const Entity& a = ents_[poles[i]]; const Entity& b = ents_[poles[j]];
+    float reach = std::min(proto(a.kind).wireReach, proto(b.kind).wireReach);
+    float ddx = (float)(a.x - b.x), ddy = (float)(a.y - b.y);
+    if (ddx * ddx + ddy * ddy <= reach * reach) { edges.push_back({ddx * ddx + ddy * ddy, i, j}); int ra = find(i), rb = find(j); if (ra != rb) par[std::max(ra, rb)] = std::min(ra, rb); }
+  }
+  // wires drawn = a minimum spanning forest of the in-reach pairs: same connectivity as the network, far fewer lines
+  std::sort(edges.begin(), edges.end(), [](const Edge& a, const Edge& b) { return a.d2 != b.d2 ? a.d2 < b.d2 : a.i != b.i ? a.i < b.i : a.j < b.j; });
+  std::vector<int> par2(n); for (int i = 0; i < n; i++) par2[i] = i;
+  auto find2 = [&](int i) { while (par2[i] != i) { par2[i] = par2[par2[i]]; i = par2[i]; } return i; };
+  for (auto& ed : edges) { int ra = find2(ed.i), rb = find2(ed.j); if (ra != rb) { par2[ra] = rb; wires_.emplace_back(poles[ed.i], poles[ed.j]); } }
+  std::vector<int> netOfRoot(n, -1);
+  std::vector<int> netOfPole(n);
+  for (int i = 0; i < n; i++) {   // nets are numbered by their lowest pole id: deterministic
+    int r = find(i);
+    if (netOfRoot[r] < 0) { netOfRoot[r] = (int)nets_.size(); nets_.emplace_back(); }
+    netOfPole[i] = netOfRoot[r]; nets_[netOfPole[i]].poles++;
+    ents_[poles[i]].net = (int16_t)netOfPole[i];
+  }
+  for (int i = 0; i < n; i++) {
+    const Entity& p = ents_[poles[i]];
+    const float half = proto(p.kind).supplyHalf, cx = p.x + 0.5f, cy = p.y + 0.5f;
+    int x0 = (int)std::ceil(cx - half - 0.5f), x1 = (int)std::floor(cx + half - 0.5f);
+    int y0 = (int)std::ceil(cy - half - 0.5f), y1 = (int)std::floor(cy + half - 0.5f);
+    for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) {
+      if (!inBounds(x, y)) continue;
+      int id = tile(x, y).ent;
+      if (id < 0) continue;
+      Entity& e = ents_[id];
+      PowerRole r = proto(e.kind).power;
+      if (r == PW_NONE || r == PW_POLE || e.net >= 0) continue;
+      e.net = (int16_t)netOfPole[i];
+      nets_[e.net].members.push_back(id);
+    }
+  }
+}
+
+void World::stepPower() {
+  if (powerDirty_) rebuildPower();
+  if (testFreePower_) {
+    for (auto& e : ents_) if (e.alive && proto(e.kind).power == PW_CONSUMER) { e.sat = 1; e.demandKJ = 0; }
+    return;
+  }
+  for (auto& net : nets_) {
+    double demand = 0, solar = 0, genCap = 0, accStored = 0, accRate = 0, accHead = 0;
+    for (int id : net.members) {
+      Entity& e = ents_[id];
+      switch (proto(e.kind).power) {
+        case PW_CONSUMER: demand += e.demandKJ; e.demandKJ = 0; break;
+        case PW_SOLAR: solar += proto(e.kind).drawKW * DT; break;
+        case PW_GENERATOR:   // available if it holds fuel; fuel is only loaded when energy is actually drawn
+          if (e.fuelMJ > 0 || e.inv[0].n) genCap += proto(e.kind).drawKW * DT;
+          break;
+        case PW_ACCUMULATOR: accStored += e.charge; accRate += ACC_RATE_KW * DT; accHead += ACC_CAPACITY_KJ - e.charge; break;
+        default: break;
+      }
+    }
+    const double supplyCap = solar + genCap;
+    const double dischargeCap = std::min(accRate, accStored);
+    double discharge = demand > supplyCap ? std::min(demand - supplyCap, dischargeCap) : 0;
+    double charge = demand < supplyCap ? std::min({supplyCap - demand, accRate, accHead}) : 0;
+    double avail = supplyCap + discharge;
+    double sat = demand <= 1e-9 ? ((supplyCap + dischargeCap) > 0 ? 1.0 : 0.0) : std::min(1.0, avail / demand);
+    double served = std::min(demand, avail);                       // energy delivered to consumers
+    double genOut = std::max(0.0, std::min(genCap, (served - discharge) + charge - solar));
+    energyGeneratedKJ += genOut;
+    double storedKJ = 0, capKJ = 0;
+    double remCharge = charge, remDis = discharge;
+    for (int id : net.members) {
+      Entity& e = ents_[id];
+      PowerRole r = proto(e.kind).power;
+      if (r == PW_GENERATOR) e.working = genOut > 0 && e.fuelMJ > 0;
+      if (r == PW_GENERATOR && genCap > 0 && genOut > 0 && (e.fuelMJ > 0 || e.inv[0].n)) {
+        if (e.fuelMJ <= 0) { consumed[e.inv[0].item]++; e.fuelMJ += itemDef(e.inv[0].item).fuelMJ; takeFrom(e, e.inv[0].item, 1); }
+        e.fuelMJ -= (float)(genOut * (proto(e.kind).drawKW * DT / genCap) / 1000.0);
+      }
+      else if (r == PW_ACCUMULATOR) {
+        double dc = std::min({(double)ACC_RATE_KW * DT, (double)e.charge, remDis}); e.charge -= (float)dc; remDis -= dc;
+        double ch = std::min({(double)ACC_RATE_KW * DT, (double)(ACC_CAPACITY_KJ - e.charge), remCharge}); e.charge += (float)ch; remCharge -= ch;
+        storedKJ += e.charge; capKJ += ACC_CAPACITY_KJ;
+      } else if (r == PW_CONSUMER) e.sat = (float)sat;
+    }
+    net.demandKW = (float)(demand / DT); net.supplyKW = (float)(supplyCap / DT); net.satisfaction = (float)sat;
+    net.storedMJ = (float)(storedKJ / 1000.0); net.capacityMJ = (float)(capKJ / 1000.0);
+  }
+}
+
 void World::step() {
   stepPlayer();
+  stepPower();
   stepDrills();
   stepInserters();
   stepMachines();
@@ -468,7 +588,7 @@ uint64_t World::checksum() const {
   auto mix = [&](uint64_t v) { h ^= v; h *= 1099511628211ull; };
   for (auto& e : ents_) {
     if (!e.alive) continue;
-    mix(e.kind); mix((uint64_t)e.x << 16 | (uint16_t)e.y); mix(e.mineIdx); mix(e.ug | e.sp << 1 | e.rr[0] << 2 | e.rr[1] << 3);
+    mix(e.kind); mix((uint64_t)e.x << 16 | (uint16_t)e.y); mix(e.mineIdx); mix((uint64_t)(int64_t)(e.fuelMJ * 1000)); mix((uint64_t)(int64_t)(e.charge * 100)); mix((uint64_t)(int64_t)(e.pacc * 1000)); mix(e.ug | e.sp << 1 | e.rr[0] << 2 | e.rr[1] << 3);
     for (int l = 0; l < 2; l++) { mix(l + 77); for (int i = 0; i < e.beltN[l]; i++) mix((uint64_t)e.belt[l][i].item << 16 | (uint16_t)e.belt[l][i].pos); }
     for (int i = 0; i < e.nInv; i++) mix((uint64_t)e.inv[i].item << 16 | e.inv[i].n);
     mix((uint64_t)(e.progress * 1000)); mix(e.hand); mix(e.filter);
