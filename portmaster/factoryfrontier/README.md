@@ -30,3 +30,11 @@ Reach: building 10 tiles (the faint ring), mining 3 tiles. Buildings are consume
 ## Install
 Copy `Factory Frontier.sh` and the `factoryfrontier/` folder into your `ports` folder, or install the zip via PortMaster.
 Needs aarch64, SDL2 and glibc 2.27+ (built with Zig against glibc 2.31 headers). Logs: `factoryfrontier/log.txt`.
+
+## Oil and steam demo site (Phase 5)
+The `--demo` start is still the iron / belt / power scene at the spawn. The Phase 5 showcase is an oil site about 35 tiles
+north-east of the spawn (roughly x 97-122, y 40-60 on the 160x160 map; the minimap shows the way): three pumpjacks on oil spots,
+a pipe trunk to an oil refinery (basic oil processing), petroleum gas into a chemical plant making plastic from coal, and a
+power plant of offshore pump -> boiler -> two steam engines on a small pond. Real oil fields (dark pools) are scattered over the
+map, one about 30 tiles from the spawn. Fluid machines are built from page 3 of the building list; hand-craft them from the
+crafting menu (it scrolls). Not tested on a device.

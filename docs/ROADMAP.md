@@ -91,8 +91,8 @@ Legend: [x] done and tested · [~] written, NOT yet compiled/tested · [ ] not s
       level in pipes, tanks and port collars, inspector shows each fluid box, oil spot tooltip, placement messages
       (NEEDS OIL SPOT / SHORE: WATER BEHIND), hotbar now 29 entries over 3 pages, demo oil site 30 tiles north-east of spawn
       (3 pumpjacks -> refinery -> chemical plant making plastic, powered by pump -> boiler -> 2 engines).
-- Benchmarks (x86 host, -O2, `ff_bench`): factory scenario ~32-33k ticks/s (was ~38.5k before Phase 5: bigger entities and
-  the extra per-tick fluid passes cost ~15 %). Fluid worst case (1,190 pipes + tanks, fluid moving on all 1,219 links
+- Benchmarks (x86 host, -O2, `ff_bench`): factory scenario ~32-33k ticks/s (was ~38.5k before Phase 5, about 15 % slower; the cause
+  was NOT profiled - the larger `Entity` struct and the per-tick fluid loops are the suspects). Fluid worst case (1,190 pipes + tanks, fluid moving on all 1,219 links
   every tick): ~4.1k ticks/s = 69x real time. NOT measured on the device; the 8 passes per tick are the first thing to
   cut (or to skip settled links) if the A523 is too slow.
 - **Honest simplifications / gaps**
@@ -104,6 +104,10 @@ Legend: [x] done and tested · [~] written, NOT yet compiled/tested · [ ] not s
     drop an ingredient (documented in `defs.cpp`). No sulfuric acid, batteries, coal liquefaction, rocket fuel, barrels,
     pumps/valves, fluid wagons, or flamethrower. Advanced oil is not research-gated (research is Phase 8).
   - Oil yield depletion rate is simplified. Water is infinite. Pipes block walking (belts do not).
+  - Fluids are lost on deconstruct and when a machine's recipe changes (no refund, no barrels). The production panel shows items
+    only; fluid totals (`fluidProduced` / `fluidConsumed`) exist in the sim and are tested but are not displayed yet.
+  - Boiler water ports sit on diagonal corners (north of the back tile, south of the front tile), so boilers need a jog pipe
+    to chain water in a straight column. The demo terraforms its oil site (flat grass, pond, three oil spots).
   - A tank nearly empty gives too little pressure to start a 100-unit recipe (levels equalise by fill fraction).
   - Not run on the device. Fluid state is not saved (saves are a later phase).
 ## Phases 6–11
@@ -112,9 +116,11 @@ Legend: [x] done and tested · [~] written, NOT yet compiled/tested · [ ] not s
 
 ## Known limitations / bugs
 - Belts: no in-place tier upgrade (remove and rebuild); lane-drop rules for inserters are our own, not Factorio's.
-- Stone furnaces and burner drills burn fuel (no power); electric drill/furnace come in Phase 4 P3.
-- Inserters ignore stack-size bonuses and only handle 1x1 entities.
-- Entities are 1x1 only; multi-tile footprint needed for real assemblers/drills.
+- Stone furnaces and burner drills burn fuel (no power); the electric drill and electric furnace (Phase 4) do not.
+- Inserters ignore stack-size bonuses. Multi-tile machines (2x2 / 3x3) are supported since Phase 3; fluid machines are square and
+  smaller than Factorio's (see Phase 5).
+- The hand-craft menu used to run off the bottom of the screen (every recipe after about the 17th was unreachable on screen);
+  it now scrolls (fixed in Phase 5).
 
 ## Cross build (aarch64) — verified 2026-12-07 on x86_64 host
 `cmake -S . -B build-arm -DCMAKE_TOOLCHAIN_FILE=cmake/aarch64.cmake -DFF_ARM64_SYSROOT=<sysroot>/usr -DCMAKE_PREFIX_PATH=<sysroot>/usr`

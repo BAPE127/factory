@@ -676,7 +676,8 @@ int main() {
     CHECK(w.entities()[b].ft[0] == F_WATER || w.entities()[b].ft[0] == F_CRUDE);
     CHECK(w.entities()[a].fl[0] + w.entities()[b].fl[0] + w.entities()[c].fl[0] == 160000);
     int other = w.entities()[b].ft[0] == F_WATER ? c : a;
-    CHECK(w.entities()[other].fl[0] == 80000 || w.entities()[other].fl[0] > 0);
+    CHECK(w.entities()[other].fl[0] == 80000);    // the blocked side loses nothing and gains nothing
+    const int win = other == a ? c : a; (void)win;
   }
   { // underground pipe: pairs under other buildings, carries fluid, and the max distance is enforced
     World w(40, 6, 1); w.tile(0, 2).ground = G_WATER; w.place(E_OFFSHORE_PUMP, 1, 2, D_E);
@@ -712,11 +713,11 @@ int main() {
     // boiler burns exactly what the steam is worth: 30 kJ of heat per steam unit (coal is 4 MJ) -- minus what is still stored as steam
     double heatMJ = (double)w.fluidProduced[F_STEAM] / 1000.0 * 0.03;
     CHECK(w.consumed[I_COAL] * 4.0 + 0.001 >= heatMJ && w.consumed[I_COAL] * 4.0 - heatMJ <= 4.001 + 0.001);
-    CHECK(E.status == MS_NO_INPUT || E.status == MS_IDLE || E.working || true);
     // full accumulator + no demand: the boiler backs up and stops burning
     unsigned long long c0 = w.consumed[I_COAL]; double e0 = w.energyGeneratedKJ; w.run(60 * 20);
     CHECK(w.consumed[I_COAL] - c0 == 0 && w.energyGeneratedKJ - e0 < 1);
     CHECK(B.status == MS_OUTPUT_FULL);
+    CHECK(E.status == MS_IDLE && !E.working && E.fl[0] > 0 && E.ft[0] == F_STEAM);   // engine has steam but nothing to power
     // no water: cut the feed and drain the boiler -> it reports NO INPUT and burns nothing
     w.remove(10, 2); w.entities()[bo].fl[0] = 0; w.entities()[bo].ft[0] = F_NONE; w.entities()[acc].charge = 0; unsigned long long c1 = w.consumed[I_COAL];
     w.run(60 * 10);
