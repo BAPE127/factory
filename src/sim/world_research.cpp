@@ -17,7 +17,12 @@ bool World::techAvailable(int i) const {
 
 bool World::startResearch(int i) {
   if (!techAvailable(i)) return false;
-  if (curTech != i) { curTech = i; techProgress = 0; }
+  if (curTech != i) {   // progress is kept per tech; units in flight inside labs are abandoned (their packs are spent)
+    if (techSaved_.size() < techs().size()) techSaved_.resize(techs().size(), 0.f);
+    if (curTech >= 0) techSaved_[curTech] = techProgress;
+    curTech = i; techProgress = techSaved_[i];
+    for (auto& e : ents_) if (e.alive && e.kind == E_LAB) e.progress = 0;
+  }
   return true;
 }
 
@@ -29,6 +34,8 @@ void World::completeTech(int i) {
   techDone_[i] = true;
   if (T[i].bonus == TB_TURRET_DMG) turretBonus_ += T[i].bonusV;
   lastTechDone = i; lastTechTick = tick_;
+  if (techSaved_.size() < T.size()) techSaved_.resize(T.size(), 0.f);
+  techSaved_[i] = 0;
   if (curTech == i) { curTech = -1; techProgress = 0; }
 }
 
@@ -62,7 +69,7 @@ void World::stepModules() {
   const bool refresh = stepModulesNow_ || tick_ % 10 == 0;
   stepModulesNow_ = false;
   if (nBeacons_ > 0) for (auto& b : ents_) if (b.alive && b.kind == E_BEACON) {   // beacons always ask for power, even while empty
-    b.demandKJ = proto(E_BEACON).drawKW * DT * b.modEnergy;
+    b.demandKJ = proto(E_BEACON).drawKW * DT;   // a beacon draws the same power whatever its modules
     b.working = b.sat > 0.5f && (b.inv[0].n || b.inv[1].n);
     b.status = b.sat <= 0 ? MS_NO_POWER : b.working ? MS_WORKING : MS_IDLE;
   }

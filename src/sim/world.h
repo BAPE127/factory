@@ -207,6 +207,7 @@ class World {
   void completeTech(int i);
   int techsDone() const { int n = 0; for (bool b : techDone_) n += b; return n; }
   float turretDamageMul() const { return 1.0f + turretBonus_; }
+  float techProgressOf(int i) const { return i == curTech ? techProgress : i >= 0 && i < (int)techSaved_.size() ? techSaved_[i] : 0.f; }   // progress is kept per tech when you switch
   int lastTechDone = -1; uint64_t lastTechTick = 0;        // for the completion banner
   uint64_t unitsResearched = 0;
   // Effective speed / energy of a machine after its own modules and nearby beacons (valid after stepModules).
@@ -235,7 +236,7 @@ class World {
  private:
   void stepLabs();
   void stepModules();
-  std::vector<bool> techDone_; float turretBonus_ = 0; bool stepModulesNow_ = false; int nLabs_ = 0, nBeacons_ = 0;
+  std::vector<bool> techDone_; std::vector<float> techSaved_; float turretBonus_ = 0; bool stepModulesNow_ = false; int nLabs_ = 0, nBeacons_ = 0;
   void stepCombat();
   void stepPollution();
   void stepNests();

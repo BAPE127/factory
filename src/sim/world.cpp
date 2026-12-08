@@ -704,6 +704,7 @@ uint64_t World::checksum() const {
   for (auto& en : enemies_) { mix((uint64_t)(int64_t)(en.x * 1000)); mix((uint64_t)(int64_t)(en.y * 1000)); mix((uint64_t)(int64_t)(en.hp * 100) ^ (uint64_t)en.state << 40 ^ (uint64_t)en.type << 44); }
   for (float v : pol_) mix((uint64_t)(int64_t)(v * 1000));
   for (size_t i = 0; i < techDone_.size(); i++) if (techDone_[i]) mix(i + 5000);
+  for (size_t i = 0; i < techSaved_.size(); i++) if (techSaved_[i] > 0) mix((uint64_t)(techSaved_[i] * 100) << 8 ^ (i + 7000));
   mix((uint64_t)(int64_t)curTech + 9000); mix((uint64_t)(int64_t)(techProgress * 100));
   mix((uint64_t)(int64_t)(player.health * 100)); mix(kills); mix(structuresLost);
   mix((uint64_t)(int64_t)(player.x * 1000)); mix((uint64_t)(int64_t)(player.y * 1000));

@@ -74,7 +74,7 @@ void Renderer::drawResearch(const World& w, const View& v) {
     }
     if (done) text(x + NW - 18, y + 20, "OK", 1, SDL_Color{150, 230, 170, 255});
     else { std::snprintf(buf, sizeof buf, "%d", T[i].units); text(x + NW - 5 - textW(buf, 1), y + 20, buf, 1, dim); }
-    if (cur) { const float f = std::min(1.0f, w.techProgress / T[i].units); fill(x + 1, y + NH - 4, NW - 2, 3, SDL_Color{20, 22, 28, 255}); fill(x + 1, y + NH - 4, (int)((NW - 2) * f), 3, gold); }
+    if (cur || (!done && w.techProgressOf(i) > 0)) { const float f = std::min(1.0f, w.techProgressOf(i) / T[i].units); fill(x + 1, y + NH - 4, NW - 2, 3, SDL_Color{20, 22, 28, 255}); fill(x + 1, y + NH - 4, (int)((NW - 2) * f), 3, gold); }
   }
   // detail panel
   const int sel = std::clamp(v.techSel, 0, (int)T.size() - 1); const Tech& t = T[sel];

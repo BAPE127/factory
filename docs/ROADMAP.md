@@ -106,7 +106,7 @@ Legend: [x] done and tested · [~] written, NOT yet compiled/tested · [ ] not s
     plant 3x3); machine ports are one fixed layout per machine kind (inputs west, outputs east when facing east).
   - Recipes list at most 3 item ingredients: pumpjack, refinery, chemical plant, accumulator and pipes-for-boiler recipes
     drop an ingredient (documented in `defs.cpp`). No sulfuric acid, batteries, coal liquefaction, rocket fuel, barrels,
-    pumps/valves, fluid wagons, or flamethrower. Advanced oil is not research-gated (research is Phase 8).
+    pumps/valves, fluid wagons, or flamethrower. Advanced oil is gated by research since Phase 8 (the `advanced-oil` tech); it is ungated only when `researchOn` is false.
   - Oil yield depletion rate is simplified. Water is infinite. Pipes block walking (belts do not).
   - Fluids are lost on deconstruct and when a machine's recipe changes (no refund, no barrels). The production panel shows items
     only; fluid totals (`fluidProduced` / `fluidConsumed`) exist in the sim and are tested but are not displayed yet.
@@ -162,7 +162,7 @@ Robotics (the spec's Phase 6) was skipped in favour of trains, as requested, and
 - [x] Art/UI: nest, two crawler types with walk frames, turret with rotating twin barrels and muzzle flash, connected walls, tracers,
       hurt flash, hotbar page 4 (turret, wall), `--skirmish` debug scene (nest + raiding party + turret post next to the demo base).
 - Honest limits: enemies walk straight (no pathfinding; they slide along water and chew obstacles, so a lake can leave them stuck), no
-  expansion parties, no flamethrower / grenades / armour / research upgrades, turret damage has no upgrades, structures are not repaired,
+  expansion parties, no flamethrower / grenades / armour (turret damage upgrades arrived with Phase 8 research), structures are not repaired,
   no sound, no friendly fire, pollution does not harm trees, enemies ignore trains and rails. Balance numbers are untuned guesses (measured on the host: 20 permanently fuelled burner drills near the spawn of the default 1337 map were first raided after about 8 minutes
   by the nearest nest, ~50 tiles away; on an open test strip it took ~4 minutes; medium crawlers need about 40 minutes of sustained heavy
   pollution; the `--demo` base never attracts a raid within an hour; `--stats` prints the totals). Absorption is very sensitive: halving
@@ -181,7 +181,9 @@ did not exist yet, so it is built first as the foundation for "advanced research
 - [x] Modules: speed (+20 % speed, +50 % energy), productivity (+4 % output, -5 % speed, +40 % energy), efficiency (-30 % energy). 2 slots in assemblers, chemical plants, labs.
       Modules go in by hand (A on the machine, F, or X on a pad), or by inserter. Productivity adds a free batch when the bonus accumulates to 1 (items only, not fluids).
 - [x] Beacons (3x3, 480 kW, 2 module slots): transmit 50 % of the speed / energy effect of speed and efficiency modules to machines overlapping the 9x9 area; productivity modules refused.
-      Effects stack additively, no diminishing returns; a beacon with no power transmits nothing.
+      Effects stack additively, no diminishing returns; a beacon with no power transmits nothing; its draw stays 480 kW whatever its modules.
+      Quirk: inserters may drop modules into assemblers / labs / beacons (Factorio does not allow that).
+      Switching research keeps each tech's progress, but a lab's unit in flight is abandoned (its packs stay spent).
 - [x] Advanced military (partial): three turret-damage techs (+20 %, +20 %, +30 % for gun turrets and the pistol), artillery gated behind a research chain.
 - [ ] NOT done: circuit networks (wires, combinators, conditional inserters), nuclear power, refinery modules, electric-furnace modules, tech queue, infinite techs,
       science pack durability / lab-to-lab pack passing, more bonuses (mining productivity, inserter stack size, ...). Research state is not saved (saves are Phase 10).

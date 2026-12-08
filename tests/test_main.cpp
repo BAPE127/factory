@@ -1222,6 +1222,18 @@ int main() {
       p.player.inv.add(I_EFF_MODULE, 1); CHECK(p.playerFitModule(21, 21) && p.entities()[a].inv[5].item == I_EFF_MODULE && p.player.inv.count(I_EFF_MODULE) == 0);
       p.run(20); CHECK(std::fabs(p.entities()[a].modEnergy - 0.7f) < 0.001f);
     }
+    { // switching research keeps each tech's progress and abandons in-flight lab units
+      World w(60, 40, 12); w.researchOn = true; w.testOnlyFreePower(true); w.setPlayerPos(10.5f, 10.5f);
+      int lab = w.place(E_LAB, 20, 10, D_E); World::insertInto(w.entities()[lab], I_RED_SCIENCE, 10);
+      w.completeTech(2);   // military
+      CHECK(w.startResearch(0)); w.run(60 * 25); CHECK(w.techProgress == 2.0f);   // two 10 s units (the third is in flight)
+      CHECK(w.startResearch(1) && w.techProgress == 0 && w.entities()[lab].progress == 0 && w.techProgressOf(0) == 2.0f);
+      CHECK(w.startResearch(0) && w.techProgress == 2.0f);   // back: nothing lost
+      const int lost = 10 - w.entities()[lab].inv[0].n; CHECK(lost == 3);   // the abandoned unit's pack stays spent
+      // a beacon's own energy multiplier (shown in the inspector) does not change what it draws: the draw is fixed at 480 kW (see world_research.cpp)
+      int b = w.place(E_BEACON, 30, 10, D_E); World::insertInto(w.entities()[b], I_SPEED_MODULE, 2); w.run(2);
+      CHECK(w.entities()[b].modEnergy == 2.0f);
+    }
     { // military bonus + determinism
       World a(60, 40, 11), b(60, 40, 11); a.researchOn = b.researchOn = true;
       CHECK(a.turretDamageMul() == 1.0f); a.completeTech(2); a.completeTech(3); CHECK(std::fabs(a.turretDamageMul() - 1.2f) < 1e-6f);
