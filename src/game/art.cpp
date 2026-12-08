@@ -288,6 +288,16 @@ Canvas bushSprite() {
   return c;
 }
 
+// Crude-oil spot: a glossy black pool with a rainbow sheen and a dark stain.
+Canvas oilSprite() {
+  Canvas c(32, 32);
+  c.disc(16.5f, 18.5f, 12.5f, alpha(C(30, 22, 18), 120));
+  c.blob(16, 17, 10.5f, 0.16f, 77, C(10, 8, 14), C(26, 22, 34), C(58, 52, 74), 0.82f, 3);
+  c.blob(12, 13, 2.8f, 0.2f, 5, C(80, 90, 140), C(120, 130, 190), C(200, 210, 250), 0.7f, 2);
+  c.put(21, 21, C(120, 190, 150)); c.put(22, 21, C(180, 120, 190)); c.put(10, 20, C(190, 160, 110));
+  return c;
+}
+
 Canvas boulderSprite() {
   Canvas c(32, 22);
   c.disc(17, 17, 11, alpha(C(0, 0, 0), 70));
@@ -581,6 +591,14 @@ Canvas itemIcon(ItemId it, int S) {
       if (it == I_ITEM_ELECTRIC_FURNACE) { c.rect((int)(1 * k), (int)(7.2f * k), (int)(8 * k), (int)(1.3f * k), C(70, 160, 255)); c.disc(m, m - 0.3f * k, 1.6f * k, C(90, 190, 255)); }
       break;
     case I_ITEM_FAST_BELT: case I_ITEM_EXPRESS_BELT:
+    case I_ITEM_UNDERGROUND:
+      c.rect((int)(0.5f * k), (int)(2.5f * k), (int)(9 * k), (int)(5 * k), C(60, 64, 74)); c.bevel((int)(4 * k), (int)(1.8f * k), (int)(5.4f * k), (int)(6.4f * k), C(96, 90, 84), C(150, 142, 130), C(40, 38, 34));
+      c.line((int)(1.4f * k), (int)(3.4f * k), (int)(2.6f * k), (int)(5 * k), C(226, 186, 52)); c.line((int)(2.6f * k), (int)(5 * k), (int)(1.4f * k), (int)(6.6f * k), C(226, 186, 52));
+      break;
+    case I_ITEM_SPLITTER:
+      c.rect((int)(0.5f * k), (int)(1.6f * k), (int)(9 * k), (int)(2.8f * k), C(60, 64, 74)); c.rect((int)(0.5f * k), (int)(5.6f * k), (int)(9 * k), (int)(2.8f * k), C(60, 64, 74));
+      c.bevel((int)(3.4f * k), (int)(0.8f * k), (int)(3.2f * k), (int)(8.4f * k), C(150, 100, 70), C(210, 160, 120), C(80, 50, 34));
+      break;
     case I_ITEM_BELT:
       c.rect((int)(0.5f * k), (int)(2.5f * k), (int)(9 * k), (int)(5 * k), C(60, 64, 74));
       c.rect((int)(0.5f * k), (int)(2.5f * k), (int)(9 * k), 1, C(150, 158, 172)); c.rect((int)(0.5f * k), (int)(7 * k), (int)(9 * k), 1, C(26, 28, 34));
@@ -617,6 +635,40 @@ Canvas itemIcon(ItemId it, int S) {
       c.bevel((int)(1 * k), (int)(2 * k), (int)(8 * k), (int)(7 * k), C(162, 114, 62), C(212, 160, 96), C(86, 56, 30));
       c.rect((int)(2.6f * k), (int)(2 * k), (int)(1 * k) + 1, (int)(7 * k), C(104, 110, 122)); c.rect((int)(6.4f * k), (int)(2 * k), (int)(1 * k) + 1, (int)(7 * k), C(104, 110, 122));
       c.rect((int)(4.4f * k), (int)(5.5f * k), (int)(1.4f * k) + 1, (int)(1.8f * k), C(230, 190, 70));
+      break;
+    case I_PLASTIC: plate(C(226, 226, 234), C(255, 255, 255), C(150, 154, 170)); break;
+    case I_SULFUR: lump(C(170, 150, 20), C(236, 214, 60), C(255, 250, 150), C(255, 255, 220), 9); break;
+    case I_SOLID_FUEL: plate(C(54, 46, 40), C(120, 96, 76), C(24, 20, 18)); c.put((int)(4 * k), (int)(4 * k), C(255, 150, 40)); c.put((int)(6 * k), (int)(5 * k), C(255, 190, 70)); break;
+    case I_ADV_CIRCUIT: plate(C(176, 56, 52), C(240, 120, 110), C(96, 24, 24)); c.rect((int)(3 * k), (int)(4 * k), (int)(3 * k), (int)(2 * k), C(40, 40, 52)); break;
+    case I_ITEM_PIPE: case I_ITEM_PIPE_UG:
+      c.rect((int)(0.8f * k), (int)(3.4f * k), (int)(8.4f * k), (int)(3.2f * k), C(70, 78, 94)); c.rect((int)(0.8f * k), (int)(3.4f * k), (int)(8.4f * k), (int)(1.2f * k), C(190, 200, 214));
+      c.rect((int)(0.4f * k), (int)(2.6f * k), (int)(1.4f * k), (int)(4.8f * k), C(120, 130, 146));
+      if (it == I_ITEM_PIPE_UG) c.rect((int)(5 * k), (int)(2 * k), (int)(3 * k), (int)(6 * k), C(40, 44, 56));
+      break;
+    case I_ITEM_OFFSHORE_PUMP:
+      c.bevel((int)(2.2f * k), (int)(2.5f * k), (int)(5.6f * k), (int)(6 * k), C(120, 130, 146), C(184, 194, 210), C(62, 70, 86)); c.rect((int)(0.4f * k), (int)(4 * k), (int)(2 * k), (int)(3 * k), C(50, 110, 200)); c.rect((int)(7.8f * k), (int)(4.5f * k), (int)(2 * k), (int)(2 * k), C(90, 150, 240));
+      break;
+    case I_ITEM_TANK:
+      c.bevel((int)(1.2f * k), (int)(1.5f * k), (int)(7.6f * k), (int)(7 * k), C(120, 130, 146), C(190, 200, 216), C(62, 70, 86)); c.rect((int)(3.8f * k), (int)(2.5f * k), (int)(2.4f * k), (int)(5 * k), C(30, 34, 44)); c.rect((int)(3.8f * k), (int)(5 * k), (int)(2.4f * k), (int)(2.5f * k), C(70, 130, 230));
+      break;
+    case I_ITEM_PUMPJACK:
+      c.rect((int)(1 * k), (int)(7 * k), (int)(8 * k), (int)(1.8f * k), C(70, 60, 50)); c.line((int)(3 * k), (int)(7 * k), (int)(5 * k), (int)(3 * k), C(160, 170, 186)); c.line((int)(7 * k), (int)(7 * k), (int)(5 * k), (int)(3 * k), C(160, 170, 186));
+      c.line((int)(1 * k), (int)(2.2f * k), (int)(9 * k), (int)(4 * k), C(240, 160, 40)); c.disc(1.4f * k, 2.4f * k, 1.1f * k, C(240, 200, 70));
+      break;
+    case I_ITEM_BOILER:
+      c.bevel((int)(0.8f * k), (int)(2.5f * k), (int)(8.4f * k), (int)(6 * k), C(112, 72, 62), C(170, 118, 100), C(58, 34, 30)); c.rect((int)(6.5f * k), (int)(0.8f * k), (int)(1.8f * k), (int)(2 * k), C(90, 96, 112)); c.disc(3.2f * k, 6.4f * k, 1.2f * k, C(255, 150, 40));
+      break;
+    case I_ITEM_ENGINE:
+      c.bevel((int)(0.6f * k), (int)(3 * k), (int)(8.8f * k), (int)(4 * k), C(152, 98, 58), C(214, 150, 96), C(84, 52, 30)); c.disc(3.4f * k, 5 * k, 2.2f * k, C(100, 108, 124)); c.disc(3.4f * k, 5 * k, 0.8f * k, C(230, 190, 70)); c.rect((int)(6 * k), (int)(3.6f * k), (int)(2.6f * k), (int)(2.8f * k), C(130, 138, 154));
+      break;
+    case I_ITEM_REFINERY:
+      c.rect((int)(0.8f * k), (int)(7.4f * k), (int)(8.4f * k), (int)(1.6f * k), C(90, 98, 114)); c.bevel((int)(1 * k), (int)(3 * k), (int)(2.4f * k), (int)(4.6f * k), C(176, 184, 198), C(228, 234, 244), C(100, 108, 126));
+      c.bevel((int)(3.8f * k), (int)(1 * k), (int)(2.6f * k), (int)(6.6f * k), C(176, 184, 198), C(228, 234, 244), C(100, 108, 126)); c.bevel((int)(7 * k), (int)(3.6f * k), (int)(2 * k), (int)(4 * k), C(176, 184, 198), C(228, 234, 244), C(100, 108, 126));
+      c.disc(5.1f * k, 0.8f * k, 0.7f * k, C(255, 170, 50));
+      break;
+    case I_ITEM_CHEM_PLANT:
+      c.bevel((int)(0.8f * k), (int)(1.2f * k), (int)(8.4f * k), (int)(7.8f * k), C(56, 116, 112), C(110, 176, 168), C(28, 66, 64)); c.rect((int)(1.8f * k), (int)(2.2f * k), (int)(2.8f * k), (int)(3.6f * k), C(24, 30, 36)); c.rect((int)(5.4f * k), (int)(2.2f * k), (int)(2.8f * k), (int)(3.6f * k), C(24, 30, 36));
+      c.rect((int)(2 * k), (int)(4 * k), (int)(2.4f * k), (int)(1.6f * k), C(150, 90, 200)); c.rect((int)(5.6f * k), (int)(4.4f * k), (int)(2.4f * k), (int)(1.2f * k), C(210, 150, 40));
       break;
     case I_ITEM_ASSEMBLER:
       c.bevel((int)(0.8f * k), (int)(1 * k), (int)(8.4f * k), (int)(8 * k), C(76, 102, 134), C(136, 166, 200), C(40, 56, 80));
@@ -726,6 +778,7 @@ void Art::build(SDL_Renderer* rd) {
   for (int i = 0; i < 3; i++) { Canvas c = treeSprite(i); tree[i] = c.tex(rd); }
   { Canvas c = bushSprite(); bush = c.tex(rd); }
   { Canvas c = boulderSprite(); boulder = c.tex(rd); }
+  { Canvas c = oilSprite(); oil = c.tex(rd); }
   for (int i = 0; i < 2; i++) { Canvas c = flowerSprite(i); flowers[i] = c.tex(rd); }
   for (int f = 0; f < 16; f++) { Canvas s = genBeltStraight(f), q = genBeltCurve(f); beltStraight[f] = s.tex(rd); beltCurve[f] = q.tex(rd); }
   { Canvas c = genDrillBody(); drillBody = c.tex(rd); }
@@ -769,7 +822,7 @@ void Art::destroy() {
   kill(shore);
   for (auto& a : ore) for (auto& b : a) for (auto& t : b) kill(t);
   for (auto& t : tree) kill(t);
-  kill(bush); kill(boulder);
+  kill(bush); kill(boulder); kill(oil);
   for (auto& t : flowers) kill(t);
   for (auto& t : beltStraight) kill(t);
   for (auto& t : beltCurve) kill(t);

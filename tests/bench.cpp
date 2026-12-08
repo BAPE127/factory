@@ -1,4 +1,4 @@
-// Tick-rate benchmark: 2000 belts + 200 (electric) inserters + chests on a real pole/generator grid, steady state.
+// Tick-rate benchmarks. (1) factory: 2000 belts + 200 (electric) inserters + chests on a real pole/generator grid, steady state.
 // Since Phase 4 inserters need power, so this no longer builds against pre-power revisions.   usage: ff_bench [ticks]
 #include "sim/world.h"
 #include <chrono>
@@ -30,4 +30,25 @@ int main(int argc, char** argv) {
   for (auto& e : w.entities()) if (e.alive && e.kind == E_CHEST && e.x == 3 + belts) moved += World::count(e, I_IRON_PLATE);
   printf("%d inserters, %d unpowered, %ld plates delivered to end chests\n", ins, unpowered, moved);
   printf("%d ticks in %.3f s = %.0f ticks/s (%.1fx real time)  checksum %llx\n", ticks, s, ticks / s, ticks / s / 60.0, (unsigned long long)w.checksum());
+  // (2) fluids: 1200 pipes in a serpentine + 40 storage tanks (1M units of capacity) fed by one offshore pump,
+  // so fluid is moving on every link for the whole run (worst case: a settled network is cheap).
+  {
+    World f(64, 48, 1);
+    f.tile(0, 0).ground = G_WATER; f.place(E_OFFSHORE_PUMP, 1, 0, D_E);
+    int placed = 0, tanks = 0;
+    for (int row = 0; row < 40; row += 2) {
+      for (int x = 0; x < 60; x++) { int xx = (row / 2) % 2 == 0 ? 2 + x : 61 - x; if (f.place(E_PIPE, xx, row, D_E) >= 0) placed++; }
+      int ex = (row / 2) % 2 == 0 ? 61 : 2;
+      if (row + 1 < 40) { f.place(E_PIPE, ex, row + 1, D_E); placed++; }
+      if ((row / 2) % 2 == 0 && f.place(E_TANK, 30, row + 1 < 40 ? row + 1 : row, D_E) >= 0) tanks++;   // overlaps pipe rows: ignored when blocked
+    }
+    for (int i = 0; i < 40; i++) if (f.place(E_TANK, 6 + (i % 12) * 4, 41 + (i / 12) * 0, D_E) >= 0) tanks++;
+    f.run(3000);
+    auto g0 = std::chrono::steady_clock::now();
+    f.run(ticks);
+    double fs = std::chrono::duration<double>(std::chrono::steady_clock::now() - g0).count();
+    long long moving = 0; for (auto& e : f.entities()) if (e.alive && e.kind == E_PIPE && e.fl[0] > 0 && e.fl[0] < 100000) moving++;
+    printf("fluids: %d pipes, %d tanks, %zu links, %lld pipes part-filled; %d ticks in %.3f s = %.0f ticks/s (%.1fx real time)\n",
+           placed, tanks, f.fluidLinks().size(), moving, ticks, fs, ticks / fs, ticks / fs / 60.0);
+  }
 }

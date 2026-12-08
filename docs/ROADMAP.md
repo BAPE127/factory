@@ -54,7 +54,7 @@ Legend: [x] done and tested · [~] written, NOT yet compiled/tested · [ ] not s
       (13-46 kW) and assemblers (75 kW) now need power and run at the grid's satisfaction. Fuel burn follows energy
       delivered (tested); an idle grid burns nothing. Wires drawn as a minimum spanning forest.
       Bootstrap path (decision: no burner inserter): hand-craft a generator and poles, fuel it by hand. Tested.
-      Simplifications: one combined generator replaces boiler + steam engine until fluids; idle machines draw 0
+      Simplifications: one combined generator replaces boiler + steam engine until Phase 5 (it is kept as the "compact generator"); idle machines draw 0
       (Factorio has a small idle drain); power state uses floats (fine on one platform; fixed-point if cross-platform
       replays are ever needed). `testOnlyFreePower()` exists for legacy sim tests; the game never calls it.
 - [x] P2 solar panel (3x3, 42 kW flat average - NO day/night cycle yet) and accumulator (2x2, 5 MJ, 300 kW limit):
@@ -69,8 +69,45 @@ Legend: [x] done and tested · [~] written, NOT yet compiled/tested · [ ] not s
       ~38.5-39k ticks/s (about 650x real time), checksum stable. The pre-power numbers (67k -> 43k, see S6) came from
       a bench without power, so they are not directly comparable and the bench no longer builds against old revisions.
       Still NOT measured on the TrimUI's A523.
-## Phases 5–11
-- [ ] Not started: fluids/oil, trains, robots/blueprints, enemies/pollution/military,
+## Phase 5 — Fluids and oil
+- [x] F0 fluid engine (`src/sim/world_fluid.cpp`): every fluid entity has up to 5 integer fluid boxes (milli-units, one fluid
+      type each). Boxes link where two ports face each other (pipes connect to a machine only at its real ports; ports rotate
+      with the machine). Per tick, 8 relaxation passes move fluid across each link toward equal FILL FRACTION, scaled by link
+      count so a box can never be overdrawn/overfilled; boxes accept only their own fluid so mixed networks block instead of
+      mixing. Conservation is tested every tick (pump -> pipes -> tank drift == 0). Pipe, underground pipe (pairs under
+      anything, max 10 tiles), storage tank (25,000), offshore pump (needs water directly behind it, 1,200/s).
+- [x] F1 steam power: boiler (2x2, 1.8 MW of fuel -> 60 steam/s from 6 water/s, back-pressure stops the burn) and steam engine
+      (3x3, 900 kW from 30 steam/s; 1 steam = 30 kJ). Engines only draw steam for energy actually delivered. Tested:
+      steam made / water used / fuel burned / energy generated all reconcile. The combined "COMPACT GENERATOR" from Phase 4
+      stays as the early-game option.
+- [x] F2 oil: crude-oil spots in worldgen (fields of 4-6 spots, 100-300 % yield; one guaranteed 26-34 tiles from spawn),
+      pumpjack (3x3, 90 kW, 10 units/s at 100 %, needs an oil spot under its middle tile, loses 1 % yield per 3,000 units
+      pumped down to 20 %), oil refinery (3x3, 420 kW; basic oil processing 100 crude -> 45 petroleum, advanced oil
+      processing 100 crude + 50 water -> 25 heavy + 45 light + 55 petroleum, 5 s), chemical plant (3x3, 210 kW; plastic,
+      sulfur, lubricant, solid fuel x2, heavy/light cracking) and fluid ports on the assembler (lubricant -> express belt).
+      Plastic, sulfur, solid fuel (12 MJ) and advanced circuit are new items. A (interact) cycles a machine's recipes;
+      changing a recipe discards the fluid inside the machine. A recipe's ports open/close with it.
+- [x] F3 game: pipe/machine art drawn in a rotating native frame (no new textures except the oil spot), fluid colours + fill
+      level in pipes, tanks and port collars, inspector shows each fluid box, oil spot tooltip, placement messages
+      (NEEDS OIL SPOT / SHORE: WATER BEHIND), hotbar now 29 entries over 3 pages, demo oil site 30 tiles north-east of spawn
+      (3 pumpjacks -> refinery -> chemical plant making plastic, powered by pump -> boiler -> 2 engines).
+- Benchmarks (x86 host, -O2, `ff_bench`): factory scenario ~32-33k ticks/s (was ~38.5k before Phase 5: bigger entities and
+  the extra per-tick fluid passes cost ~15 %). Fluid worst case (1,190 pipes + tanks, fluid moving on all 1,219 links
+  every tick): ~4.1k ticks/s = 69x real time. NOT measured on the device; the 8 passes per tick are the first thing to
+  cut (or to skip settled links) if the A523 is too slow.
+- **Honest simplifications / gaps**
+  - The flow solver is NOT Factorio's: long pipes fill slowly (80 pipes ~30 s for the first 2,000 units; undergrounds
+    shortcut that), throughput numbers differ, and no temperatures (steam is always 165 C, no 500 C turbines).
+  - Fluid machine footprints are square and smaller than the real ones (refinery 3x3 not 5x5, engine 3x3 not 3x5, chemical
+    plant 3x3); machine ports are one fixed layout per machine kind (inputs west, outputs east when facing east).
+  - Recipes list at most 3 item ingredients: pumpjack, refinery, chemical plant, accumulator and pipes-for-boiler recipes
+    drop an ingredient (documented in `defs.cpp`). No sulfuric acid, batteries, coal liquefaction, rocket fuel, barrels,
+    pumps/valves, fluid wagons, or flamethrower. Advanced oil is not research-gated (research is Phase 8).
+  - Oil yield depletion rate is simplified. Water is infinite. Pipes block walking (belts do not).
+  - A tank nearly empty gives too little pressure to start a 100-unit recipe (levels equalise by fill fraction).
+  - Not run on the device. Fluid state is not saved (saves are a later phase).
+## Phases 6–11
+- [ ] Not started: trains, robots/blueprints, enemies/pollution/military,
       circuits, modules, nuclear, research tree, rocket, saves, audio, art, packaging, device QA.
 
 ## Known limitations / bugs

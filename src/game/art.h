@@ -14,6 +14,7 @@ struct Art {
   SDL_Texture* tree[3] = {};
   SDL_Texture* bush = nullptr;
   SDL_Texture* boulder = nullptr;
+  SDL_Texture* oil = nullptr;             // crude-oil spot on the ground
   SDL_Texture* flowers[2] = {};
   SDL_Texture* beltStraight[16] = {};     // scroll phase 0..15 (px), flow towards +x
   SDL_Texture* beltCurve[16] = {};        // enters W edge, exits S edge

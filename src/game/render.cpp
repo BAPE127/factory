@@ -13,8 +13,9 @@ const Hotbar kHotbar[] = {
   {E_LONG_INSERTER}, {E_FAST_INSERTER}, {E_FILTER_INSERTER},
   {E_POLE}, {E_GENERATOR}, {E_SOLAR}, {E_ACCUMULATOR},
   {E_MEDIUM_POLE}, {E_ELECTRIC_DRILL}, {E_ELECTRIC_FURNACE},
+  {E_PIPE}, {E_PIPE_UG}, {E_OFFSHORE_PUMP}, {E_TANK}, {E_PUMPJACK}, {E_BOILER}, {E_STEAM_ENGINE}, {E_REFINERY}, {E_CHEM_PLANT},
 };
-const int kHotbarCount = 20;
+const int kHotbarCount = 29;
 const int kHotbarPage = 10;
 
 static const char* kDirName[4] = {"EAST", "SOUTH", "WEST", "NORTH"};
@@ -242,6 +243,7 @@ void Renderer::drawEntity(const World& w, const Entity& e, int ox, int oy, float
     SDL_Point cs; if (c) cs = {(int)(c->x * S), (int)(c->y * S)};
     SDL_RenderCopyEx(rd_, t, nullptr, &d, ang, c ? &cs : nullptr, SDL_FLIP_NONE);
   };
+  if (fluidDef(e.kind) && e.kind != E_ASSEMBLER) { drawFluidEntity(w, e, ox, oy, alpha, ghost, S); return; }
   switch (e.kind) {
     case E_BURNER_DRILL: {
       A(art_.drillBody); A(art_.drillHead); A(art_.drillChute);
@@ -267,7 +269,8 @@ void Renderer::drawEntity(const World& w, const Entity& e, int ox, int oy, float
       if (!ghost) {
         SDL_Color led = e.working ? SDL_Color{90, 235, 120, 255} : e.recipe ? SDL_Color{240, 190, 60, 255} : SDL_Color{230, 70, 60, 255};
         fill(ox + (int)(25 * S), oy + (int)(23 * S), (int)(3 * S), (int)(2 * S), led);
-        if (e.recipe) { SDL_Rect d{ox + (int)(4 * S), oy + (int)(14 * S), (int)(10 * S), (int)(10 * S)}; SDL_RenderCopy(rd_, art_.itemWorld[e.recipe->out[0].item], nullptr, &d); }
+        if (e.recipe && e.recipe->nOut) { SDL_Rect d{ox + (int)(4 * S), oy + (int)(14 * S), (int)(10 * S), (int)(10 * S)}; SDL_RenderCopy(rd_, art_.itemWorld[e.recipe->out[0].item], nullptr, &d); }
+        drawFluidPorts(w, e, ox, oy, alpha, ghost, S);
       }
     } break;
     case E_CHEST: A(art_.chest); B(art_.chest, 0, 0); A(art_.chest); break;
@@ -336,11 +339,13 @@ void Renderer::drawProps(const World& w, int x0, int y0, int x1, int y1, int cam
   // glow + shadows first (once per entity, at its anchor tile)
   for (int y = y0; y <= y1; y++)
     for (int x = x0; x <= x1; x++) {
+      const Tile& ot = w.tile(x, y);
+      if (ot.oil && ot.ent < 0) { SDL_Rect d{x * TILE_PX - camX, y * TILE_PX - camY, TILE_PX, TILE_PX}; SDL_RenderCopy(rd_, art_.oil, nullptr, &d); }
       const Entity* e = w.entityAt(x, y);
       if (!e || e->x != x || e->y != y) continue;
       const Footprint fp = footprint(e->kind);
       int sx = x * TILE_PX - camX, sy = y * TILE_PX - camY;
-      if (isFurnace(e->kind) || e->kind == E_ASSEMBLER || isDrill(e->kind) || e->kind == E_CHEST || e->kind == E_GENERATOR || e->kind == E_SOLAR || e->kind == E_ACCUMULATOR) {
+      if (isFurnace(e->kind) || isCrafter(e->kind) || isDrill(e->kind) || e->kind == E_CHEST || e->kind == E_GENERATOR || e->kind == E_SOLAR || e->kind == E_ACCUMULATOR || e->kind == E_TANK || e->kind == E_PUMPJACK || e->kind == E_BOILER || e->kind == E_STEAM_ENGINE || e->kind == E_OFFSHORE_PUMP) {
         SDL_Rect d{sx - 4 + 2, sy - 4 + 3, fp.w * TILE_PX + 8, fp.h * TILE_PX + 8}; SDL_RenderCopy(rd_, art_.shadow, nullptr, &d);
       }
       if (e->working && (e->kind == E_FURNACE || e->kind == E_BURNER_DRILL || e->kind == E_GENERATOR)) {
@@ -508,7 +513,8 @@ void Renderer::drawInspect(const World& w, const View& v, int x, int y, int ww, 
       SDL_Rect d{x + 10, ty, 20, 20}; SDL_RenderCopy(rd_, art_.itemUI[t.ore], nullptr, &d);
       std::snprintf(buf, sizeof buf, "%s", itemDef(t.ore).name); text(x + 36, ty + 3, buf, 2, gold); ty += 24;
       std::snprintf(buf, sizeof buf, "%u REMAINING", t.oreAmount); text(x + 10, ty, buf, 2, dim);
-    } else if (t.deco >= DECO_TREE_A && t.deco <= DECO_TREE_C) text(x + 10, ty, "TREE", 2, dim);
+    } else if (t.oil) { text(x + 10, ty, "CRUDE OIL", 2, gold); ty += 20; std::snprintf(buf, sizeof buf, "YIELD %d%%  10/S AT 100%%", t.oil); text(x + 10, ty, buf, 1, dim); }
+    else if (t.deco >= DECO_TREE_A && t.deco <= DECO_TREE_C) text(x + 10, ty, "TREE", 2, dim);
     else text(x + 10, ty, "NO RESOURCES", 2, dim);
     return;
   }
@@ -516,6 +522,7 @@ void Renderer::drawInspect(const World& w, const View& v, int x, int y, int ww, 
   const char* status = "IDLE"; SDL_Color sc{240, 190, 60, 255};
   switch (e->kind) {
     case E_BURNER_DRILL: case E_FURNACE: case E_ASSEMBLER: case E_ELECTRIC_DRILL: case E_ELECTRIC_FURNACE:
+    case E_PUMPJACK: case E_BOILER: case E_OFFSHORE_PUMP: case E_STEAM_ENGINE: case E_REFINERY: case E_CHEM_PLANT:
       status = statusName(e->status);
       sc = e->status == MS_WORKING ? SDL_Color{90, 235, 120, 255}
          : (e->status == MS_NO_FUEL || e->status == MS_NO_ORE || e->status == MS_NO_RECIPE || e->status == MS_NO_POWER) ? SDL_Color{230, 70, 60, 255} : SDL_Color{240, 190, 60, 255};
@@ -538,7 +545,19 @@ void Renderer::drawInspect(const World& w, const View& v, int x, int y, int ww, 
       if (ni->capacityMJ > 0) { std::snprintf(buf, sizeof buf, "STORED %.1f/%.0f MJ", ni->storedMJ, ni->capacityMJ); text(x + 10, ty, buf, 1, dim); ty += 12; }
     } else if (proto(e->kind).power != PW_POLE) { text(x + 10, ty, "NOT IN ANY POLE AREA", 1, dim); ty += 12; }
   }
-  if (isFurnace(e->kind) || e->kind == E_ASSEMBLER) {
+  if (isCrafter(e->kind) && e->recipe) { text(x + 10, ty, e->recipe->name, 1, gold); ty += 12; }
+  else if (isCrafter(e->kind)) { text(x + 10, ty, "NO RECIPE - PRESS A", 1, gold); ty += 12; }
+  if (e->kind == E_PUMPJACK) { std::snprintf(buf, sizeof buf, "OIL SPOT %d%%", w.tile(e->x + 1, e->y + 1).oil); text(x + 10, ty, buf, 1, dim); ty += 12; }
+  if (const FluidDef* fd = fluidDef(e->kind)) {
+    for (int b = 0; b < fd->nBox; b++) {
+      int cap = w.fluidCap(*e, b); if (cap <= 0 && !e->fl[b]) continue;
+      FluidId ff = e->ft[b] ? (FluidId)e->ft[b] : w.fluidFilter(*e, b);
+      std::snprintf(buf, sizeof buf, "%s %d/%d", ff ? fluidInfo(ff).name : "EMPTY", e->fl[b] / 1000, cap / 1000);
+      uint32_t c = fluidInfo(ff).rgb; fill(x + 10, ty + 1, 8, 7, ff ? SDL_Color{(Uint8)(c >> 16), (Uint8)(c >> 8), (Uint8)c, 255} : SDL_Color{60, 66, 80, 255});
+      text(x + 24, ty, buf, 1, white); ty += 12;
+    }
+  }
+  if (isFurnace(e->kind) || isCrafter(e->kind)) {
     float need = e->recipe ? e->recipe->timeSec : 1.0f; float frac = e->progress / (e->kind == E_ASSEMBLER ? need : need);
     fill(x + 10, ty, ww - 20, 7, SDL_Color{30, 38, 50, 255}); fill(x + 10, ty, (int)((ww - 20) * std::min(1.0f, frac)), 7, SDL_Color{90, 200, 255, 255}); ty += 12;
   }
@@ -755,16 +774,18 @@ void Renderer::drawCraft(const World& w, const View& v) {
   const Player& p = w.player;
   const auto& hr = handRecipes();
   const int rowH = 40, n = (int)hr.size();
-  int pw = 700, ph = 46 + n * rowH + 66, px = 40, py = 64;
+  const int vis = std::min(n, 12);                                   // rows on screen; the list scrolls to follow the selection
+  const int first = std::clamp(v.uiSel - vis / 2, 0, n - vis);
+  int pw = 700, ph = 46 + vis * rowH + 66, px = 40, py = 48;
   fill(0, 0, SCREEN_W, SCREEN_H, SDL_Color{0, 0, 0, 110});
   panel(px, py, pw, ph);
   text(px + 12, py + 10, "HAND CRAFTING", 2, SDL_Color{255, 214, 96, 255});
   char buf[96];
   std::snprintf(buf, sizeof buf, "QUEUE %d / %d", p.queueN, Player::QUEUE_MAX);
   text(px + pw - 12 - textW(buf, 2), py + 10, buf, 2, SDL_Color{150, 168, 188, 255});
-  for (int i = 0; i < n; i++) {
+  for (int i = first; i < first + vis; i++) {
     const Recipe& r = *hr[i];
-    int ry = py + 36 + i * rowH; bool sel = i == v.uiSel, can = p.canCraft(r);
+    int ry = py + 36 + (i - first) * rowH; bool sel = i == v.uiSel, can = p.canCraft(r);
     fill(px + 6, ry, pw - 12, rowH - 4, sel ? SDL_Color{58, 70, 90, 255} : SDL_Color{24, 30, 40, 255});
     if (sel) { SDL_SetRenderDrawColor(rd_, 255, 214, 96, 255); SDL_Rect rr{px + 6, ry, pw - 12, rowH - 4}; SDL_RenderDrawRect(rd_, &rr); }
     SDL_Rect d{px + 12, ry + 6, 24, 24}; SDL_RenderCopy(rd_, art_.itemUI[r.out[0].item], nullptr, &d);
@@ -780,7 +801,11 @@ void Renderer::drawCraft(const World& w, const View& v) {
       SDL_Rect ic{ix, ry + 8, 20, 20}; SDL_RenderCopy(rd_, art_.itemUI[r.in[k].item], nullptr, &ic); ix -= 12;
     }
   }
-  int fy = py + 36 + n * rowH + 4;
+  if (n > vis) {   // scroll indicator: position in the list, with arrows when more rows hide above / below
+    char sb[40]; std::snprintf(sb, sizeof sb, "%c %d/%d %c", first > 0 ? '^' : ' ', std::clamp(v.uiSel, 0, n - 1) + 1, n, first + vis < n ? 'v' : ' ');
+    text(px + pw / 2 - textW(sb, 2) / 2, py + 10, sb, 2, SDL_Color{255, 214, 96, 255});
+  }
+  int fy = py + 36 + vis * rowH + 4;
   if (p.queueN) {
     float frac = p.queue[0].t / p.queue[0].r->timeSec;
     fill(px + 12, fy, pw - 24, 8, SDL_Color{30, 38, 50, 255}); fill(px + 12, fy, (int)((pw - 24) * std::min(1.0f, frac)), 8, SDL_Color{90, 200, 255, 255});
@@ -865,7 +890,7 @@ void Renderer::frame(const World& w, const View& v, double dt) {
     if (ghostOnEntity_) { lab = "A INTERACT"; lc = SDL_Color{255, 214, 96, 255}; }
     else switch (ghostStatus_) {
       case World::PLACE_OUT_OF_REACH: lab = "TOO FAR"; break; case World::PLACE_NO_ITEM: lab = "NONE LEFT"; break;
-      case World::PLACE_NEEDS_ORE: lab = "NEEDS ORE"; break; case World::PLACE_BLOCKED: lab = "BLOCKED"; break;
+      case World::PLACE_NEEDS_ORE: lab = "NEEDS ORE"; break; case World::PLACE_NEEDS_OIL: lab = "NEEDS OIL SPOT"; break; case World::PLACE_NEEDS_WATER: lab = "SHORE: WATER BEHIND"; break; case World::PLACE_BLOCKED: lab = "BLOCKED"; break;
       case World::PLACE_BY_PLAYER: lab = "MOVE AWAY"; break; default: break; }
     if (lab) { int sx = (int)((ghostX_ * TILE_PX - camX) * z + 16 * z) - textW(lab, 2) / 2, sy = (int)((ghostY_ * TILE_PX - camY) * z) - 22; fill(sx - 4, sy - 3, textW(lab, 2) + 8, 20, SDL_Color{12, 14, 20, 200}); text(sx, sy, lab, 2, lc); }
   }

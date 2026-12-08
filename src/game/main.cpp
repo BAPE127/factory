@@ -19,6 +19,7 @@
 using namespace ff;
 
 static void buildBeltShowcase(World& world, int cx, int cy);
+static void buildOilSite(World& world, int fx, int fy);
 static void buildDemo(World& world, int icx, int icy) {
   // Three mining -> smelting lines on the iron patch next to the spawn point (2x2 drills and furnaces).
   int x0 = icx - 14;
@@ -39,6 +40,7 @@ static void buildDemo(World& world, int icx, int icy) {
   for (int y = icy - 8; y < icy + 3; y++) world.place(E_FAST_BELT, x0 + 9, y, D_S);   // fast collector belt (side-loaded onto its west lane)
   world.place(E_CHEST, x0 + 9, icy + 3, D_S);
   buildBeltShowcase(world, icx - 14, icy + 10);
+  buildOilSite(world, icx + 18, icy - 34);
   {  // the real electric grid that runs every inserter and the assembler: two fuelled generators and a pole chain
     for (int r = 0; r < 3; r++) { int y = icy - 8 + r * 3; world.place(E_POLE, x0 + 4, y + 1, D_E); world.place(E_POLE, x0 + 7, y + 1, D_E); }
     world.place(E_POLE, x0 + 10, icy - 7, D_E);
@@ -64,6 +66,40 @@ static void buildDemo(World& world, int icx, int icy) {
   }
 }
 
+// Phase 5 showcase, built in the demo only: three pumpjacks on oil spots -> pipes -> refinery (basic oil processing)
+// -> petroleum -> chemical plant (plastic from coal + petroleum) -> chest, powered by offshore pump -> boiler -> two
+// steam engines. The demo terraforms the site (flat grass, a small pond, three oil spots); a real game finds fields via worldgen.
+static void buildOilSite(World& world, int fx, int fy) {
+  for (int y = fy - 9; y <= fy + 17; y++) for (int x = fx - 4; x <= fx + 24; x++) {
+    if (!world.inBounds(x, y)) continue;
+    Tile& t = world.tile(x, y); t.ground = G_GRASS; t.deco = DECO_NONE; t.ore = I_NONE; t.oreAmount = 0; t.oil = 0;
+  }
+  for (int y = fy - 6; y <= fy - 4; y++) for (int x = fx + 4; x <= fx + 6; x++) world.tile(x, y).ground = G_WATER;   // pond for the pump
+  const int yields[3] = {220, 150, 100};
+  for (int k = 0; k < 3; k++) {
+    world.tile(fx, fy + k * 5).oil = (uint16_t)yields[k];
+    world.place(E_PUMPJACK, fx - 1, fy + k * 5 - 1, D_E);
+  }
+  for (int y = fy; y <= fy + 10; y++) world.place(E_PIPE, fx + 2, y, D_E);                       // collector column beside the three outlets
+  for (int x = fx + 3; x <= fx + 7; x++) world.place(E_PIPE, x, fy + 8, D_E);                    // trunk to the refinery's crude input
+  int rf = world.place(E_REFINERY, fx + 8, fy + 8, D_E);
+  if (rf >= 0) world.setRecipe(world.entities()[rf], recipeByName("basic-oil-processing"));
+  for (int x = fx + 11; x <= fx + 13; x++) world.place(E_PIPE, x, fy + 10, D_E);                 // petroleum gas -> plant
+  int cp = world.place(E_CHEM_PLANT, fx + 14, fy + 10, D_E);
+  if (cp >= 0) world.setRecipe(world.entities()[cp], recipeByName("plastic-bar"));
+  int cc = world.place(E_CHEST, fx + 14, fy + 14, D_E); if (cc >= 0) world.entities()[cc].inv[0] = {I_COAL, 100};
+  world.place(E_INSERTER, fx + 14, fy + 13, D_N);
+  world.place(E_INSERTER, fx + 16, fy + 13, D_S); world.place(E_CHEST, fx + 16, fy + 14, D_E);
+  // power: pump -> boiler -> two engines (1.8 MW boiler, 2 x 0.9 MW engines)
+  world.place(E_OFFSHORE_PUMP, fx + 7, fy - 5, D_E);
+  world.place(E_PIPE, fx + 8, fy - 5, D_E); world.place(E_PIPE, fx + 9, fy - 5, D_E);
+  int bo = world.place(E_BOILER, fx + 9, fy - 4, D_E); if (bo >= 0) world.entities()[bo].inv[0] = {I_COAL, 50};
+  world.place(E_PIPE, fx + 11, fy - 4, D_E);
+  world.place(E_STEAM_ENGINE, fx + 12, fy - 5, D_E); world.place(E_STEAM_ENGINE, fx + 15, fy - 5, D_E);
+  for (auto pr : {std::pair<int, int>{fx + 4, fy + 2}, {fx + 4, fy + 9}, {fx + 9, fy + 7}, {fx + 13, fy + 12}, {fx + 13, fy - 2}, {fx + 9, fy + 1}})
+    world.place(E_MEDIUM_POLE, pr.first, pr.second, D_E);
+}
+
 static void buildBeltShowcase(World& world, int cx, int cy) {
   // underground hop and a splitter on a short belt run, fed by a chest of plates via inserters
   int y = cy;
@@ -84,7 +120,7 @@ static float deadzone(int raw) {
 
 int main(int argc, char** argv) {
   bool demo = false; const char* shotPath = nullptr; double warm = 0; float zoom = 1.0f; unsigned long seed = 1337; int shotFrames = 90;
-  float optSpawnX = -1, optSpawnY = -1; int optUi = 0, optSel = 0; bool optMine = false, optFree = false; float optCurX = 3, optCurY = 0, optWalkX = 0, optWalkY = 0;
+  float optSpawnX = -1, optSpawnY = -1; int optUi = 0, optSel = 0, optUiSel = 0; bool optMine = false, optFree = false; float optCurX = 3, optCurY = 0, optWalkX = 0, optWalkY = 0;
   for (int i = 1; i < argc; i++) {
     if (!std::strcmp(argv[i], "--demo")) demo = true;
     else if (!std::strcmp(argv[i], "--shot") && i + 1 < argc) { shotPath = argv[++i]; demo = true; }
@@ -95,6 +131,7 @@ int main(int argc, char** argv) {
     else if (!std::strcmp(argv[i], "--ui") && i + 1 < argc) optUi = std::atoi(argv[++i]);
     else if (!std::strcmp(argv[i], "--spawn") && i + 2 < argc) { optSpawnX = (float)std::atof(argv[++i]); optSpawnY = (float)std::atof(argv[++i]); }
     else if (!std::strcmp(argv[i], "--mine")) optMine = true;
+    else if (!std::strcmp(argv[i], "--uisel") && i + 1 < argc) optUiSel = std::atoi(argv[++i]);   // debug: preselect a menu row
     else if (!std::strcmp(argv[i], "--sel") && i + 1 < argc) optSel = std::atoi(argv[++i]);   // debug: preselect a hotbar entry
     else if (!std::strcmp(argv[i], "--free")) optFree = true;
     else if (!std::strcmp(argv[i], "--cursor") && i + 2 < argc) { optCurX = (float)std::atof(argv[++i]); optCurY = (float)std::atof(argv[++i]); }
@@ -140,7 +177,7 @@ int main(int argc, char** argv) {
     if (bx >= 0) { optCurX = bx + 0.5f - world.player.x; optCurY = by + 0.5f - world.player.y; }
   }
   View view; view.sel = std::clamp(optSel, 0, kHotbarCount - 1);
-  view.zoom = zoom; view.ui = optUi; view.camMode = optFree ? CAM_FREE : CAM_FOLLOW;
+  view.zoom = zoom; view.ui = optUi; view.uiSel = optUiSel; view.camMode = optFree ? CAM_FREE : CAM_FOLLOW;
   float curOffX = optCurX, curOffY = optCurY;           // cursor offset from the engineer (follow mode)
   float freeX = world.player.x * TILE_PX, freeY = world.player.y * TILE_PX;  // free-camera centre (px)
   if (optFree) { freeX += optCurX * TILE_PX; freeY += optCurY * TILE_PX; }

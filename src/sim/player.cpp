@@ -37,6 +37,8 @@ void Player::giveStarterKit(bool rich) {
     inv.add(I_ITEM_LONG_INSERTER, 4); inv.add(I_ITEM_FAST_INSERTER, 4); inv.add(I_ITEM_FILTER_INSERTER, 2);
     inv.add(I_ITEM_POLE, 20); inv.add(I_ITEM_GENERATOR, 2); inv.add(I_ITEM_SOLAR, 4); inv.add(I_ITEM_ACCUMULATOR, 4);
     inv.add(I_ITEM_MEDIUM_POLE, 10); inv.add(I_ITEM_ELECTRIC_DRILL, 4); inv.add(I_ITEM_ELECTRIC_FURNACE, 2);
+    inv.add(I_ITEM_PIPE, 100); inv.add(I_ITEM_PIPE_UG, 10); inv.add(I_ITEM_OFFSHORE_PUMP, 2); inv.add(I_ITEM_TANK, 4); inv.add(I_ITEM_PUMPJACK, 3);
+    inv.add(I_ITEM_BOILER, 4); inv.add(I_ITEM_ENGINE, 8); inv.add(I_ITEM_REFINERY, 2); inv.add(I_ITEM_CHEM_PLANT, 4);
     inv.add(I_COAL, 100); inv.add(I_IRON_PLATE, 200); inv.add(I_COPPER_PLATE, 100); inv.add(I_STONE, 50); inv.add(I_WOOD, 20);
   } else {  // Factorio-like humble start
     inv.add(I_ITEM_DRILL, 1); inv.add(I_ITEM_FURNACE, 1); inv.add(I_COAL, 10); inv.add(I_WOOD, 4);

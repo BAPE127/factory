@@ -67,6 +67,8 @@ class Renderer {
   void drawBelts(const World& w, int x0, int y0, int x1, int y1, int camX, int camY);
   // sc = art scale (0 = the footprint width, so machines fill their whole footprint; 1 = fit one tile, for icons)
   void drawEntity(const World& w, const Entity& e, int ox, int oy, float alpha, bool ghost, float sc = 0);
+  void drawFluidEntity(const World& w, const Entity& e, int ox, int oy, float alpha, bool ghost, float S);
+  void drawFluidPorts(const World& w, const Entity& e, int ox, int oy, float alpha, bool ghost, float S);
   void drawProps(const World& w, int x0, int y0, int x1, int y1, int camX, int camY, const View& v);
   void updateParticles(double dt, const World& w, int x0, int y0, int x1, int y1, int camX, int camY);
   void drawHud(const World& w, const View& v, int camX, int camY);

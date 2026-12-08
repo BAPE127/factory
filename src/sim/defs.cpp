@@ -25,8 +25,8 @@ static const ItemDef kItems[I_COUNT] = {
 static_assert(sizeof(kItems) / sizeof(kItems[0]) == I_COUNT, "kItems must have one row per ItemId");
 
 static const FluidInfo kFluids[F_COUNT] = {
-  {"none", 0x000000}, {"water", 0x3f76e4}, {"crude-oil", 0x2b2233}, {"heavy-oil", 0x8a4a1c},
-  {"light-oil", 0xd29a2a}, {"petroleum-gas", 0x9a5fc0}, {"lubricant", 0x4a8a3a}, {"steam", 0xdde4ea},
+  {"none", 0x000000}, {"water", 0x3f76e4}, {"crude-oil", 0x54405e}, {"heavy-oil", 0x8a4a1c},
+  {"light-oil", 0xd29a2a}, {"petroleum-gas", 0xcf7fe0}, {"lubricant", 0x4a8a3a}, {"steam", 0xdde4ea},
 };
 const FluidInfo& fluidInfo(FluidId f) { return kFluids[f]; }
 const ItemDef& itemDef(ItemId id) { return kItems[id]; }
