@@ -4,6 +4,8 @@
 #include "sim/defs.h"
 #include "sim/player.h"
 #include <cstdint>
+#include <deque>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -41,6 +43,7 @@ struct Entity {
   // accumulator for inserters; charge = accumulator stored energy (kJ).
   int16_t net = -1; float sat = 0, demandKJ = 0, pacc = 0, charge = 0;
   uint8_t mineIdx = 0;                   // drill: next footprint tile to mine from
+  uint8_t station = 1;                   // train stop: station number 1..8 (trains visit stations in number order)
   ItemId filter = I_NONE;                // filter inserter: the only item it moves (none = idle)
   uint8_t ug = 0, sp = 0, rr[2] = {0, 0}; int32_t link = -1;
   // Fluids (see world_fluid.cpp): up to 5 fluid boxes; fl = milli-units held, ft = FluidId held (F_NONE when empty).
@@ -64,6 +67,26 @@ struct Entity {
 // Shape of a belt tile, derived from its neighbours (shared by simulation and renderer).
 // A belt with no belt feeding it from behind but one feeding it from a side is a curve.
 struct BeltGeo { bool curve = false; bool flip = false; int rot = 0; int feeder = -1; /* side index of curve feeder */ };
+
+// ---- trains (see world_train.cpp). Rails are 1x1 tile entities that join every adjacent rail; a train is a rigid chain of
+// 2-tile-long cars that follows the rail graph. A TrainStep is one tile of the path: entered while heading `hin`, left
+// heading `hout` (255 = dead end). Straight steps are 1 tile long, a 90 degree turn inside one tile is a 0.785-tile arc.
+struct TrainStep { int16_t x, y; uint8_t hin, hout; };
+enum TrainMode : uint8_t { TM_MANUAL = 0, TM_TIME, TM_FULL, TM_EMPTY, TM_IDLE, TM_COUNT };   // what a train at a station waits for
+enum TrainState : uint8_t { TS_STOPPED = 0, TS_RUNNING, TS_DOCKED, TS_BLOCKED, TS_NO_PATH, TS_NO_FUEL };
+const char* trainModeName(uint8_t m);
+const char* trainStateName(uint8_t s);
+struct Train {
+  int id = 0;
+  std::vector<Entity> cars;             // [0] leads; E_LOCOMOTIVE or E_CARGO_WAGON (inventory + fuel live in the Entity)
+  std::vector<TrainStep> trail;         // trail[0] = tile of the head point, older tiles behind it
+  float headOff = 0;                    // tiles travelled inside trail[0]
+  float speed = 0;                      // tiles per tick, always >= 0 along the heading
+  uint8_t mode = TM_MANUAL, state = TS_STOPPED;
+  int target = 0, lastStation = 0;      // station number being driven to / last one reached
+  int dwell = 0, idle = 0, retry = 0; uint32_t cargoSig = 0;
+};
+struct CarPose { float x = 0, y = 0, ang = 0; };   // tile units; ang in radians, 0 = east, clockwise on screen
 
 enum Ground : uint8_t { G_GRASS = 0, G_DARK_GRASS, G_DIRT, G_SAND, G_WATER, G_ROCK, G_COUNT };
 enum Deco : uint8_t { DECO_NONE = 0, DECO_TREE_A, DECO_TREE_B, DECO_TREE_C, DECO_BUSH, DECO_BOULDER, DECO_FLOWERS };
@@ -95,7 +118,7 @@ class World {
   // ---- engineer (player) ----
   Player player;
   PlayerInput input;                                  // set by the front end before each step()
-  enum PlaceStatus { PLACE_OK, PLACE_OUT_OF_REACH, PLACE_BLOCKED, PLACE_NO_ITEM, PLACE_NEEDS_ORE, PLACE_BY_PLAYER, PLACE_NEEDS_OIL, PLACE_NEEDS_WATER };
+  enum PlaceStatus { PLACE_OK, PLACE_OUT_OF_REACH, PLACE_BLOCKED, PLACE_NO_ITEM, PLACE_NEEDS_ORE, PLACE_BY_PLAYER, PLACE_NEEDS_OIL, PLACE_NEEDS_WATER, PLACE_NEEDS_TRACK };
   PlaceStatus placeStatus(EntityKind k, int x, int y, Dir d = D_E) const;
   bool playerPlace(EntityKind k, int x, int y, Dir d);   // consumes the building item from the inventory
   bool playerRemove(int x, int y);                       // deconstruct: item + contents back to the inventory
@@ -127,6 +150,21 @@ class World {
   uint64_t consumed[I_COUNT] = {};
   double energyGeneratedKJ = 0;   // total electrical energy produced by generators (fuel burned follows this)
 
+  // ---- trains ----
+  const std::vector<Train>& trains() const { return trains_; }
+  std::vector<Train>& trains() { return trains_; }
+  bool railAt(int x, int y) const { const Entity* e = entityAt(x, y); return e && isRail(e->kind); }
+  uint8_t railMask(int x, int y) const;                   // bit d set if the tile toward Dir d is also a rail
+  CarPose carPose(const Train& t, int car) const;
+  // nearest car whose body covers tile (x,y); null if none. Optionally reports its train / car index.
+  Entity* carAt(int x, int y, int* trainIdx = nullptr, int* carIdx = nullptr);
+  const Entity* carAt(int x, int y, int* trainIdx = nullptr, int* carIdx = nullptr) const { return const_cast<World*>(this)->carAt(x, y, trainIdx, carIdx); }
+  bool trainOnTile(int x, int y) const { return inBounds(x, y) && trainOcc_.size() == tiles_.size() && trainOcc_[y * w_ + x] >= 0; }
+  int placeCar(EntityKind k, int x, int y, Dir d);        // locomotive: on a rail, head at the tile centre; wagon: couples to the nearest train's tail. -1 if refused
+  void setTrainMode(Train& t, uint8_t mode);
+  uint64_t trainOverlaps = 0;                              // times two trains covered the same tile (should stay 0; tested)
+  double trainFuelMJ = 0, trainTiles = 0;                  // lifetime stats
+
   // ---- fluids ----
   struct PortPos { int ix, iy, ox, oy; uint8_t box; };   // inner tile (inside the footprint) and the outside tile it faces
   struct FluidLink { int a, ba, b, bb; };                 // two fluid boxes that exchange fluid
@@ -148,6 +186,18 @@ class World {
 
  private:
   void stepPlayer();
+  void stepTrains();
+  bool planCar(EntityKind k, int x, int y, Dir d, Train* out, int* joinIdx) const;
+  int trainExit(int x, int y, int hin, int target) const;
+  const std::vector<int16_t>& stationField(int station) const;
+  void extendTail(Train& t, float need, bool& ok) const;
+  void rebuildTrainOcc();
+  void reverseTrain(Train& t) const;
+  void trimTrail(Train& t) const;
+  bool leaveCondition(const Train& t) const;
+  int nextStation(int after) const;
+  void advanceHead(Train& t, float ds);
+  Entity* targetAt(int x, int y);                         // building at a tile, or a docked train car standing on that rail
   void rebuildFluids();
   void stepFluidMachines();   // pumps, pumpjacks, boilers
   void stepFluidFlow();       // pipes, tanks and ports equalise
@@ -168,6 +218,9 @@ class World {
   std::vector<int> freeList_;
   std::vector<int> beltOrder_; bool beltDirty_ = true;
   std::vector<std::pair<int, int>> wires_;
+  std::vector<Train> trains_; std::vector<int16_t> trainOcc_; int nextTrainId_ = 1;
+  struct StationField { uint32_t version = 0; std::vector<int16_t> d; };
+  mutable std::unordered_map<int, StationField> fields_; uint32_t railVersion_ = 1;
   std::vector<FluidLink> flinks_; std::vector<uint8_t> fdeg_; std::vector<int32_t> fdelta_; bool fluidDirty_ = true;
   std::vector<NetInfo> nets_; bool powerDirty_ = true, testFreePower_ = false;
 };

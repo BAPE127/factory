@@ -875,6 +875,133 @@ int main() {
     CHECK(total >= 6 && near >= 3 && !bad);
     World w2(256, 256, 11); w2.generate(); CHECK(w.checksum() == w2.checksum());
   }
+
+  // ================================================================ Phase 6: trains
+  auto railLine = [](World& w, int x0, int y0, int x1, int y1) {
+    for (int y = std::min(y0, y1); y <= std::max(y0, y1); y++) for (int x = std::min(x0, x1); x <= std::max(x0, x1); x++) if (!w.entityAt(x, y)) w.place(E_RAIL, x, y, D_E);
+  };
+  auto railLoop = [&](World& w, int x0, int y0, int x1, int y1) { railLine(w, x0, y0, x1, y0); railLine(w, x0, y1, x1, y1); railLine(w, x0, y0, x0, y1); railLine(w, x1, y0, x1, y1); };
+  auto stopAt = [](World& w, int x, int y, int id) { w.remove(x, y); int s = w.place(E_TRAIN_STOP, x, y, D_E); w.entities()[s].station = (uint8_t)id; return s; };
+  auto makeTrain = [](World& w, int x, int y, Dir d, int wagons, uint8_t mode, int coal) {
+    w.placeCar(E_LOCOMOTIVE, x, y, d);
+    for (int i = 0; i < wagons; i++) w.placeCar(E_CARGO_WAGON, x, y, d);
+    Train& t = w.trains().back(); t.cars[0].inv[0] = {I_COAL, (uint16_t)coal};
+    w.setTrainMode(t, mode); return (int)w.trains().size() - 1;
+  };
+  { // rail graph basics + a train that visits two stations in order, stopping exactly on the stop tile
+    World w(30, 10, 1); w.testOnlyFreePower(true); railLoop(w, 1, 1, 21, 8);
+    stopAt(w, 11, 1, 1); stopAt(w, 11, 8, 2);
+    CHECK(w.railMask(5, 1) == ((1u << D_E) | (1u << D_W)) && w.railMask(1, 1) == ((1u << D_E) | (1u << D_S)));
+    makeTrain(w, 6, 1, D_E, 2, TM_TIME, 5);
+    std::vector<int> seq; int prevState = -1; float vmax = 0; int dockTicks = 0; bool exact = true; std::vector<int> docks;
+    for (int tk = 0; tk < 60 * 120; tk++) {
+      w.step(); const Train& t = w.trains()[0]; vmax = std::max(vmax, t.speed);
+      if (t.state == TS_DOCKED) dockTicks++;
+      if (t.state == TS_DOCKED && prevState != TS_DOCKED) {
+        seq.push_back(t.lastStation);
+        const Entity* se = w.entityAt(t.trail[0].x, t.trail[0].y);
+        if (!se || se->kind != E_TRAIN_STOP || se->station != t.lastStation || std::fabs(t.headOff - 0.5f) > 1e-3f || t.speed != 0) exact = false;
+      }
+      if (prevState == TS_DOCKED && t.state != TS_DOCKED) docks.push_back(dockTicks), dockTicks = 0;
+      prevState = t.state;
+    }
+    printf("train loop: stations visited in 120 s:"); for (int s : seq) printf(" %d", s); printf("  vmax %.1f tiles/s, fuel burned %.1f MJ\n", vmax * 60, w.trainFuelMJ);
+    CHECK(seq.size() >= 4 && seq[0] == 1 && seq[1] == 2 && seq[2] == 1 && seq[3] == 2);
+    CHECK(exact);
+    CHECK(vmax <= 0.2f + 1e-6f && vmax > 0.1f);   // 20-tile hops: it never reaches the 12 tiles/s cap, but must not exceed it
+    for (int d : docks) CHECK(d >= 300);                                            // waited the full 5 s
+    CHECK(w.trainOverlaps == 0);
+    CHECK(w.consumed[I_COAL] >= 1 && w.trainFuelMJ > 1 && w.trainFuelMJ <= w.consumed[I_COAL] * 4.0 + 0.01);   // burned fuel was consumed fuel
+  }
+  { // cargo: chest -> inserter -> wagon at station 1, wagon -> inserter -> chest at station 2; everything is conserved
+    World w(30, 12, 1); w.testOnlyFreePower(true); railLoop(w, 1, 3, 21, 8);
+    stopAt(w, 11, 3, 1); stopAt(w, 11, 8, 2);
+    int c1 = w.place(E_CHEST, 7, 1, D_E); w.entities()[c1].inv[0] = {I_IRON_PLATE, 40};
+    w.place(E_INSERTER, 7, 2, D_S);                                                 // chest (7,1) -> wagon on (7,3)
+    int c2 = w.place(E_CHEST, 14, 10, D_E);
+    w.place(E_INSERTER, 14, 9, D_S);                                                // wagon on (14,8) -> chest (14,10)
+    makeTrain(w, 6, 3, D_E, 2, TM_IDLE, 5);
+    w.run(60 * 300);
+    int plates = World::count(w.entities()[c2], I_IRON_PLATE);
+    int inWagons = 0; for (auto& c : w.trains()[0].cars) inWagons += World::count(c, I_IRON_PLATE);
+    int hands = 0; for (auto& e : w.entities()) if (e.alive && isInserter(e.kind) && e.hand == I_IRON_PLATE) hands++;
+    printf("cargo run: %d plates delivered, %d still in wagons, %d in chest 1, %d in hands\n", plates, inWagons, World::count(w.entities()[c1], I_IRON_PLATE), hands);
+    CHECK(plates == 40 && World::count(w.entities()[c1], I_IRON_PLATE) == 0 && inWagons == 0 && hands == 0);
+    CHECK(w.trainOverlaps == 0);
+  }
+  { // no fuel -> no movement; fuel it and it goes (burns exactly what it uses)
+    World w(30, 10, 1); railLoop(w, 1, 1, 21, 8); stopAt(w, 11, 1, 1);
+    int ti = makeTrain(w, 6, 1, D_E, 1, TM_TIME, 0);
+    w.run(600); CHECK(w.trains()[ti].speed == 0 && w.trains()[ti].headOff == 0.5f && w.trains()[ti].state == TS_NO_FUEL);
+    w.trains()[ti].cars[0].inv[0] = {I_COAL, 3}; w.run(60 * 20);
+    CHECK(w.trains()[ti].lastStation == 1 && w.trains()[ti].state == TS_DOCKED);
+    CHECK(w.consumed[I_COAL] >= 1);
+  }
+  { // two trains on one loop never share a tile; the one behind waits at the station
+    World w(30, 10, 1); w.testOnlyFreePower(true); railLoop(w, 1, 1, 25, 8); stopAt(w, 13, 1, 1); stopAt(w, 13, 8, 2);
+    makeTrain(w, 8, 1, D_E, 1, TM_TIME, 5);
+    // second train further back on the same loop (placed on the bottom run heading west)
+    makeTrain(w, 20, 8, D_W, 1, TM_TIME, 5);
+    int docked[2] = {0, 0}; int blocked = 0;
+    for (int tk = 0; tk < 60 * 180; tk++) { w.step(); for (int i = 0; i < 2; i++) { if (w.trains()[i].state == TS_DOCKED) docked[i]++; if (w.trains()[i].state == TS_BLOCKED) blocked++; } }
+    printf("two trains: docked ticks %d / %d, blocked ticks %d, overlaps %llu\n", docked[0], docked[1], blocked, (unsigned long long)w.trainOverlaps);
+    CHECK(w.trainOverlaps == 0 && docked[0] > 0 && docked[1] > 0);
+  }
+  { // dead ends: the train reverses to reach a station behind it, and shuttles
+    World w(40, 4, 1); w.testOnlyFreePower(true); railLine(w, 1, 1, 34, 1); stopAt(w, 4, 1, 1); stopAt(w, 30, 1, 2);
+    makeTrain(w, 12, 1, D_E, 2, TM_TIME, 5);
+    std::vector<int> seq; int prev = -1; bool exact = true;
+    for (int tk = 0; tk < 60 * 150; tk++) {
+      w.step(); const Train& t = w.trains()[0];
+      if (t.state == TS_DOCKED && prev != TS_DOCKED) { seq.push_back(t.lastStation); const Entity* se = w.entityAt(t.trail[0].x, t.trail[0].y); if (!se || se->kind != E_TRAIN_STOP || se->station != t.lastStation || std::fabs(t.headOff - 0.5f) > 1e-3f) exact = false; }
+      prev = t.state;
+    }
+    printf("shuttle on a dead-end line:"); for (int s : seq) printf(" %d", s); printf("\n");
+    CHECK(seq.size() >= 4 && seq[0] == 1 && seq[1] == 2 && seq[2] == 1 && seq[3] == 2 && exact);
+  }
+  { // junction routing: a Y chooses the branch that leads to the target station
+    World w(40, 12, 1); w.testOnlyFreePower(true);
+    railLine(w, 1, 8, 10, 8); railLine(w, 10, 2, 10, 8); railLine(w, 10, 2, 22, 2); railLine(w, 11, 8, 22, 8);
+    stopAt(w, 20, 2, 1); stopAt(w, 20, 8, 2);
+    makeTrain(w, 6, 8, D_E, 1, TM_TIME, 5);
+    std::vector<int> seq; int prev = -1;
+    for (int tk = 0; tk < 60 * 120; tk++) { w.step(); const Train& t = w.trains()[0]; if (t.state == TS_DOCKED && prev != TS_DOCKED) seq.push_back(t.lastStation); prev = t.state; }
+    printf("Y junction:"); for (int s : seq) printf(" %d", s); printf("\n");
+    CHECK(seq.size() >= 4 && seq[0] == 1 && seq[1] == 2 && seq[2] == 1 && seq[3] == 2);
+  }
+  { // player rules: placement, coupling, removal, interaction
+    World w(40, 8, 1); w.setPlayerPos(14.5f, 5.5f); railLine(w, 5, 2, 30, 2); stopAt(w, 20, 2, 1);
+    w.player.inv.add(I_ITEM_LOCOMOTIVE, 2); w.player.inv.add(I_ITEM_WAGON, 3); w.player.inv.add(I_COAL, 20); w.player.inv.add(I_ITEM_RAIL, 5);
+    CHECK(w.placeStatus(E_LOCOMOTIVE, 14, 4, D_E) == World::PLACE_NEEDS_TRACK);                 // no rail there
+    CHECK(w.placeStatus(E_LOCOMOTIVE, 6, 2, D_E) == World::PLACE_NEEDS_TRACK);                  // not enough track behind
+    CHECK(w.placeStatus(E_CARGO_WAGON, 14, 2, D_E) == World::PLACE_NEEDS_TRACK);                // no train to join
+    CHECK(w.placeStatus(E_LOCOMOTIVE, 14, 2, D_E) == World::PLACE_OK && w.playerPlace(E_LOCOMOTIVE, 14, 2, D_E));
+    CHECK(w.trains().size() == 1 && w.player.inv.count(I_ITEM_LOCOMOTIVE) == 1);
+    CHECK(w.placeStatus(E_LOCOMOTIVE, 14, 2, D_E) == World::PLACE_NEEDS_TRACK);                 // occupied by the first train
+    CHECK(w.playerPlace(E_CARGO_WAGON, 14, 2, D_E) && w.trains()[0].cars.size() == 2 && w.trains()[0].cars[1].kind == E_CARGO_WAGON);
+    CHECK(w.playerPlace(E_CARGO_WAGON, 14, 2, D_E) && w.trains()[0].cars.size() == 3);
+    CHECK(!w.playerRemove(14, 2) && w.player.msg == M_TRAIN_TAIL);                               // rail under a train
+    const CarPose p0 = w.carPose(w.trains()[0], 0);
+    CHECK(std::fabs(p0.x - 13.5f) < 0.05f && std::fabs(p0.y - 2.5f) < 0.05f);                  // lead car centred 1 tile behind the head
+    // fuel the locomotive, then cycle its mode
+    CHECK(w.playerInteract(13, 2) && w.trains()[0].cars[0].inv[0].n == 5 && w.trains()[0].mode == TM_MANUAL);
+    CHECK(w.playerInteract(13, 2) && w.trains()[0].mode == TM_TIME);                              // full: A cycles the mode
+    w.setTrainMode(w.trains()[0], TM_MANUAL);
+    // wagon contents can be looted; a middle car cannot be removed, the tail can
+    World::insertInto(w.trains()[0].cars[2], I_IRON_PLATE, 30);
+    CHECK(!w.playerRemove(w.carPose(w.trains()[0], 1).x, w.carPose(w.trains()[0], 1).y));
+    int tx = (int)w.carPose(w.trains()[0], 2).x, ty = (int)w.carPose(w.trains()[0], 2).y;
+    CHECK(w.playerRemove(tx, ty) && w.trains()[0].cars.size() == 2 && w.player.inv.count(I_IRON_PLATE) == 30 && w.player.inv.count(I_ITEM_WAGON) == 2);
+    // train stop number cycles; rails can be removed once the train is gone
+    CHECK(w.playerInteract(20, 2) && w.entityAt(20, 2)->station == 2);
+    CHECK(w.playerRemove((int)w.carPose(w.trains()[0], 1).x, (int)w.carPose(w.trains()[0], 1).y) && w.playerRemove((int)w.carPose(w.trains()[0], 0).x, (int)w.carPose(w.trains()[0], 0).y) && w.trains().empty());
+    CHECK(w.playerRemove(14, 2) && w.entityAt(14, 2) == nullptr);
+  }
+  { // trains are deterministic
+    auto build = [&](World& w) { w.testOnlyFreePower(true); railLoop(w, 1, 1, 21, 8); stopAt(w, 11, 1, 1); stopAt(w, 11, 8, 2); makeTrain(w, 6, 1, D_E, 2, TM_TIME, 5); makeTrain(w, 16, 8, D_W, 1, TM_TIME, 5); };
+    World a(30, 10, 5), b(30, 10, 5); build(a); build(b); a.run(20000); b.run(20000);
+    CHECK(a.checksum() == b.checksum() && a.trains()[0].headOff == b.trains()[0].headOff);
+  }
   printf(fails ? "TESTS FAILED\n" : "ALL TESTS PASSED\n");
   return fails;
 }

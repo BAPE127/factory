@@ -21,6 +21,7 @@ static const ItemDef kItems[I_COUNT] = {
   {"medium-electric-pole", 50, 0}, {"electric-mining-drill", 50, 0}, {"electric-furnace", 50, 0},
   {"pipe", 100, 0}, {"pipe-to-ground", 50, 0}, {"offshore-pump", 20, 0}, {"storage-tank", 50, 0}, {"pumpjack", 20, 0},
   {"boiler", 50, 0}, {"steam-engine", 10, 0}, {"oil-refinery", 10, 0}, {"chemical-plant", 10, 0},
+  {"rail", 100, 0}, {"train-stop", 10, 0}, {"locomotive", 5, 0}, {"cargo-wagon", 5, 0},
 };
 static_assert(sizeof(kItems) / sizeof(kItems[0]) == I_COUNT, "kItems must have one row per ItemId");
 
@@ -86,6 +87,11 @@ static const Recipe kRecipeTable[] = {
   // refinery recipes: outputs are always heavy -> box 2, light -> box 3, petroleum gas -> box 4
   {"basic-oil-processing", 5.0f, {}, 0, {}, 0, false, RC_REFINE, {{F_CRUDE,100,0}}, 1, {{F_PETROLEUM,45,4}}, 1},
   {"advanced-oil-processing", 5.0f, {}, 0, {}, 0, false, RC_REFINE, {{F_CRUDE,100,0},{F_WATER,50,1}}, 2, {{F_HEAVY,25,2},{F_LIGHT,45,3},{F_PETROLEUM,55,4}}, 3},
+  // ---- Phase 6: trains (simplified: no iron sticks / engine units)
+  {"rail", 0.5f, {{I_STONE,1},{I_STEEL_PLATE,1},{I_IRON_GEAR,1}}, 3, {{I_ITEM_RAIL,2}}, 1, false},
+  {"train-stop", 0.5f, {{I_CIRCUIT,5},{I_IRON_PLATE,10},{I_STEEL_PLATE,3}}, 3, {{I_ITEM_TRAIN_STOP,1}}, 1, false},
+  {"locomotive", 4.0f, {{I_CIRCUIT,10},{I_IRON_GEAR,30},{I_STEEL_PLATE,30}}, 3, {{I_ITEM_LOCOMOTIVE,1}}, 1, false},
+  {"cargo-wagon", 1.0f, {{I_IRON_GEAR,10},{I_IRON_PLATE,20},{I_STEEL_PLATE,20}}, 3, {{I_ITEM_WAGON,1}}, 1, false},
   {"assembling-machine", 0.5f, {{I_CIRCUIT,3},{I_IRON_GEAR,5},{I_IRON_PLATE,9}}, 3, {{I_ITEM_ASSEMBLER,1}}, 1, false},
 };
 static const std::vector<Recipe> kRecipes(std::begin(kRecipeTable), std::end(kRecipeTable));
@@ -133,6 +139,10 @@ const Proto kProtos[] = {
   {"STEAM ENGINE",          I_ITEM_ENGINE,       3, 3, 0,  0,  0, 0, PW_STEAM,    900, 0, 0, false},
   {"OIL REFINERY",          I_ITEM_REFINERY,     3, 3, 0,  0,  0, 0, PW_CONSUMER, 420, 0, 0, false},
   {"CHEMICAL PLANT",        I_ITEM_CHEM_PLANT,   3, 3, 5,  0,  0, 0, PW_CONSUMER, 210, 0, 0, false},
+  {"RAIL",                  I_ITEM_RAIL,         1, 1, 0,  0,  0, 0, PW_NONE,     0, 0, 0, false},
+  {"TRAIN STOP",            I_ITEM_TRAIN_STOP,   1, 1, 0,  0,  0, 0, PW_NONE,     0, 0, 0, false},
+  {"LOCOMOTIVE",            I_ITEM_LOCOMOTIVE,   1, 1, 2,  0,  0, 0, PW_NONE,     0, 0, 0, false},
+  {"CARGO WAGON",           I_ITEM_WAGON,        1, 1, 8,  0,  0, 0, PW_NONE,     0, 0, 0, false},
 };
 static_assert(sizeof(kProtos) / sizeof(kProtos[0]) == E_COUNT, "kProtos must have one row per EntityKind");
 

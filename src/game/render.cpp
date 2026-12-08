@@ -721,6 +721,8 @@ void Renderer::drawToasts(const World& w) {
     case M_NOTHING_HERE: msg = "NOTHING HERE"; break;
     case M_CRAFT_NO_INGREDIENTS: msg = "MISSING INGREDIENTS"; break;
     case M_QUEUE_FULL: msg = "CRAFT QUEUE FULL"; break;
+    case M_NEEDS_TRACK: msg = "NEEDS TRACK (ROOM BEHIND) / A TRAIN TO JOIN"; break;
+    case M_TRAIN_TAIL: msg = "TAKE CARS FROM THE TAIL OF A STOPPED TRAIN"; break;
     default: break;
   }
   if (!msg || w.tick() - p.msgTick > 110) return;
@@ -890,7 +892,7 @@ void Renderer::frame(const World& w, const View& v, double dt) {
     if (ghostOnEntity_) { lab = "A INTERACT"; lc = SDL_Color{255, 214, 96, 255}; }
     else switch (ghostStatus_) {
       case World::PLACE_OUT_OF_REACH: lab = "TOO FAR"; break; case World::PLACE_NO_ITEM: lab = "NONE LEFT"; break;
-      case World::PLACE_NEEDS_ORE: lab = "NEEDS ORE"; break; case World::PLACE_NEEDS_OIL: lab = "NEEDS OIL SPOT"; break; case World::PLACE_NEEDS_WATER: lab = "SHORE: WATER BEHIND"; break; case World::PLACE_BLOCKED: lab = "BLOCKED"; break;
+      case World::PLACE_NEEDS_ORE: lab = "NEEDS ORE"; break; case World::PLACE_NEEDS_OIL: lab = "NEEDS OIL SPOT"; break; case World::PLACE_NEEDS_TRACK: lab = isCar(kHotbar[v.sel].kind) && kHotbar[v.sel].kind == E_CARGO_WAGON ? "NEEDS A STOPPED TRAIN" : "NEEDS TRACK + ROOM"; break; case World::PLACE_NEEDS_WATER: lab = "SHORE: WATER BEHIND"; break; case World::PLACE_BLOCKED: lab = "BLOCKED"; break;
       case World::PLACE_BY_PLAYER: lab = "MOVE AWAY"; break; default: break; }
     if (lab) { int sx = (int)((ghostX_ * TILE_PX - camX) * z + 16 * z) - textW(lab, 2) / 2, sy = (int)((ghostY_ * TILE_PX - camY) * z) - 22; fill(sx - 4, sy - 3, textW(lab, 2) + 8, 20, SDL_Color{12, 14, 20, 200}); text(sx, sy, lab, 2, lc); }
   }

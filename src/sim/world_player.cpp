@@ -16,7 +16,7 @@ bool World::blockedForPlayer(int tx, int ty) const {
   const Tile& t = tile(tx, ty);
   if (t.ground == G_WATER) return true;
   if (isTree(t.deco) || t.deco == DECO_BOULDER) return true;
-  if (t.ent >= 0 && !isBelt(ents_[t.ent].kind)) return true;   // belts are walkable
+  if (t.ent >= 0 && !isBelt(ents_[t.ent].kind) && !isRail(ents_[t.ent].kind)) return true;   // belts and rails are walkable
   return false;
 }
 
@@ -97,6 +97,10 @@ void World::stepPlayer() {
 World::PlaceStatus World::placeStatus(EntityKind k, int cx, int cy, Dir d) const {
   if (!inBounds(cx, cy)) return PLACE_BLOCKED;
   if (distToTile(player, cx, cy) > BUILD_REACH) return PLACE_OUT_OF_REACH;
+  if (isCar(k)) {   // cars sit on rails, not on tiles of their own
+    if (player.inv.count(itemForEntity(k)) < 1) return PLACE_NO_ITEM;
+    return planCar(k, cx, cy, d, nullptr, nullptr) ? PLACE_OK : PLACE_NEEDS_TRACK;
+  }
   const Footprint fp = footprint(k);
   int ax, ay; anchorFor(k, cx, cy, ax, ay);
   bool ore = false;
@@ -132,18 +136,36 @@ World::PlaceStatus World::placeStatus(EntityKind k, int cx, int cy, Dir d) const
 bool World::playerPlace(EntityKind k, int x, int y, Dir d) {
   PlaceStatus st = placeStatus(k, x, y, d);
   if (st != PLACE_OK) {
-    player.msg = st == PLACE_OUT_OF_REACH ? M_OUT_OF_REACH : st == PLACE_NO_ITEM ? M_NO_ITEM : st == PLACE_NEEDS_ORE ? M_NEEDS_ORE : st == PLACE_BY_PLAYER ? M_BY_PLAYER : M_BLOCKED;
+    player.msg = st == PLACE_OUT_OF_REACH ? M_OUT_OF_REACH : st == PLACE_NO_ITEM ? M_NO_ITEM : st == PLACE_NEEDS_ORE ? M_NEEDS_ORE : st == PLACE_BY_PLAYER ? M_BY_PLAYER : st == PLACE_NEEDS_TRACK ? M_NEEDS_TRACK : M_BLOCKED;
     player.msgTick = tick_;
     return false;
   }
   int ax, ay; anchorFor(k, x, y, ax, ay);
+  if (isCar(k)) { if (placeCar(k, x, y, d) < 0) return false; player.inv.remove(itemForEntity(k), 1); return true; }
   if (place(k, ax, ay, d) < 0) return false;
   player.inv.remove(itemForEntity(k), 1);
   return true;
 }
 
 bool World::playerRemove(int x, int y) {
+  { // a train car under the cursor: only the tail car (or a lone car) can be taken, with everything inside it
+    int ti = -1, ci = -1; Entity* car = carAt(x, y, &ti, &ci);
+    if (car && (!entityAt(x, y) || isRail(entityAt(x, y)->kind))) {
+      if (distToTile(player, x, y) > BUILD_REACH) { player.msg = M_OUT_OF_REACH; player.msgTick = tick_; return false; }
+      Train& t = trains_[ti];
+      if (ci != (int)t.cars.size() - 1 || t.speed > 0) { player.msg = M_TRAIN_TAIL; player.msgTick = tick_; return false; }
+      std::vector<Stack> back; back.push_back({itemForEntity(car->kind), 1});
+      for (int i = 0; i < car->nInv; i++) if (car->inv[i].n) back.push_back(car->inv[i]);
+      if (!player.inv.canFit(back)) { player.msg = M_INV_FULL; player.msgTick = tick_; return false; }
+      for (auto& st : back) player.inv.add(st.item, st.n);
+      t.cars.pop_back();
+      if (t.cars.empty()) trains_.erase(trains_.begin() + ti);
+      rebuildTrainOcc();
+      return true;
+    }
+  }
   Entity* e = entityAt(x, y);
+  if (e && isRail(e->kind) && trainOnTile(x, y)) { player.msg = M_TRAIN_TAIL; player.msgTick = tick_; return false; }
   if (!e) { player.msg = M_NOTHING_HERE; player.msgTick = tick_; return false; }
   if (distToTile(player, x, y) > BUILD_REACH) { player.msg = M_OUT_OF_REACH; player.msgTick = tick_; return false; }
   std::vector<Stack> back;
@@ -163,7 +185,8 @@ bool World::playerRemove(int x, int y) {
 }
 
 bool World::playerInteract(int x, int y) {
-  Entity* e = entityAt(x, y);
+  int cti = -1; Entity* e = carAt(x, y, &cti);
+  if (!(e && (!entityAt(x, y) || isRail(entityAt(x, y)->kind)))) { e = entityAt(x, y); cti = -1; }
   if (!e || distToTile(player, x, y) > BUILD_REACH) { player.msg = e ? M_OUT_OF_REACH : M_NOTHING_HERE; player.msgTick = tick_; return false; }
   Inventory& inv = player.inv;
   bool did = false;
@@ -178,6 +201,19 @@ bool World::playerInteract(int x, int y) {
   };
   switch (e->kind) {
     case E_BURNER_DRILL: case E_GENERATOR: case E_BOILER: topUpFuel(e->inv[0]); break;
+    case E_LOCOMOTIVE:   // A refuels; with nothing to add (or full), it cycles the train's mode
+      topUpFuel(e->inv[0]);
+      if (!did && cti >= 0) { Train& t = trains_[cti]; setTrainMode(t, (uint8_t)((t.mode + 1) % TM_COUNT)); did = true; }
+      break;
+    case E_CARGO_WAGON:
+      for (int i = 0; i < e->nInv; i++) if (e->inv[i].n) {
+        int got = inv.add(e->inv[i].item, e->inv[i].n);
+        e->inv[i].n -= got; if (!e->inv[i].n) e->inv[i].item = I_NONE;
+        if (got) did = true;
+      }
+      if (!did) { player.msg = M_INV_FULL; player.msgTick = tick_; }
+      break;
+    case E_TRAIN_STOP: e->station = (uint8_t)(e->station % 8 + 1); railVersion_++; did = true; break;
     case E_FURNACE: case E_ELECTRIC_FURNACE: {
       if (e->kind == E_FURNACE) topUpFuel(e->inv[2]);
       for (ItemId ore : {I_IRON_ORE, I_COPPER_ORE, I_STONE, I_IRON_PLATE}) {
@@ -212,7 +248,7 @@ bool World::playerInteract(int x, int y) {
       break;
     default: break;
   }
-  if (!did && e->kind != E_CHEST) { player.msg = M_NO_ITEM; player.msgTick = tick_; }
+  if (!did && e->kind != E_CHEST && e->kind != E_CARGO_WAGON) { player.msg = M_NO_ITEM; player.msgTick = tick_; }
   return did;
 }
 

@@ -19,6 +19,7 @@ enum ItemId : uint8_t {
   I_ITEM_MEDIUM_POLE, I_ITEM_ELECTRIC_DRILL, I_ITEM_ELECTRIC_FURNACE,
   I_ITEM_PIPE, I_ITEM_PIPE_UG, I_ITEM_OFFSHORE_PUMP, I_ITEM_TANK, I_ITEM_PUMPJACK,
   I_ITEM_BOILER, I_ITEM_ENGINE, I_ITEM_REFINERY, I_ITEM_CHEM_PLANT,
+  I_ITEM_RAIL, I_ITEM_TRAIN_STOP, I_ITEM_LOCOMOTIVE, I_ITEM_WAGON,
   I_COUNT
 };
 
@@ -56,6 +57,7 @@ enum EntityKind : uint8_t {
   E_POLE, E_GENERATOR, E_SOLAR, E_ACCUMULATOR,
   E_MEDIUM_POLE, E_ELECTRIC_DRILL, E_ELECTRIC_FURNACE,
   E_PIPE, E_PIPE_UG, E_OFFSHORE_PUMP, E_TANK, E_PUMPJACK, E_BOILER, E_STEAM_ENGINE, E_REFINERY, E_CHEM_PLANT,
+  E_RAIL, E_TRAIN_STOP, E_LOCOMOTIVE, E_CARGO_WAGON,   // locomotive / wagon are not tile entities: they are cars of a Train
   E_COUNT
 };
 
@@ -87,6 +89,8 @@ struct Footprint { int w, h; };
 inline Footprint footprint(EntityKind k) { return {proto(k).w, proto(k).h}; }
 // Machines that run a recipe from their item inventory (slots 0..2 in, 3..4 out) and fluid boxes.
 inline bool isCrafter(EntityKind k) { return k == E_ASSEMBLER || k == E_CHEM_PLANT || k == E_REFINERY; }
+inline bool isRail(EntityKind k) { return k == E_RAIL || k == E_TRAIN_STOP; }
+inline bool isCar(EntityKind k) { return k == E_LOCOMOTIVE || k == E_CARGO_WAGON; }
 inline bool isInserter(EntityKind k) { return proto(k).swingHalf != 0; }
 // ticks per half swing (full pick-and-drop cycle = 2x): basic 1.2 s, long 0.93 s, fast/filter 0.47 s
 inline int inserterHalf(EntityKind k) { return proto(k).swingHalf; }
