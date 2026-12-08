@@ -318,7 +318,8 @@ void Renderer::drawEntity(const World& w, const Entity& e, int ox, int oy, float
       SDL_Texture* ct = e.kind == E_LOCOMOTIVE ? art_.locoCar : art_.wagonCar;
       const float cs = alpha < 1.0f ? 1.0f : 0.5f;   // world ghost at full size, hotbar icon halved to fit its slot
       A(ct);
-      SDL_Rect d{ox + (int)((16 - 32 * cs) * S), oy + (int)((16 - 16 * cs) * S), (int)(64 * cs * S), (int)(32 * cs * S)};
+      const float back = alpha < 1.0f ? 32.0f : 0.0f;   // the placed locomotive's centre is one tile behind its head tile
+      SDL_Rect d{ox + (int)((16 - 32 * cs - dx(e.dir) * back) * S), oy + (int)((16 - 16 * cs - dy(e.dir) * back) * S), (int)(64 * cs * S), (int)(32 * cs * S)};
       SDL_RenderCopyEx(rd_, ct, nullptr, &d, e.dir * 90.0, nullptr, SDL_FLIP_NONE);
       A(ct);
     } break;

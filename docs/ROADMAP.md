@@ -122,7 +122,7 @@ Legend: [x] done and tested · [~] written, NOT yet compiled/tested · [ ] not s
       (within 12 tiles). The tail car can be taken back (items refunded); the rest of the train cannot. Rail under a train cannot be removed.
 - [x] Dead ends reverse the train; a blocked or unreachable path shows a warning lamp (amber = blocked / no path, red = no fuel).
 - [x] Art: ballast + sleeper + steel rail tiles (16 neighbour masks incl. arcs), 64x32 locomotive and wagon sprites rotated onto the rail pose,
-      station sign with number, headlight glow, train inspector, hotbar page 4, demo rail loop with a loading and an unloading station
+      station sign with number, headlight glow, train inspector, hotbar pages 3-4 (rails on page 3, stop / locomotive / wagon on page 4), demo rail loop with a loading and an unloading station
       south-east of the spawn (about x 88-118, y 88-100).
 - Honest limits: no signals (two trains can deadlock head-on; they stop short of each other rather than overlap), 90 degree
   turns only, parallel tracks need a one tile gap, stations are visited in number order only (no per-train schedules), only the
@@ -130,8 +130,9 @@ Legend: [x] done and tested · [~] written, NOT yet compiled/tested · [ ] not s
   trains are not saved. Not run on the device.
 
 ## Model detail pass (2026-12-08)
-- Drills, furnaces, assembler, generator, accumulator, solar panel and chest are now drawn at native resolution (32 px per tile:
-  64 px for 2x2 machines, 96 px for 3x3) with a shared detail toolkit (contact shadow, brushed-metal panels, bolts, vents, hazard
+- Burner drill, stone furnace, assembler, generator, accumulator, solar panel and chest are now drawn at native resolution (32 px per tile:
+  64 px for 2x2 machines, 96 px for 3x3). The 3x3 electric drill and electric furnace are NOT: they reuse the 64 px 2x2 art tinted and
+  upscaled 1.5x (uneven pixels, not screenshotted yet) with a shared detail toolkit (contact shadow, brushed-metal panels, bolts, vents, hazard
   stripes, gauges, pipes) instead of 32 px art scaled up. Fluid machines (Phase 5) were already native-resolution. Inserters, belts,
   poles and items are unchanged.
 

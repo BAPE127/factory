@@ -992,6 +992,8 @@ int main() {
     CHECK(!w.playerRemove(w.carPose(w.trains()[0], 1).x, w.carPose(w.trains()[0], 1).y));
     int tx = (int)w.carPose(w.trains()[0], 2).x, ty = (int)w.carPose(w.trains()[0], 2).y;
     CHECK(w.playerRemove(tx, ty) && w.trains()[0].cars.size() == 2 && w.player.inv.count(I_IRON_PLATE) == 30 && w.player.inv.count(I_ITEM_WAGON) == 2);
+    { World v(20, 6, 1); v.setPlayerPos(5.5f, 3.5f); railLine(v, 2, 2, 12, 2); v.player.inv.add(I_ITEM_TRAIN_STOP, 1);
+      CHECK(v.placeStatus(E_TRAIN_STOP, 6, 2, D_E) == World::PLACE_OK && v.playerPlace(E_TRAIN_STOP, 6, 2, D_E) && v.entityAt(6, 2)->kind == E_TRAIN_STOP && v.player.inv.count(I_ITEM_RAIL) == 1); }
     // train stop number cycles; rails can be removed once the train is gone
     CHECK(w.playerInteract(20, 2) && w.entityAt(20, 2)->station == 2);
     CHECK(w.playerRemove((int)w.carPose(w.trains()[0], 1).x, (int)w.carPose(w.trains()[0], 1).y) && w.playerRemove((int)w.carPose(w.trains()[0], 0).x, (int)w.carPose(w.trains()[0], 0).y) && w.trains().empty());

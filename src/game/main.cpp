@@ -101,7 +101,7 @@ static void buildTrainSite(World& world, int rx0, int ry0) {
   { int g = world.place(E_GENERATOR, s2 + 8, ry1 + 2, D_E); if (g >= 0) world.entities()[g].inv[0] = {I_COAL, 50}; world.place(E_POLE, s2 + 7, ry1 + 1, D_E); }
   world.placeCar(E_LOCOMOTIVE, rx0 + 10, ry0, D_E);
   world.placeCar(E_CARGO_WAGON, rx0 + 10, ry0, D_E); world.placeCar(E_CARGO_WAGON, rx0 + 10, ry0, D_E);
-  if (!world.trains().empty()) { Train& tr = world.trains().back(); tr.cars[0].inv[0] = {I_COAL, 30}; world.setTrainMode(tr, TM_TIME); }
+  if (!world.trains().empty()) { Train& tr = world.trains().back(); tr.cars[0].inv[0] = {I_COAL, 50}; tr.cars[0].inv[1] = {I_COAL, 50}; world.setTrainMode(tr, TM_TIME); }
 }
 
 static void buildOilSite(World& world, int fx, int fy) {

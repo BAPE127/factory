@@ -108,7 +108,8 @@ World::PlaceStatus World::placeStatus(EntityKind k, int cx, int cy, Dir d) const
     int x = ax + i, y = ay + j;
     if (!inBounds(x, y)) return PLACE_BLOCKED;
     const Tile& t = tile(x, y);
-    if (t.ent >= 0 || t.ground == G_WATER) return PLACE_BLOCKED;
+    const bool stopOnRail = k == E_TRAIN_STOP && t.ent >= 0 && entities()[t.ent].kind == E_RAIL && !trainOnTile(x, y);   // a stop replaces a bare rail
+    if ((t.ent >= 0 && !stopOnRail) || t.ground == G_WATER) return PLACE_BLOCKED;
     if (isTree(t.deco) || t.deco == DECO_BOULDER) return PLACE_BLOCKED;   // clear it by hand first
     if (t.ore != I_NONE && t.oreAmount > 0) ore = true;
   }
@@ -142,8 +143,11 @@ bool World::playerPlace(EntityKind k, int x, int y, Dir d) {
   }
   int ax, ay; anchorFor(k, x, y, ax, ay);
   if (isCar(k)) { if (placeCar(k, x, y, d) < 0) return false; player.inv.remove(itemForEntity(k), 1); return true; }
+  bool swapRail = false;
+  if (k == E_TRAIN_STOP) { const Entity* r = entityAt(x, y); swapRail = r && r->kind == E_RAIL; if (swapRail) remove(x, y); }
   if (place(k, ax, ay, d) < 0) return false;
   player.inv.remove(itemForEntity(k), 1);
+  if (swapRail) player.inv.add(I_ITEM_RAIL, 1);
   return true;
 }
 

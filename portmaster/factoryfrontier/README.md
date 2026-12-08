@@ -42,6 +42,6 @@ crafting menu (it scrolls). Not tested on a device.
 ## Trains demo (Phase 6)
 South-east of the spawn (about x 88-118, y 88-100; look at the minimap) a rail loop runs clockwise with a loading station on the
 top edge (chests -> inserters -> wagons) and an unloading station on the bottom edge. The locomotive waits 5 s at each numbered stop.
-Build your own from the hotbar (pages 3-4): rails (they connect to every neighbouring rail and curve automatically), train stop (A to
+Build your own from the hotbar (pages 3-4): rails (they connect to every neighbouring rail and curve automatically), train stop (place it on a rail to replace the rail; A to
 change its number 1-8), locomotive (place on a rail with track behind it, then press A on it to fuel it with coal and again to cycle
 the schedule mode), cargo wagon (place near a stopped train to couple it to the tail). Inserters load and unload docked cars. Not tested on a device.
