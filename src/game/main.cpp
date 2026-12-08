@@ -20,6 +20,7 @@ using namespace ff;
 
 static void buildBeltShowcase(World& world, int cx, int cy);
 static void buildOilSite(World& world, int fx, int fy);
+static void clearNests(World& world, int x0, int y0, int x1, int y1);
 static void buildSkirmish(World& world, int icx, int icy);
 static void buildTrainSite(World& world, int rx0, int ry0);
 static void buildDemo(World& world, int icx, int icy) {
@@ -42,6 +43,7 @@ static void buildDemo(World& world, int icx, int icy) {
   for (int y = icy - 8; y < icy + 3; y++) world.place(E_FAST_BELT, x0 + 9, y, D_S);   // fast collector belt (side-loaded onto its west lane)
   world.place(E_CHEST, x0 + 9, icy + 3, D_S);
   buildBeltShowcase(world, icx - 14, icy + 10);
+  clearNests(world, icx + 12, icy - 44, icx + 46, icy - 14);   // demo sites must stay buildable whatever world generation did
   buildOilSite(world, icx + 18, icy - 34);
   buildTrainSite(world, icx + 8, icy + 8);
   {  // the real electric grid that runs every inserter and the assembler: two fuelled generators and a pole chain
@@ -116,6 +118,10 @@ static void buildSkirmish(World& world, int icx, int icy) {
   }
   for (int y = icy - 14; y <= icy + 4; y++) if (y % 6 != 0) world.place(E_WALL, icx - 19, y, D_E);
   for (int ty : {icy - 11, icy - 5}) { int t = world.place(E_GUN_TURRET, icx - 17, ty, D_E); if (t >= 0) world.entities()[t].inv[0] = {I_AMMO, 20}; }
+}
+
+static void clearNests(World& world, int x0, int y0, int x1, int y1) {
+  for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) if (world.inBounds(x, y)) { const Entity* e = world.entityAt(x, y); if (e && e->kind == E_NEST) world.remove(x, y); }
 }
 
 static void buildOilSite(World& world, int fx, int fy) {
@@ -214,6 +220,7 @@ int main(int argc, char** argv) {
   if (optSpawnX >= 0) world.setPlayerPos(optSpawnX, optSpawnY);
   world.player.giveStarterKit(demo);
   if (warm > 0) world.run((uint64_t)(warm * TICKS_PER_SEC));
+  if (std::getenv("FF_COMBATDBG")) { for (auto& e : world.entities()) if (e.alive && e.kind == E_NEST) std::fprintf(stderr, "nest %d,%d dist %.1f\n", e.x, e.y, std::hypot(e.x - icx, e.y - icy)); std::fprintf(stderr, "kills %llu lost %llu enemies %zu nestsKilled %llu evo %.3f pol %.0f\n", (unsigned long long)world.kills, (unsigned long long)world.structuresLost, world.enemies().size(), (unsigned long long)world.nestsDestroyed, world.evolution, world.pollutionTotal()); }
 
   if (shotPath && optMine) {  // debug: aim the cursor at the nearest mineable tile (ore or tree) within reach
     float best = 1e9f; int bx = -1, by = -1;

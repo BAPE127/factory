@@ -47,7 +47,7 @@ change its number 1-8), locomotive (place on a rail with track behind it, then p
 the schedule mode), cargo wagon (place near a stopped train to couple it to the tail). Inserters load and unload docked cars. Not tested on a device.
 
 ## Enemies and defence (Phase 7)
-Working machines pollute; pollution drifts across the map and nests (pink mounds, at least 46 tiles from the spawn, shown on the minimap)
+Working machines pollute; pollution drifts across the map and nests (pink mounds, at least 50 tiles from the spawn, shown on the minimap)
 turn it into crawlers that eventually raid the nearest polluting building. Build gun turrets (hotbar page 4; hand-craft them, load magazines
 with A or with an inserter from a chest) and walls, and keep magazines in your bag: the engineer fires automatically at crawlers within
 11 tiles. Dying respawns you at the map centre. `--demo --skirmish` starts a staged raid west of the iron lines. Not tested on a device.

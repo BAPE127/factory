@@ -189,7 +189,16 @@ void World::stepEnemies() {
   }
   // engineer death
   if (player.health <= 0) {
-    player.deaths++; player.health = player.maxHealth; player.x = w_ * 0.5f; player.y = h_ * 0.5f + 2; player.vx = player.vy = 0;
+    player.deaths++; player.health = player.maxHealth; player.vx = player.vy = 0;
+    { // respawn at the map centre, or the nearest spot around it where the engineer fits
+      float bx = w_ * 0.5f, by = h_ * 0.5f; bool found = false;
+      for (int r = 0; r < 40 && !found; r++) for (int j = -r; j <= r && !found; j++) for (int i = -r; i <= r && !found; i++) {
+        if (std::max(std::abs(i), std::abs(j)) != r) continue;
+        const float cx = w_ * 0.5f + i + 0.0f, cy = h_ * 0.5f + j + 0.0f;
+        if (!boxBlocked(cx, cy)) { bx = cx; by = cy; found = true; }
+      }
+      player.x = bx; player.y = by;
+    }
     player.msg = M_DIED; player.msgTick = tick_; player.invuln = 180;
     for (auto& e : enemies_) if (e.state == 2) e.state = 0;
   }

@@ -137,16 +137,17 @@ Legend: [x] done and tested · [~] written, NOT yet compiled/tested · [ ] not s
   poles and items are unchanged.
 
 ## Phase 7 — Pollution, enemies and military (done 2026-12-08, host-tested only)
-Interpretation note: the roadmap grouped "enemies/pollution/military" as one phase; "Phase 7" was taken to mean that (the engineer's health
-field had been waiting for it since Phase 2). Robots/blueprints, circuits and the rest are still to do.
+Scope (from the original spec, "Phase 7: Military"): alien nests, pollution, enemy AI, waves, turrets, artillery, artillery trains, vehicles.
+Done: nests, pollution, a simple enemy AI, attack groups (a basic form of waves), turrets. NOT done: artillery, artillery trains, vehicles.
+Robotics (the spec's Phase 6) was skipped in favour of trains, as requested, and is still to do.
 - [x] Pollution: 16x16-tile chunks. Working burner drills / furnaces / boilers / generators / electric drills / pumpjacks / assemblers /
       refineries / chemical plants emit per minute (`pollutionPerMin`); every second a chunk leaks 2 % to each neighbour and land absorbs
       (forest 0.004/s per tree tile, grass 0.0007, bare 0.0002, water 0.0003). Minimap tints polluted chunks; the inspector shows the chunk value.
-- [x] Nests (`E_NEST`, 2x2, 300 hp; clusters of 2-4 placed by world generation 46+ tiles from the spawn, 14 on the default seed) absorb up to
+- [x] Nests (`E_NEST`, 2x2, 300 hp; clusters of 2-4 placed by world generation, every nest at least 50 tiles from the spawn; the demo removes any nest inside its oil-site area) absorb up to
       6 pollution/s from their chunk and spend it on crawlers (4 each; medium crawlers cost 20). Nests cannot be deconstructed, only destroyed.
 - [x] Crawlers: small (15 hp, 4.2 tiles/s, 7 dmg) and medium (75 hp, 3.6 tiles/s, 16 dmg, appears as `evolution` grows with pollution absorbed
       and time). Five idle crawlers form a group and walk to the nearest polluting building; they chew through anything in the way,
-      divert to turrets within 5 tiles, chase the engineer within 7 tiles, and retarget the nearest building when theirs dies.
+      (untested:) divert to turrets within 5 tiles, chase the engineer within 7 tiles, and retarget the nearest building when theirs dies.
 - [x] Military: gun turret (2x2, 400 hp, 18 range, 5 dmg x 10 shots/s, magazines of 10 bullets, accepts ammo from inserters or A), stone wall
       (350 hp, solid), firearm magazine (4 iron plates). The engineer auto-fires a pistol (4 shots/s, 5 dmg, range 11) while ammo is in the bag.
 - [x] Health: structures have hp and a bar when damaged. The engineer has 250 hp, regenerates after 10 s without damage, and on death

@@ -1021,6 +1021,7 @@ int main() {
     World e(64, 64, 1); e.run(600); CHECK(e.pollutionTotal() == 0.0f);                // nothing working -> no pollution
   }
   { // ---- nests, crawlers, turrets
+    int wallHurt = 0;
     auto raid = [&](bool defended, bool walls, int* kills, int* ammoLeft, bool* targetAlive, int* lost) {
       World w(80, 40, 3); w.testOnlyFreePower(true);
       for (auto& tl : w.entities()) (void)tl;
@@ -1034,6 +1035,7 @@ int main() {
       *kills = (int)w.kills; *targetAlive = w.entities()[drill].alive && w.entities()[drill].kind == E_BURNER_DRILL;
       *ammoLeft = 0; if (defended) for (int tI : turrets) *ammoLeft += w.entities()[tI].inv[0].n;
       *lost = (int)w.structuresLost;
+      wallHurt = 0; if (walls) for (int y = 14; y < 26; y++) { const Entity* we = w.entityAt(52, y); if (!we || we->hp < 350.0f) wallHurt++; }
     };
     int k0, a0, l0; bool alive0; raid(false, false, &k0, &a0, &alive0, &l0);
     printf("raid undefended: %d kills, drill %s, %d structures lost\n", k0, alive0 ? "alive" : "destroyed", l0);
@@ -1044,6 +1046,9 @@ int main() {
     int k2, a2, l2; bool alive2; raid(true, true, &k2, &a2, &alive2, &l2);
     printf("raid with wall + turrets: %d kills, drill %s, %d structures lost\n", k2, alive2 ? "alive" : "destroyed", l2);
     CHECK(alive2 && k2 >= 10);
+    int k3, a3, l3; bool alive3; raid(false, true, &k3, &a3, &alive3, &l3);
+    printf("raid against a wall, no turrets: drill %s, %d wall tiles damaged or lost, %d structures lost\n", alive3 ? "alive" : "destroyed", wallHurt, l3);
+    CHECK(!alive3 && wallHurt >= 1);                                                // they chew into the wall on the way to the polluter
   }
   { // ---- engineer: pistol, damage, death
     World w(60, 40, 1); w.setPlayerPos(30.5f, 20.5f);
@@ -1056,6 +1061,9 @@ int main() {
     for (int i = 0; i < 3; i++) { Enemy& m = d.spawnEnemy(31.0f, 20.5f + i * 0.2f, 1, -1); m.state = 2; }
     d.run(120);
     CHECK(d.player.deaths == 1 && d.player.health > 0 && d.player.invuln > 0 && std::fabs(d.player.x - 30.0f) < 0.01f && d.player.msg == M_DIED);
+    { World v(60, 40, 1); v.testOnlyFreePower(true); v.place(E_FURNACE, 29, 19, D_E); v.place(E_CHEST, 31, 20, D_E);   // the centre tile (30,20) is inside a furnace
+      v.setPlayerPos(10.5f, 10.5f); v.player.health = 1; Enemy& m = v.spawnEnemy(10.7f, 10.5f, 1, -1); m.state = 2; v.run(60);
+      CHECK(v.player.deaths == 1 && !v.boxBlocked(v.player.x, v.player.y)); v.input.mx = 1; v.run(30); CHECK(v.player.x > 30.3f || v.player.y != 20.0f); }
     World h(60, 40, 1); h.setPlayerPos(30.5f, 20.5f); h.player.health = 100; h.run(60 * 12);
     CHECK(h.player.health > 100);                                                   // slow regeneration when nothing hurts
   }
@@ -1078,7 +1086,7 @@ int main() {
   { // ---- world generation places nests away from the spawn; combat is deterministic
     World g(160, 160, 1337); g.generate();
     int n = 0; bool far = true;
-    for (auto& e : g.entities()) if (e.alive && e.kind == E_NEST) { n++; if (std::hypot(e.x - 80.0, e.y - 80.0) < 44) far = false; }
+    for (auto& e : g.entities()) if (e.alive && e.kind == E_NEST) { n++; if (std::hypot(e.x - 80.0, e.y - 80.0) < 50) far = false; }
     printf("generated nests: %d\n", n);
     CHECK(n >= 4 && far);
     World q(160, 160, 1337); q.enemiesOn = false; q.generate(); int m = 0; for (auto& e : q.entities()) if (e.alive && e.kind == E_NEST) m++;
