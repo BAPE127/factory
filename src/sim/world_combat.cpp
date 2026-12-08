@@ -15,6 +15,7 @@ constexpr int GROUP_SIZE = 5;                                    // idle crawler
 constexpr int MAX_ENEMIES = 250;
 constexpr float TURRET_RANGE = 18, TURRET_DMG = 5, ENGINEER_RANGE = 11;
 constexpr int TURRET_CD = 6, ENGINEER_CD = 15, MAG = 10;
+constexpr float ARTILLERY_RANGE = 60; constexpr int ARTILLERY_CD = 180;
 constexpr float AGGRO = 7.0f, DEAGGRO = 12.0f;
 uint32_t h32(uint64_t a, uint64_t b) { uint64_t x = a * 0x9E3779B97F4A7C15ull ^ (b + 0x7F4A7C15ull) * 0xC2B2AE3D27D4EB4Full; x ^= x >> 29; x *= 0xBF58476D1CE4E5B9ull; x ^= x >> 32; return (uint32_t)x; }
 bool softThing(EntityKind k) { return isRail(k) || isBelt(k) || k == E_PIPE || k == E_PIPE_UG || k == E_POLE || k == E_MEDIUM_POLE; }
@@ -86,7 +87,7 @@ void World::stepPollution() {
     }
   }
   for (size_t i = 0; i < nx.size(); i++) pol_[i] = std::max(0.0f, nx[i] - polAbsorb_[i]);
-  evolution = std::min(1.0f, evolution + 4e-7f * (1 - evolution));
+  evolution = std::min(1.0f, evolution + 2e-6f * (1 - evolution));
 }
 
 // ---------------------------------------------------------------- nests
@@ -96,7 +97,7 @@ void World::stepNests() {
     Entity& n = ents_[id];
     if (!n.alive) continue;
     float& pv = pol_.empty() ? n.charge : pol_[(n.y / POL_CHUNK) * cw + n.x / POL_CHUNK];
-    if (!pol_.empty()) { const float take = std::min(pv, 6.0f); pv -= take; n.charge += take; evolution = std::min(1.0f, evolution + take * 2e-6f * (1 - evolution)); }
+    if (!pol_.empty()) { const float take = std::min(pv, 6.0f); pv -= take; n.charge += take; evolution = std::min(1.0f, evolution + take * 2e-5f * (1 - evolution)); }
     for (int guard = 0; guard < 4 && (int)enemies_.size() < MAX_ENEMIES; guard++) {
       const bool medium = evolution > 0.25f && (h32(tick_, id * 7 + guard) % 100) < (uint32_t)(evolution * 100);
       const float cost = medium ? 20.0f : 4.0f;
@@ -170,7 +171,7 @@ void World::stepEnemies() {
       const int tx_ = (int)std::floor(x), ty_ = (int)std::floor(y);
       if (!inBounds(tx_, ty_) || tile(tx_, ty_).ground == G_WATER) return -2;
       const int id = tile(tx_, ty_).ent;
-      return id >= 0 && !softThing(ents_[id].kind) ? id : -1;
+      return id >= 0 && !softThing(ents_[id].kind) && ents_[id].kind != E_NEST ? id : -1;   // crawlers walk through their own nest
     };
     const float cand[5][2] = {{ux, uy}, {ux, 0}, {0, uy}, {uy, -ux}, {-uy, ux}};
     bool moved = false;
@@ -210,6 +211,25 @@ void World::stepTurrets() {
   for (int id : turretIds_) {
     Entity& t = ents_[id];
     if (!t.alive) continue;
+    if (t.kind == E_ARTILLERY) {   // long range, slow, splash shells that hunt nests first (then the closest crawler pack)
+      if (t.pacc > 0) t.pacc--;
+      const float acx = t.x + 1.5f, acy = t.y + 1.5f;
+      int tn = -1; float bd = ARTILLERY_RANGE * ARTILLERY_RANGE; float tx = 0, ty = 0;
+      for (int nid : nestIds_) { const Entity& n = ents_[nid]; if (!n.alive) continue; const float d = (n.x + 1 - acx) * (n.x + 1 - acx) + (n.y + 1 - acy) * (n.y + 1 - acy); if (d < bd) { bd = d; tn = nid; tx = n.x + 1.0f; ty = n.y + 1.0f; } }
+      int te = -1;
+      if (tn < 0) { te = nearestEnemy(acx, acy, ARTILLERY_RANGE); if (te >= 0) { tx = enemies_[te].x; ty = enemies_[te].y; } }
+      t.working = false;
+      if (tn < 0 && te < 0) continue;
+      t.charge = std::atan2(ty - acy, tx - acx);
+      if (t.pacc > 0) { t.working = true; continue; }
+      if (t.inv[0].n == 0) continue;
+      t.inv[0].n--; if (!t.inv[0].n) t.inv[0].item = I_NONE; consumed[I_SHELL]++;
+      t.pacc = ARTILLERY_CD; t.working = true;
+      shots_.push_back({acx, acy, tx, ty, tick_, 2});
+      for (auto& en : enemies_) if (en.hp > 0 && std::hypot(en.x - tx, en.y - ty) < 3.5f) { en.hp -= 150; if (en.hp <= 0) kills++; }
+      if (tn >= 0) damageStructure(tn, 160.0f);
+      continue;
+    }
     if (t.pacc > 0) t.pacc--;
     const float cx = t.x + 1.0f, cy = t.y + 1.0f;
     const int ei = nearestEnemy(cx, cy, TURRET_RANGE);
@@ -247,7 +267,7 @@ void World::stepEngineerGun() {
 void World::stepCombat() {
   if (combatDirty_) {
     combatDirty_ = false; turretIds_.clear(); nestIds_.clear();
-    for (int i = 0; i < (int)ents_.size(); i++) if (ents_[i].alive) { if (ents_[i].kind == E_GUN_TURRET) turretIds_.push_back(i); else if (ents_[i].kind == E_NEST) nestIds_.push_back(i); }
+    for (int i = 0; i < (int)ents_.size(); i++) if (ents_[i].alive) { if (ents_[i].kind == E_GUN_TURRET || ents_[i].kind == E_ARTILLERY) turretIds_.push_back(i); else if (ents_[i].kind == E_NEST) nestIds_.push_back(i); }
   }
   if (!shots_.empty() && tick_ - shots_.front().tick > 6) shots_.erase(std::remove_if(shots_.begin(), shots_.end(), [&](const Shot& s) { return tick_ - s.tick > 6; }), shots_.end());
   if (tick_ % 60 == 0) stepPollution();

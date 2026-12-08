@@ -69,7 +69,7 @@ int World::place(EntityKind k, int x, int y, Dir d) {
   if (proto(k).power != PW_NONE) powerDirty_ = true;
   if (fluidDef(k)) fluidDirty_ = true;
   if (isRail(k)) railVersion_++;
-  if (k == E_GUN_TURRET || k == E_NEST) combatDirty_ = true;
+  if (k == E_GUN_TURRET || k == E_NEST || k == E_ARTILLERY) combatDirty_ = true;
   return id;
 }
 
@@ -95,7 +95,7 @@ bool World::remove(int x, int y) {
   Entity* e = entityAt(x, y);
   if (!e) return false;
   if (isRail(e->kind)) { if (trainOnTile(x, y)) return false; railVersion_++; }
-  if (e->kind == E_GUN_TURRET || e->kind == E_NEST) combatDirty_ = true;
+  if (e->kind == E_GUN_TURRET || e->kind == E_NEST || e->kind == E_ARTILLERY) combatDirty_ = true;
   auto kill = [&](int tx, int ty) {
     int id = tile(tx, ty).ent;
     const Entity& en = ents_[id];
@@ -318,6 +318,8 @@ bool World::machineAccepts(const Entity& e, ItemId it) const {
       return d.fuelMJ > 0 && count(e, it) < FUEL_CAP * 2;
     case E_GUN_TURRET:
       return it == I_AMMO && count(e, it) < 20;
+    case E_ARTILLERY:
+      return it == I_SHELL && count(e, it) < 10;
     case E_CHEST: case E_CARGO_WAGON:
       for (int i = 0; i < e.nInv; i++)
         if (e.inv[i].n == 0 || (e.inv[i].item == it && e.inv[i].n < d.stack)) return true;

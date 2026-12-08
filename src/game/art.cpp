@@ -664,6 +664,15 @@ Canvas itemIcon(ItemId it, int S) {
       c.bevel((int)(1 * k), (int)(2.4f * k), (int)(8 * k), (int)(6 * k), C(98, 108, 90), C(160, 172, 144), C(46, 52, 40));
       c.rect((int)(3 * k), (int)(4.2f * k), (int)(4 * k), (int)(2.4f * k), C(54, 60, 48)); c.rect((int)(6 * k), (int)(4.4f * k), (int)(3.4f * k), std::max(1, (int)(0.8f * k)), C(30, 32, 28)); c.rect((int)(6 * k), (int)(5.6f * k), (int)(3.4f * k), std::max(1, (int)(0.8f * k)), C(30, 32, 28));
       break;
+    case I_SHELL:
+      c.disc(m, m + 1.8f * k, 2.2f * k, alpha(C(0, 0, 0), 70));
+      c.bevel((int)(3.8f * k), (int)(2 * k), (int)(2.4f * k), (int)(6 * k), C(176, 138, 52), C(236, 206, 120), C(98, 70, 22));
+      c.rect((int)(3.8f * k), (int)(1.2f * k), (int)(2.4f * k), (int)(1.6f * k), C(150, 64, 44)); c.rect((int)(3.8f * k), (int)(3.6f * k), (int)(2.4f * k), std::max(1, (int)(0.6f * k)), C(60, 50, 30));
+      break;
+    case I_ITEM_ARTILLERY:
+      c.bevel((int)(1 * k), (int)(3 * k), (int)(8 * k), (int)(5.5f * k), C(92, 102, 84), C(158, 172, 140), C(44, 50, 38));
+      c.rect((int)(4 * k), (int)(4.4f * k), (int)(5.6f * k), std::max(1, (int)(1.4f * k)), C(60, 66, 54)); c.disc(4.2f * k, 5.2f * k, 1.7f * k, C(130, 140, 118));
+      break;
     case I_ITEM_WALL:
       c.bevel((int)(1 * k), (int)(2 * k), (int)(8 * k), (int)(6.5f * k), C(150, 142, 128), C(212, 204, 186), C(78, 72, 62));
       c.rect((int)(1.5f * k), (int)(4.5f * k), (int)(7 * k), std::max(1, (int)(0.5f * k)), C(96, 90, 80)); c.rect((int)(5 * k), (int)(2.5f * k), std::max(1, (int)(0.5f * k)), (int)(2 * k), C(96, 90, 80));
@@ -1157,6 +1166,30 @@ Canvas turretGun40() {   // gun head + twin barrels, facing east, pivot at (16,2
   c.disc(16, 20, 4, C(40, 44, 36)); c.disc(15.5f, 19.5f, 2, C(150, 158, 138));
   return c;
 }
+Canvas artilleryBase96() {   // 3x3 armoured emplacement: octagonal plinth, tread skirts, ammunition crates
+  Canvas c(96, 96);
+  aoShadow(c, 4, 4, 88, 86);
+  metalPlate(c, 4, 4, 88, 84, C(92, 102, 84), 101);
+  c.rect(8, 8, 80, 76, C(70, 80, 64));
+  for (int i = 0; i < 6; i++) for (int j = 0; j < 6; j++) c.rect(10 + i * 13, 10 + j * 12, 11, 10, ((i + j) & 1) ? C(76, 86, 70) : C(64, 74, 58));
+  for (int s = 0; s < 2; s++) { int y = s ? 66 : 10; metalPlate(c, 8, y, 80, 12, C(48, 52, 46), 110 + s); for (int x = 10; x < 86; x += 6) c.rect(x, y + 3, 3, 6, C(30, 32, 28)); }
+  hazard(c, 6, 87, 84, 4);
+  for (int bx : {9, 82}) for (int by : {30, 56}) bolt(c, bx, by);
+  c.disc(48, 46, 25, C(28, 32, 26)); c.disc(48, 46, 23.5f, C(120, 130, 108)); c.disc(48, 46, 21.5f, C(58, 66, 52));
+  c.bevel(66, 62, 18, 12, C(60, 64, 54), C(120, 126, 108), C(28, 30, 26)); c.rect(69, 66, 12, 4, C(214, 176, 60));
+  return c;
+}
+Canvas artilleryGun72() {   // long barrel with recoil sleeve, pivot at (24,24)
+  Canvas c(72, 48);
+  c.disc(26, 28, 17, alpha(C(0, 0, 0), 60));
+  pipeH(c, 30, 19, 38, 10, C(86, 92, 80)); c.rect(64, 18, 6, 12, C(34, 36, 30)); c.rect(40, 17, 8, 14, C(120, 128, 112)); c.rect(40, 17, 8, 2, C(180, 190, 166));
+  c.bevel(6, 8, 34, 32, C(112, 122, 100), C(178, 190, 160), C(52, 58, 46));
+  c.rect(10, 13, 20, 22, C(80, 90, 72)); c.rect(10, 13, 20, 1, C(150, 160, 134));
+  for (int i = 0; i < 3; i++) c.rect(32, 12 + i * 8, 5, 3, C(50, 56, 44));
+  bolt(c, 9, 11); bolt(c, 31, 11); bolt(c, 9, 34); bolt(c, 31, 34);
+  c.disc(24, 24, 5, C(40, 44, 36)); c.disc(23.5f, 23.5f, 2.5f, C(150, 158, 138));
+  return c;
+}
 Canvas wallSprite() {   // stone block with mortar lines; connectors are drawn by the renderer
   Canvas c(32, 32); Rng r(321);
   aoShadow(c, 3, 3, 26, 26);
@@ -1196,6 +1229,8 @@ void Art::build(SDL_Renderer* rd) {
   { Canvas c = turretBase64(); turretBase = c.tex(rd); }
   { Canvas c = turretGun40(); turretGun = c.tex(rd); }
   { Canvas c = wallSprite(); wall = c.tex(rd); }
+  { Canvas c = artilleryBase96(); artilleryBase = c.tex(rd); }
+  { Canvas c = artilleryGun72(); artilleryGun = c.tex(rd); }
   { Canvas c = wagonSprite(); wagonCar = c.tex(rd); }
   for (int i = 0; i < 2; i++) { Canvas c = flowerSprite(i); flowers[i] = c.tex(rd); }
   for (int f = 0; f < 16; f++) { Canvas s = genBeltStraight(f), q = genBeltCurve(f); beltStraight[f] = s.tex(rd); beltCurve[f] = q.tex(rd); }
@@ -1243,7 +1278,7 @@ void Art::destroy() {
   kill(bush); kill(boulder); kill(oil);
   for (auto& r : rail) kill(r);
   kill(trainStop); kill(locoCar); kill(wagonCar);
-  kill(nest); for (auto& a : crawler) for (auto& x : a) kill(x); kill(turretBase); kill(turretGun); kill(wall);
+  kill(nest); for (auto& a : crawler) for (auto& x : a) kill(x); kill(turretBase); kill(turretGun); kill(wall); kill(artilleryBase); kill(artilleryGun);
   for (auto& t : flowers) kill(t);
   for (auto& t : beltStraight) kill(t);
   for (auto& t : beltCurve) kill(t);

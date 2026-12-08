@@ -15,9 +15,9 @@ const Hotbar kHotbar[] = {
   {E_MEDIUM_POLE}, {E_ELECTRIC_DRILL}, {E_ELECTRIC_FURNACE},
   {E_PIPE}, {E_PIPE_UG}, {E_OFFSHORE_PUMP}, {E_TANK}, {E_PUMPJACK}, {E_BOILER}, {E_STEAM_ENGINE}, {E_REFINERY}, {E_CHEM_PLANT},
   {E_RAIL}, {E_TRAIN_STOP}, {E_LOCOMOTIVE}, {E_CARGO_WAGON},
-  {E_GUN_TURRET}, {E_WALL},
+  {E_GUN_TURRET}, {E_WALL}, {E_ARTILLERY},
 };
-const int kHotbarCount = 35;
+const int kHotbarCount = 36;
 const int kHotbarPage = 10;
 
 static const char* kDirName[4] = {"EAST", "SOUTH", "WEST", "NORTH"};
@@ -333,6 +333,15 @@ void Renderer::drawEntity(const World& w, const Entity& e, int ox, int oy, float
       if (!ghost && e.inv[0].n == 0 && e.mineProgress <= 0) fill(ox + (int)(8 * K), oy + (int)(8 * K), std::max(2, (int)(6 * K)), std::max(2, (int)(4 * K)), SDL_Color{230, 60, 50, 255});
       A(art_.turretBase); A(art_.turretGun);
     } break;
+    case E_ARTILLERY: {
+      const float K = S / 3.0f; A(art_.artilleryBase); A(art_.artilleryGun);
+      { SDL_Rect d{ox, oy, (int)(96 * K + 0.5f), (int)(96 * K + 0.5f)}; SDL_RenderCopy(rd_, art_.artilleryBase, nullptr, &d); }
+      const double ang = ghost ? e.dir * 90.0 : e.charge * 57.29578;
+      const float recoil = (!ghost && e.pacc > 150) ? (e.pacc - 150) * 0.12f : 0.0f;
+      { SDL_Rect d{ox + (int)((48 - 24 - recoil * std::cos(e.charge)) * K), oy + (int)((46 - 24 - recoil * std::sin(e.charge)) * K), (int)(72 * K + 0.5f), (int)(48 * K + 0.5f)}; SDL_Point pv{(int)(24 * K), (int)(24 * K)}; SDL_RenderCopyEx(rd_, art_.artilleryGun, nullptr, &d, ang, &pv, SDL_FLIP_NONE); }
+      if (!ghost && e.inv[0].n == 0) fill(ox + (int)(10 * K), oy + (int)(10 * K), std::max(2, (int)(6 * K)), std::max(2, (int)(4 * K)), SDL_Color{230, 60, 50, 255});
+      A(art_.artilleryBase); A(art_.artilleryGun);
+    } break;
     case E_WALL: {
       A(art_.wall); B(art_.wall, 0, 0);
       if (alpha >= 1.0f || ghost) for (int d4 = 0; d4 < 4; d4++) {   // masonry bridges to neighbouring walls
@@ -387,7 +396,7 @@ void Renderer::drawEntity(const World& w, const Entity& e, int ox, int oy, float
     } break;
     default: break;
   }
-  for (SDL_Texture* t : {art_.nest, art_.turretBase, art_.turretGun, art_.wall, art_.trainStop, art_.locoCar, art_.wagonCar, art_.drillBody, art_.drillHead, art_.drillChute, art_.assembler, art_.gear, art_.chest, art_.pole, art_.generator, art_.solar, art_.accumulator, art_.inserterBase, art_.inserterArm})
+  for (SDL_Texture* t : {art_.artilleryBase, art_.artilleryGun, art_.nest, art_.turretBase, art_.turretGun, art_.wall, art_.trainStop, art_.locoCar, art_.wagonCar, art_.drillBody, art_.drillHead, art_.drillChute, art_.assembler, art_.gear, art_.chest, art_.pole, art_.generator, art_.solar, art_.accumulator, art_.inserterBase, art_.inserterArm})
     SDL_SetTextureAlphaMod(t, 255);
   for (SDL_Texture* t : art_.furnace) SDL_SetTextureAlphaMod(t, 255);
 }
@@ -430,7 +439,12 @@ void Renderer::drawCombat(const World& w, int camX, int camY) {
   }
   SDL_SetRenderDrawBlendMode(rd_, SDL_BLENDMODE_BLEND);
   for (const Shot& s : w.shots()) {
-    const int age = (int)(w.tick() - s.tick); if (age > 4) continue;
+    const int age = (int)(w.tick() - s.tick);
+    if (s.kind == 2) {   // artillery shell: burst of light at the impact point
+      const float f = age / 6.0f; const int r = (int)((20 + 60 * f)); SDL_Rect g{(int)(s.x1 * TILE_PX) - camX - r, (int)(s.y1 * TILE_PX) - camY - r, r * 2, r * 2};
+      SDL_SetTextureAlphaMod(art_.glow, (Uint8)(230 - age * 35)); SDL_RenderCopy(rd_, art_.glow, nullptr, &g); SDL_SetTextureAlphaMod(art_.glow, 255); continue;
+    }
+    if (age > 4) continue;
     const Uint8 al = (Uint8)(255 - age * 50);
     SDL_SetRenderDrawColor(rd_, s.kind ? 255 : 255, s.kind ? 255 : 226, s.kind ? 255 : 120, al);
     const float f0 = 0.25f * age, f1 = std::min(1.0f, f0 + 0.35f);
@@ -658,6 +672,7 @@ void Renderer::drawInspect(const World& w, const View& v, int x, int y, int ww, 
     case E_TRAIN_STOP: std::snprintf(buf, sizeof buf, "STATION %d  A: CHANGE", e->station); status = buf; sc = {110, 190, 255, 255}; break;
     case E_RAIL: status = "TRACK"; sc = {170, 190, 210, 255}; break;
     case E_GUN_TURRET: std::snprintf(buf, sizeof buf, "%s  AMMO %d", e->working ? "FIRING" : "READY", e->inv[0].n); status = buf; sc = e->inv[0].n || e->mineProgress > 0 ? SDL_Color{90, 235, 120, 255} : SDL_Color{230, 70, 60, 255}; break;
+    case E_ARTILLERY: std::snprintf(buf, sizeof buf, "%s  SHELLS %d  RANGE 60", e->working ? "FIRING" : "READY", e->inv[0].n); status = buf; sc = e->inv[0].n ? SDL_Color{90, 235, 120, 255} : SDL_Color{230, 70, 60, 255}; break;
     case E_WALL: status = "BARRIER"; sc = {170, 190, 210, 255}; break;
     case E_NEST: status = "SPAWNS CRAWLERS FROM POLLUTION"; sc = {230, 90, 150, 255}; break;
     case E_CHEST: status = "STORAGE"; sc = {170, 190, 210, 255}; break;

@@ -20,7 +20,7 @@ enum ItemId : uint8_t {
   I_ITEM_PIPE, I_ITEM_PIPE_UG, I_ITEM_OFFSHORE_PUMP, I_ITEM_TANK, I_ITEM_PUMPJACK,
   I_ITEM_BOILER, I_ITEM_ENGINE, I_ITEM_REFINERY, I_ITEM_CHEM_PLANT,
   I_ITEM_RAIL, I_ITEM_TRAIN_STOP, I_ITEM_LOCOMOTIVE, I_ITEM_WAGON,
-  I_AMMO, I_ITEM_TURRET, I_ITEM_WALL,   // Phase 7: ammunition magazine (10 bullets), gun turret, stone wall
+  I_AMMO, I_ITEM_TURRET, I_ITEM_WALL, I_SHELL, I_ITEM_ARTILLERY,   // Phase 7: ammunition magazine (10 bullets), gun turret, stone wall
   I_COUNT
 };
 
@@ -59,7 +59,7 @@ enum EntityKind : uint8_t {
   E_MEDIUM_POLE, E_ELECTRIC_DRILL, E_ELECTRIC_FURNACE,
   E_PIPE, E_PIPE_UG, E_OFFSHORE_PUMP, E_TANK, E_PUMPJACK, E_BOILER, E_STEAM_ENGINE, E_REFINERY, E_CHEM_PLANT,
   E_RAIL, E_TRAIN_STOP, E_LOCOMOTIVE, E_CARGO_WAGON,   // locomotive / wagon are not tile entities: they are cars of a Train
-  E_GUN_TURRET, E_WALL, E_NEST,                         // Phase 7: defences and the enemy spawner (world generation only)
+  E_GUN_TURRET, E_WALL, E_NEST, E_ARTILLERY,                         // Phase 7: defences and the enemy spawner (world generation only)
   E_COUNT
 };
 
@@ -93,7 +93,7 @@ inline Footprint footprint(EntityKind k) { return {proto(k).w, proto(k).h}; }
 inline bool isCrafter(EntityKind k) { return k == E_ASSEMBLER || k == E_CHEM_PLANT || k == E_REFINERY; }
 inline bool isRail(EntityKind k) { return k == E_RAIL || k == E_TRAIN_STOP; }
 // Phase 7: structure health, and pollution emitted per minute while working.
-inline float maxHp(EntityKind k) { return k == E_WALL ? 350.f : k == E_GUN_TURRET ? 400.f : k == E_NEST ? 300.f : isRail(k) ? 1e9f : (k == E_BELT || k == E_PIPE || k == E_POLE || k == E_FAST_BELT || k == E_EXPRESS_BELT) ? 60.f : 200.f; }
+inline float maxHp(EntityKind k) { return k == E_WALL ? 350.f : k == E_GUN_TURRET ? 400.f : k == E_NEST ? 300.f : k == E_ARTILLERY ? 500.f : isRail(k) ? 1e9f : (k == E_BELT || k == E_PIPE || k == E_POLE || k == E_FAST_BELT || k == E_EXPRESS_BELT) ? 60.f : 200.f; }
 inline float pollutionPerMin(EntityKind k) {
   switch (k) {
     case E_BURNER_DRILL: return 12; case E_FURNACE: return 2; case E_ELECTRIC_DRILL: return 10; case E_ELECTRIC_FURNACE: return 1;

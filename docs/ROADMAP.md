@@ -136,9 +136,10 @@ Legend: [x] done and tested · [~] written, NOT yet compiled/tested · [ ] not s
   stripes, gauges, pipes) instead of 32 px art scaled up. Fluid machines (Phase 5) were already native-resolution. Inserters, belts,
   poles and items are unchanged.
 
-## Phase 7 — Pollution, enemies and military (done 2026-12-08, host-tested only)
+## Phase 7 — Military (PARTIAL, 2026-12-08, host-tested only)
 Scope (from the original spec, "Phase 7: Military"): alien nests, pollution, enemy AI, waves, turrets, artillery, artillery trains, vehicles.
-Done: nests, pollution, a simple enemy AI, attack groups (a basic form of waves), turrets. NOT done: artillery, artillery trains, vehicles.
+Done: nests, pollution, a simple enemy AI, pollution-triggered attack groups (not escalating timed waves), gun turrets, walls, and a fixed artillery turret.
+NOT done: artillery wagons / artillery trains, vehicles (no drivable car), timed waves.
 Robotics (the spec's Phase 6) was skipped in favour of trains, as requested, and is still to do.
 - [x] Pollution: 16x16-tile chunks. Working burner drills / furnaces / boilers / generators / electric drills / pumpjacks / assemblers /
       refineries / chemical plants emit per minute (`pollutionPerMin`); every second a chunk leaks 2 % to each neighbour and land absorbs
@@ -150,13 +151,16 @@ Robotics (the spec's Phase 6) was skipped in favour of trains, as requested, and
       (untested:) divert to turrets within 5 tiles, chase the engineer within 7 tiles, and retarget the nearest building when theirs dies.
 - [x] Military: gun turret (2x2, 400 hp, 18 range, 5 dmg x 10 shots/s, magazines of 10 bullets, accepts ammo from inserters or A), stone wall
       (350 hp, solid), firearm magazine (4 iron plates). The engineer auto-fires a pistol (4 shots/s, 5 dmg, range 11) while ammo is in the bag.
+- [x] Artillery turret (3x3, 500 hp, 60 tile range, one 160-damage shell per 3 s with 3.5 tile splash of 150 on crawlers, shells loaded with A or by inserter, up to 10).
+      It shells the nearest nest in range first, then the nearest crawler. Shells: 2 steel + 4 iron plate + 2 coal.
 - [x] Health: structures have hp and a bar when damaged. The engineer has 250 hp, regenerates after 10 s without damage, and on death
       respawns at the map centre with 3 s of invulnerability (the bag is kept).
 - [x] Art/UI: nest, two crawler types with walk frames, turret with rotating twin barrels and muzzle flash, connected walls, tracers,
       hurt flash, hotbar page 4 (turret, wall), `--skirmish` debug scene (nest + raiding party + turret post next to the demo base).
 - Honest limits: enemies walk straight (no pathfinding; they slide along water and chew obstacles, so a lake can leave them stuck), no
   expansion parties, no flamethrower / grenades / armour / research upgrades, turret damage has no upgrades, structures are not repaired,
-  no sound, no friendly fire, pollution does not harm trees, enemies ignore trains and rails. Balance numbers are untuned guesses.
+  no sound, no friendly fire, pollution does not harm trees, enemies ignore trains and rails. Balance numbers are untuned guesses (a 20-drill base 55 tiles from a nest was first raided after about 6 minutes in the host test; medium crawlers
+  appear after about 40 minutes of sustained heavy pollution; a lone demo base never attracts a raid within 15 minutes).
   Not run on the device. Combat state is not saved.
 
 ## Phases 8–11

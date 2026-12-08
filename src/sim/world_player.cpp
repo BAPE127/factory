@@ -206,6 +206,10 @@ bool World::playerInteract(int x, int y) {
   };
   switch (e->kind) {
     case E_BURNER_DRILL: case E_GENERATOR: case E_BOILER: topUpFuel(e->inv[0]); break;
+    case E_ARTILLERY: {   // A loads shells (up to 10)
+      int want = 10 - (int)e->inv[0].n, got = inv.remove(I_SHELL, want);
+      if (got) { e->inv[0].item = I_SHELL; e->inv[0].n += got; did = true; }
+    } break;
     case E_GUN_TURRET: {   // A loads magazines (up to 20)
       int want = 20 - (int)e->inv[0].n, got = inv.remove(I_AMMO, want);
       if (got) { e->inv[0].item = I_AMMO; e->inv[0].n += got; did = true; }

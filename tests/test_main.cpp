@@ -1095,6 +1095,49 @@ int main() {
     World a(60, 40, 9), b(60, 40, 9); build(a); build(b);
     CHECK(a.checksum() == b.checksum() && a.kills == b.kills && a.kills > 0);
   }
+  { // ---- a mid-size base far from a nest: does pollution travel there, and does a raid eventually start?
+    World w(112, 40, 5); w.testOnlyFreePower(true);
+    for (int k = 0; k < 20; k++) {
+      const int bx = 6 + (k % 5) * 3, by = 4 + (k / 5) * 3;
+      for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) { Tile& tl = w.tile(bx + i, by + j); tl.ore = I_IRON_ORE; tl.oreAmount = 1000000; }
+      int d = w.place(E_BURNER_DRILL, bx, by, D_S); w.entities()[d].inv[0] = {I_COAL, 60000};   // direct fill: this test is about pollution, not fuel logistics
+    }
+    int nest = w.place(E_NEST, 70, 14, D_E); CHECK(nest >= 0);   // 55 tiles from the drills
+    int first = -1; float maxNest = 0; bool medium = false;
+    for (int s = 0; s < 3600 && first < 0; s++) {
+      w.run(60); maxNest = std::max(maxNest, w.pollutionAt(70, 14));
+      for (auto& e : w.enemies()) if (e.state == 1) first = s;
+    }
+    for (auto& e : w.enemies()) if (e.type == 1) medium = true;
+    printf("mid-size base (20 burner drills, 55 tiles from the nest): first raid after %d s, evolution %.3f, medium crawlers %d, pollution near nest %.1f\n", first, w.evolution, medium ? 1 : 0, maxNest);
+    CHECK(first >= 0 && first < 30 * 60);
+  }
+  { // ---- evolution: a heavily polluting base meets medium crawlers within an hour of sustained feeding
+    World w(80, 40, 3); w.testOnlyFreePower(true);
+    w.place(E_NEST, 8, 18, D_E); w.place(E_BURNER_DRILL, 60, 18, D_E);
+    int turrets[3]; for (int k = 0; k < 3; k++) turrets[k] = w.place(E_GUN_TURRET, 55, 12 + k * 6, D_E);
+    int mediumSeen = 0; int when = -1;
+    for (int s = 0; s < 3600; s++) {
+      w.addPollution(8, 18, 120);
+      for (int tI : turrets) w.entities()[tI].inv[0] = {I_AMMO, 20};
+      w.run(60);
+      for (auto& e : w.enemies()) if (e.type == 1 && !mediumSeen) { mediumSeen = 1; when = s; }
+    }
+    printf("evolution after 1 h of heavy pollution: %.3f, first medium crawler at %d s\n", w.evolution, when);
+    CHECK(mediumSeen == 1 && when < 3000 && w.evolution > 0.25f && w.evolution < 1.0f);
+  }
+  { // ---- artillery
+    World w(120, 40, 2); w.testOnlyFreePower(true); w.setPlayerPos(20.5f, 10.5f);
+    int nest = w.place(E_NEST, 80, 16, D_E), near = w.place(E_NEST, 100, 30, D_E);   // 55 tiles away and 75 tiles away
+    w.player.inv.add(I_ITEM_ARTILLERY, 1); w.player.inv.add(I_SHELL, 6);
+    CHECK(w.playerPlace(E_ARTILLERY, 25, 17, D_E)); int art = w.tile(25, 17).ent;
+    CHECK(w.entityAt(25, 17)->hp == 500.0f && w.playerInteract(25, 17) && w.entities()[art].inv[0].n == 6);
+    Enemy& pack = w.spawnEnemy(82.0f, 17.0f, 0, nest); (void)pack; w.spawnEnemy(83.0f, 17.5f, 0, nest);
+    w.run(60 * 12);
+    CHECK(!w.entities()[nest].alive && w.nestsDestroyed == 1 && w.entities()[near].alive);   // two shells (160 hp each) take a 300 hp nest; the far one is out of range
+    CHECK(w.enemies().empty() && w.kills == 2 && w.entities()[art].inv[0].n == 4);          // splash killed the crawlers around the first impact
+    w.run(60 * 20); CHECK(w.entities()[art].inv[0].n == 4 && w.entities()[near].alive);      // nothing left in range: no wasted shells
+  }
   printf(fails ? "TESTS FAILED\n" : "ALL TESTS PASSED\n");
   return fails;
 }
