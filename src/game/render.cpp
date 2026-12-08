@@ -14,8 +14,9 @@ const Hotbar kHotbar[] = {
   {E_POLE}, {E_GENERATOR}, {E_SOLAR}, {E_ACCUMULATOR},
   {E_MEDIUM_POLE}, {E_ELECTRIC_DRILL}, {E_ELECTRIC_FURNACE},
   {E_PIPE}, {E_PIPE_UG}, {E_OFFSHORE_PUMP}, {E_TANK}, {E_PUMPJACK}, {E_BOILER}, {E_STEAM_ENGINE}, {E_REFINERY}, {E_CHEM_PLANT},
+  {E_RAIL}, {E_TRAIN_STOP}, {E_LOCOMOTIVE}, {E_CARGO_WAGON},
 };
-const int kHotbarCount = 29;
+const int kHotbarCount = 33;
 const int kHotbarPage = 10;
 
 static const char* kDirName[4] = {"EAST", "SOUTH", "WEST", "NORTH"};
@@ -183,6 +184,13 @@ void Renderer::beltOverlay(EntityKind k, Dir d, int ug, int sx, int sy, Uint8 a)
 
 void Renderer::drawBelts(const World& w, int x0, int y0, int x1, int y1, int camX, int camY) {
   x0 = std::max(x0, 0); y0 = std::max(y0, 0); x1 = std::min(x1, w.width() - 1); y1 = std::min(y1, w.height() - 1);
+  for (int y = y0; y <= y1; y++)   // track lies flat on the ground, under belts' items and every car
+    for (int x = x0; x <= x1; x++) {
+      const Entity* e = w.entityAt(x, y);
+      if (!e || !isRail(e->kind)) continue;
+      SDL_Rect d{x * TILE_PX - camX, y * TILE_PX - camY, TILE_PX, TILE_PX};
+      SDL_RenderCopy(rd_, art_.rail[w.railMask(x, y)], nullptr, &d);
+    }
   for (int y = y0; y <= y1; y++)
     for (int x = x0; x <= x1; x++) {
       const Entity* e = w.entityAt(x, y);
@@ -245,62 +253,89 @@ void Renderer::drawEntity(const World& w, const Entity& e, int ox, int oy, float
   };
   if (fluidDef(e.kind) && e.kind != E_ASSEMBLER) { drawFluidEntity(w, e, ox, oy, alpha, ghost, S); return; }
   switch (e.kind) {
-    case E_BURNER_DRILL: {
+    // Machine art is authored at native resolution (32 px per tile); K maps native px to screen px so 2x2 / 3x3 machines keep crisp, detailed pixels.
+    case E_BURNER_DRILL: case E_ELECTRIC_DRILL: {
+      const bool el = e.kind == E_ELECTRIC_DRILL;
+      const float K = S / 2.0f;
+      auto BK = [&](SDL_Texture* t, float x, float y, double ang = 0, const SDL_Point* c = nullptr) {
+        SDL_Rect d{ox + (int)(x * K), oy + (int)(y * K), (int)(texW(t) * K + 0.5f), (int)(texH(t) * K + 0.5f)};
+        SDL_Point cs; if (c) cs = {(int)(c->x * K), (int)(c->y * K)};
+        SDL_RenderCopyEx(rd_, t, nullptr, &d, ang, c ? &cs : nullptr, SDL_FLIP_NONE);
+      };
+      if (el) { SDL_SetTextureColorMod(art_.drillBody, 150, 190, 255); SDL_SetTextureColorMod(art_.drillHead, 205, 225, 255); }
       A(art_.drillBody); A(art_.drillHead); A(art_.drillChute);
-      B(art_.drillBody, 0, 0);
-      double ang = e.working ? std::fmod((double)tick * 9.0, 360.0) : (e.x * 53 + e.y * 29) % 360;
-      B(art_.drillHead, 5, 4, ang);
-      SDL_Point cen{-6, 7};
-      B(art_.drillChute, 22, 9, e.dir * 90.0, &cen);
+      BK(art_.drillBody, 0, 0);
+      double ang = e.working ? std::fmod((double)tick * (el ? 14.0 * e.sat : 9.0), 360.0) : (e.x * 53 + e.y * 29) % 360;
+      BK(art_.drillHead, 9.5f, 8, ang);
+      SDL_Point cen{-12, 14};
+      BK(art_.drillChute, 44, 18, e.dir * 90.0, &cen);
       A(art_.drillBody); A(art_.drillHead); A(art_.drillChute);
-      if (!ghost && !e.working && e.inv[0].n == 0 && e.fuelMJ <= 0) fill(ox + (int)(4 * S), oy + (int)(22 * S), (int)(4 * S), (int)(3 * S), SDL_Color{230, 60, 50, 255});
-      else if (!ghost && e.working) fill(ox + (int)(4 * S), oy + (int)(22 * S), (int)(4 * S), (int)(3 * S), SDL_Color{90, 230, 110, 255});
+      SDL_SetTextureColorMod(art_.drillBody, 255, 255, 255); SDL_SetTextureColorMod(art_.drillHead, 255, 255, 255);
+      if (!ghost) {
+        SDL_Color led = el ? (e.status == MS_NO_POWER || e.status == MS_NO_ORE ? SDL_Color{230, 60, 50, 255} : e.working ? SDL_Color{90, 230, 110, 255} : SDL_Color{240, 190, 60, 255})
+                           : (!e.working && e.inv[0].n == 0 && e.fuelMJ <= 0) ? SDL_Color{230, 60, 50, 255} : e.working ? SDL_Color{90, 230, 110, 255} : SDL_Color{240, 190, 60, 255};
+        fill(ox + (int)(9 * K), oy + (int)(9 * K), std::max(2, (int)(6 * K)), std::max(2, (int)(4 * K)), led);
+      }
     } break;
-    case E_FURNACE: {
-      int st = e.working ? 1 + (int)((tick / 6) % 3) : 0;
-      A(art_.furnace[st]); B(art_.furnace[st], 0, 0); A(art_.furnace[st]);
+    case E_FURNACE: case E_ELECTRIC_FURNACE: {
+      const bool el = e.kind == E_ELECTRIC_FURNACE;
+      const float K = S / 2.0f;
+      const int st = el ? 0 : e.working ? 1 + (int)((tick / 6) % 3) : 0;
+      if (el) SDL_SetTextureColorMod(art_.furnace[0], 165, 200, 255);
+      A(art_.furnace[st]);
+      SDL_Rect d{ox, oy, (int)(64 * K + 0.5f), (int)(64 * K + 0.5f)}; SDL_RenderCopy(rd_, art_.furnace[st], nullptr, &d);
+      A(art_.furnace[st]); SDL_SetTextureColorMod(art_.furnace[0], 255, 255, 255);
+      if (el && !ghost) {
+        if (e.working) { int pulse = 150 + (int)(90 * std::sin(time_ * 9)); fill(ox + (int)(19 * K), oy + (int)(32 * K), (int)(26 * K), (int)(14 * K), SDL_Color{80, (Uint8)(170 + pulse / 6), 255, (Uint8)pulse}); }
+        else fill(ox + (int)(19 * K), oy + (int)(32 * K), (int)(26 * K), (int)(14 * K), SDL_Color{20, 30, 50, 255});
+      }
     } break;
     case E_ASSEMBLER: {
+      const float K = S / 3.0f;
       A(art_.assembler); A(art_.gear);
-      B(art_.assembler, 0, 0);
+      { SDL_Rect d{ox, oy, (int)(96 * K + 0.5f), (int)(96 * K + 0.5f)}; SDL_RenderCopy(rd_, art_.assembler, nullptr, &d); }
       double ang = e.working ? std::fmod((double)tick * 3.0, 360.0) : (e.x * 37 + e.y * 91) % 360;
-      B(art_.gear, 5, 3, ang);
+      { SDL_Rect d{ox + (int)(28 * K), oy + (int)(20 * K), (int)(40 * K + 0.5f), (int)(40 * K + 0.5f)}; SDL_RenderCopyEx(rd_, art_.gear, nullptr, &d, ang, nullptr, SDL_FLIP_NONE); }
       SDL_SetTextureAlphaMod(art_.assembler, 255); SDL_SetTextureAlphaMod(art_.gear, 255);
       if (!ghost) {
         SDL_Color led = e.working ? SDL_Color{90, 235, 120, 255} : e.recipe ? SDL_Color{240, 190, 60, 255} : SDL_Color{230, 70, 60, 255};
-        fill(ox + (int)(25 * S), oy + (int)(23 * S), (int)(3 * S), (int)(2 * S), led);
-        if (e.recipe && e.recipe->nOut) { SDL_Rect d{ox + (int)(4 * S), oy + (int)(14 * S), (int)(10 * S), (int)(10 * S)}; SDL_RenderCopy(rd_, art_.itemWorld[e.recipe->out[0].item], nullptr, &d); }
+        fill(ox + (int)(55 * K), oy + (int)(74 * K), std::max(2, (int)(3 * K)), std::max(2, (int)(5 * K)), led);
+        if (e.recipe && e.recipe->nOut) { SDL_Rect d{ox + (int)(21 * K), oy + (int)(16 * K), (int)(15 * K), (int)(15 * K)}; SDL_RenderCopy(rd_, art_.itemWorld[e.recipe->out[0].item], nullptr, &d); }
         drawFluidPorts(w, e, ox, oy, alpha, ghost, S);
       }
     } break;
-    case E_CHEST: A(art_.chest); B(art_.chest, 0, 0); A(art_.chest); break;
+    case E_RAIL: {
+      int m = S > 1.0f || alpha < 1.0f ? w.railMask(e.x, e.y) : 0;
+      A(art_.rail[m ? m : 5]); B(art_.rail[m ? m : 5], 0, 0); A(art_.rail[m ? m : 5]);
+    } break;
+    case E_TRAIN_STOP: {
+      if (ghost) { int m = alpha < 1.0f ? w.railMask(e.x, e.y) : 0; A(art_.rail[m ? m : 5]); B(art_.rail[m ? m : 5], 0, 0); A(art_.rail[m ? m : 5]); }
+      A(art_.trainStop); B(art_.trainStop, 0, 0); A(art_.trainStop);
+      char nb[4]; std::snprintf(nb, sizeof nb, "%d", e.station);
+      text(ox + (int)(7 * S) - (int)(textW(nb, 1) / 2 * S), oy + (int)(5 * S), nb, 1, SDL_Color{40, 30, 30, 255}, false);
+    } break;
+    case E_LOCOMOTIVE: case E_CARGO_WAGON: {   // ghost / hotbar icon: the car centred on the tile
+      SDL_Texture* ct = e.kind == E_LOCOMOTIVE ? art_.locoCar : art_.wagonCar;
+      const float cs = alpha < 1.0f ? 1.0f : 0.5f;   // world ghost at full size, hotbar icon halved to fit its slot
+      A(ct);
+      SDL_Rect d{ox + (int)((16 - 32 * cs) * S), oy + (int)((16 - 16 * cs) * S), (int)(64 * cs * S), (int)(32 * cs * S)};
+      SDL_RenderCopyEx(rd_, ct, nullptr, &d, e.dir * 90.0, nullptr, SDL_FLIP_NONE);
+      A(ct);
+    } break;
+    case E_CHEST: { const float K = S; A(art_.chest); B(art_.chest, 0, 0); A(art_.chest); (void)K; } break;
     case E_POLE: A(art_.pole); B(art_.pole, 0, 0); A(art_.pole); break;
     case E_MEDIUM_POLE: SDL_SetTextureColorMod(art_.pole, 190, 205, 230); A(art_.pole); B(art_.pole, 0, 0); A(art_.pole); SDL_SetTextureColorMod(art_.pole, 255, 255, 255); break;
-    case E_ELECTRIC_DRILL: {
-      SDL_SetTextureColorMod(art_.drillBody, 150, 190, 255); SDL_SetTextureColorMod(art_.drillHead, 205, 225, 255);
-      A(art_.drillBody); A(art_.drillHead); A(art_.drillChute);
-      B(art_.drillBody, 0, 0);
-      double ang = e.working ? std::fmod((double)tick * 14.0 * e.sat, 360.0) : (e.x * 53 + e.y * 29) % 360;
-      B(art_.drillHead, 6, 6, ang);
-      SDL_Point cen{-6, 0};
-      B(art_.drillChute, 22, 16, e.dir * 90.0, &cen);
-      A(art_.drillBody); A(art_.drillHead); A(art_.drillChute);
-      SDL_SetTextureColorMod(art_.drillBody, 255, 255, 255); SDL_SetTextureColorMod(art_.drillHead, 255, 255, 255);
-      if (!ghost) fill(ox + (int)(4 * S), oy + (int)(26 * S), (int)(4 * S), (int)(3 * S), e.status == MS_NO_POWER || e.status == MS_NO_ORE ? SDL_Color{230, 60, 50, 255} : e.working ? SDL_Color{90, 230, 110, 255} : SDL_Color{240, 190, 60, 255});
+    case E_GENERATOR: case E_ACCUMULATOR: {
+      SDL_Texture* gt = e.kind == E_GENERATOR ? art_.generator : art_.accumulator;
+      const float K = S / 2.0f; A(gt);
+      SDL_Rect d{ox, oy, (int)(64 * K + 0.5f), (int)(64 * K + 0.5f)}; SDL_RenderCopy(rd_, gt, nullptr, &d); A(gt);
+      if (e.kind == E_ACCUMULATOR && !ghost) {   // the bar graph drains from the right as charge falls
+        float f = std::min(1.0f, e.charge / 5000.0f);
+        for (int i = 0; i < 5; i++) { int full = i < 4 ? 40 : 22; int keep = (int)(full * f); fill(ox + (int)((10 + keep) * K), oy + (int)((23 + i * 6) * K), std::max(1, (int)((full - keep) * K)), std::max(1, (int)(3 * K)), SDL_Color{20, 40, 30, 255}); }
+      }
+      if (e.kind == E_GENERATOR && !ghost && e.working) { int pulse = 90 + (int)(60 * std::sin(time_ * 11)); fill(ox + (int)(11 * K), oy + (int)(33 * K), (int)(18 * K), (int)(16 * K), SDL_Color{255, 160, 40, (Uint8)pulse}); }
     } break;
-    case E_ELECTRIC_FURNACE: {
-      SDL_SetTextureColorMod(art_.furnace[0], 165, 200, 255);
-      A(art_.furnace[0]); B(art_.furnace[0], 0, 0); A(art_.furnace[0]);
-      SDL_SetTextureColorMod(art_.furnace[0], 255, 255, 255);
-      if (!ghost && e.working) { int pulse = 150 + (int)(90 * std::sin(time_ * 9)); fill(ox + (int)(9 * S), oy + (int)(13 * S), (int)(14 * S), (int)(8 * S), SDL_Color{80, (Uint8)(170 + pulse / 6), 255, (Uint8)pulse}); }
-      else if (!ghost) fill(ox + (int)(9 * S), oy + (int)(13 * S), (int)(14 * S), (int)(8 * S), SDL_Color{20, 30, 50, 255});
-    } break;
-    case E_GENERATOR: A(art_.generator); B(art_.generator, 0, 0); A(art_.generator); break;
-    case E_SOLAR: A(art_.solar); B(art_.solar, 0, 0); A(art_.solar); break;
-    case E_ACCUMULATOR: {
-      A(art_.accumulator); B(art_.accumulator, 0, 0); A(art_.accumulator);
-      if (!ghost) { float f = std::min(1.0f, e.charge / 5000.0f); fill(ox + (int)(8 * S), oy + (int)(26 * S), (int)(16 * S * f), (int)(2 * S), SDL_Color{120, 240, 150, 255}); }
-    } break;
+    case E_SOLAR: { const float K = S / 3.0f; A(art_.solar); SDL_Rect d{ox, oy, (int)(96 * K + 0.5f), (int)(96 * K + 0.5f)}; SDL_RenderCopy(rd_, art_.solar, nullptr, &d); A(art_.solar); } break;
     case E_INSERTER: case E_LONG_INSERTER: case E_FAST_INSERTER: case E_FILTER_INSERTER: {
       const int half = inserterHalf(e.kind), reach = inserterReach(e.kind);
       Uint8 tr = 255, tg = 255, tb = 255;   // arm tint tells the variants apart
@@ -329,9 +364,34 @@ void Renderer::drawEntity(const World& w, const Entity& e, int ox, int oy, float
     } break;
     default: break;
   }
-  for (SDL_Texture* t : {art_.drillBody, art_.drillHead, art_.drillChute, art_.assembler, art_.gear, art_.chest, art_.pole, art_.generator, art_.solar, art_.accumulator, art_.inserterBase, art_.inserterArm})
+  for (SDL_Texture* t : {art_.trainStop, art_.locoCar, art_.wagonCar, art_.drillBody, art_.drillHead, art_.drillChute, art_.assembler, art_.gear, art_.chest, art_.pole, art_.generator, art_.solar, art_.accumulator, art_.inserterBase, art_.inserterArm})
     SDL_SetTextureAlphaMod(t, 255);
   for (SDL_Texture* t : art_.furnace) SDL_SetTextureAlphaMod(t, 255);
+}
+
+// Cars sit on the rail graph at fractional poses; one 64x32 east-facing sprite per car type is rotated onto each pose.
+void Renderer::drawTrains(const World& w, int camX, int camY) {
+  const int sw = SCREEN_W, sh = SCREEN_H;
+  for (const Train& tr : w.trains()) {
+    for (int i = 0; i < (int)tr.cars.size(); i++) {
+      const CarPose p = w.carPose(tr, i);
+      const int cx = (int)(p.x * TILE_PX) - camX, cy = (int)(p.y * TILE_PX) - camY;
+      if (cx < -64 || cy < -64 || cx > sw + 64 || cy > sh + 64) continue;
+      const bool loco = tr.cars[i].kind == E_LOCOMOTIVE;
+      SDL_Texture* ct = loco ? art_.locoCar : art_.wagonCar;
+      SDL_Rect d{cx - 32, cy - 16, 64, 32};
+      SDL_RenderCopyEx(rd_, ct, nullptr, &d, p.ang * 57.29578, nullptr, SDL_FLIP_NONE);
+      if (loco && tr.state == TS_RUNNING && tr.speed > 0.01f) {   // headlight glow and exhaust
+        const float fx = std::cos(p.ang), fy = std::sin(p.ang);
+        SDL_Rect g{(int)(cx + fx * 36) - 14, (int)(cy + fy * 36) - 14, 28, 28};
+        SDL_SetTextureAlphaMod(art_.glow, 120); SDL_RenderCopy(rd_, art_.glow, nullptr, &g); SDL_SetTextureAlphaMod(art_.glow, 255);
+      }
+      if (loco && (tr.state == TS_NO_FUEL || tr.state == TS_NO_PATH || tr.state == TS_BLOCKED)) {   // warning lamp
+        const bool on = ((int)(time_ * 3)) & 1;
+        fill(cx - 3, cy - 22, 6, 6, tr.state == TS_NO_FUEL ? (on ? SDL_Color{240, 70, 60, 255} : SDL_Color{110, 30, 30, 255}) : (on ? SDL_Color{250, 200, 60, 255} : SDL_Color{120, 90, 30, 255}));
+      }
+    }
+  }
 }
 
 void Renderer::drawProps(const World& w, int x0, int y0, int x1, int y1, int camX, int camY, const View& v) {
@@ -372,11 +432,12 @@ void Renderer::drawProps(const World& w, int x0, int y0, int x1, int y1, int cam
       if (t.ent >= 0) {
         const Entity& e = w.entities()[t.ent];
         // z-sort by the bottom row of the footprint; draw once, from the anchor
-        if (!isBelt(e.kind) && e.x == x && y == e.y + footprint(e.kind).h - 1) drawEntity(w, e, sx, sy - (footprint(e.kind).h - 1) * TILE_PX, 1.0f, false);
+        if (!isBelt(e.kind) && e.kind != E_RAIL && e.x == x && y == e.y + footprint(e.kind).h - 1) drawEntity(w, e, sx, sy - (footprint(e.kind).h - 1) * TILE_PX, 1.0f, false);
       }
     }
     if (y == (int)std::floor(w.player.y)) drawPlayer(w, camX, camY);
   }
+  drawTrains(w, camX, camY);
   // power wires (all pole pairs within reach, with a little sag)
   SDL_SetRenderDrawBlendMode(rd_, SDL_BLENDMODE_BLEND);
   for (auto& wr : w.wires()) {
@@ -403,7 +464,7 @@ void Renderer::drawProps(const World& w, int x0, int y0, int x1, int y1, int cam
     int sx = gax * TILE_PX - camX, sy = gay * TILE_PX - camY;
     World::PlaceStatus ps = w.placeStatus(g.kind, v.curX, v.curY, (Dir)v.rot);
     bool ok = ps == World::PLACE_OK;
-    ghostStatus_ = ps; ghostX_ = v.curX; ghostY_ = v.curY; ghostOnEntity_ = w.entityAt(v.curX, v.curY) != nullptr;
+    ghostStatus_ = ps; ghostX_ = v.curX; ghostY_ = v.curY; ghostOnEntity_ = cursorInteracts(w, v.curX, v.curY);
     if (ghostOnEntity_) {
       // cursor over an existing building: no placement ghost, just a neutral "interact" highlight
     } else if (isBelt(g.kind)) {
@@ -507,6 +568,19 @@ void Renderer::drawInspect(const World& w, const View& v, int x, int y, int ww, 
   SDL_Color white{232, 238, 246, 255}, dim{150, 168, 188, 255}, gold{255, 214, 96, 255};
   const Entity* e = w.entityAt(v.curX, v.curY);
   int ty = y + 8;
+  { int ti = -1, ci = -1;
+    if (const Entity* car = w.carAt(v.curX, v.curY, &ti, &ci)) {   // a train car under the cursor
+      const Train& tr = w.trains()[ti];
+      text(x + 10, ty, kindName(car->kind), 2, white); ty += 20;
+      SDL_Color sc2 = tr.state == TS_RUNNING ? SDL_Color{90, 235, 120, 255} : tr.state == TS_DOCKED ? SDL_Color{110, 190, 255, 255} : (tr.state == TS_NO_FUEL || tr.state == TS_NO_PATH) ? SDL_Color{230, 70, 60, 255} : SDL_Color{240, 190, 60, 255};
+      fill(x + 10, ty + 3, 8, 8, sc2); text(x + 24, ty, trainStateName(tr.state), 2, sc2); ty += 20;
+      std::snprintf(buf, sizeof buf, "TRAIN %d  %d CARS  %.0f TILES/S", tr.id, (int)tr.cars.size(), tr.speed * TICKS_PER_SEC); text(x + 10, ty, buf, 1, dim); ty += 12;
+      std::snprintf(buf, sizeof buf, "SCHEDULE %s  NEXT STOP %d  LAST %d", trainModeName(tr.mode), tr.target, tr.lastStation); text(x + 10, ty, buf, 1, gold); ty += 12;
+      if (car->kind == E_LOCOMOTIVE) { std::snprintf(buf, sizeof buf, "FUEL %.0f MJ  +%d COAL  A: FUEL / MODE", car->fuelMJ, car->inv[0].n); text(x + 10, ty, buf, 1, dim); }
+      else { int n = 0; for (int i = 0; i < car->nInv; i++) n += car->inv[i].n; std::snprintf(buf, sizeof buf, "CARGO %d ITEMS  A: LOOT", n); text(x + 10, ty, buf, 1, dim); }
+      return;
+    }
+  }
   if (!e) {
     text(x + 10, ty, groundName(t.ground), 2, white); ty += 20;
     if (t.ore != I_NONE && t.oreAmount) {
@@ -532,6 +606,8 @@ void Renderer::drawInspect(const World& w, const View& v, int x, int y, int ww, 
       std::snprintf(buf, sizeof buf, "%s %s", e->hand != I_NONE ? "MOVING" : "WAITING", itemDef(e->filter).name); status = buf; sc = e->hand != I_NONE ? SDL_Color{90, 235, 120, 255} : SDL_Color{170, 190, 210, 255}; break;
     case E_INSERTER: case E_LONG_INSERTER: case E_FAST_INSERTER: if (e->hand != I_NONE) { status = "MOVING"; sc = {90, 235, 120, 255}; } else status = "WAITING"; break;
     case E_BELT: case E_FAST_BELT: case E_EXPRESS_BELT: case E_UNDERGROUND: case E_SPLITTER: std::snprintf(buf, sizeof buf, "%d ITEMS  L%d R%d", e->beltCount(), e->beltN[0], e->beltN[1]); status = buf; sc = {170, 190, 210, 255}; break;
+    case E_TRAIN_STOP: std::snprintf(buf, sizeof buf, "STATION %d  A: CHANGE", e->station); status = buf; sc = {110, 190, 255, 255}; break;
+    case E_RAIL: status = "TRACK"; sc = {170, 190, 210, 255}; break;
     case E_CHEST: status = "STORAGE"; sc = {170, 190, 210, 255}; break;
     default: break;
   }

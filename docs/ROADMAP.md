@@ -110,8 +110,33 @@ Legend: [x] done and tested · [~] written, NOT yet compiled/tested · [ ] not s
     to chain water in a straight column. The demo terraforms its oil site (flat grass, pond, three oil spots).
   - A tank nearly empty gives too little pressure to start a 100-unit recipe (levels equalise by fill fraction).
   - Not run on the device. Fluid state is not saved (saves are a later phase).
-## Phases 6–11
-- [ ] Not started: trains, robots/blueprints, enemies/pollution/military,
+## Phase 6 — Trains (done 2026-12-08, sim and art tested on the host only)
+- [x] Rail graph on tiles (`E_RAIL`, `E_TRAIN_STOP`); 90 degree curves, junctions (Y / T / cross) drawn and routed. Trains pick the
+      branch that leads to their target station (BFS distance field, cached per rail change).
+- [x] `Train` = locomotive + up to 9 cars, a rigid chain following a trail of tiles (2 tiles per car). Speed 12 tiles/s, acceleration
+      4 tiles/s^2, braking 8 tiles/s^2, stops exactly on the stop tile (tested). Fuel: coal etc. burned at 0.6 MW while moving.
+- [x] Schedule: stops are numbered 1-8 (A on a stop cycles the number); a train visits stations in number order and loops.
+      Modes (A on the locomotive cycles them): MANUAL, WAIT 5 S, WAIT UNTIL FULL, WAIT UNTIL EMPTY, WAIT UNTIL IDLE (no cargo change for 2 s).
+- [x] Loading: inserters reach docked cars (wagon = 8-slot chest, locomotive = fuel slots). Wagon contents can be looted with A.
+- [x] Placement: the locomotive needs a rail with 3.5 tiles of track behind it; a wagon joins the tail of the nearest stopped train
+      (within 12 tiles). The tail car can be taken back (items refunded); the rest of the train cannot. Rail under a train cannot be removed.
+- [x] Dead ends reverse the train; a blocked or unreachable path shows a warning lamp (amber = blocked / no path, red = no fuel).
+- [x] Art: ballast + sleeper + steel rail tiles (16 neighbour masks incl. arcs), 64x32 locomotive and wagon sprites rotated onto the rail pose,
+      station sign with number, headlight glow, train inspector, hotbar page 4, demo rail loop with a loading and an unloading station
+      south-east of the spawn (about x 88-118, y 88-100).
+- Honest limits: no signals (two trains can deadlock head-on; they stop short of each other rather than overlap), 90 degree
+  turns only, parallel tracks need a one tile gap, stations are visited in number order only (no per-train schedules), only the
+  tail car can be removed, no fluid wagons, the player does not collide with trains (and is not run over), simplified recipes,
+  trains are not saved. Not run on the device.
+
+## Model detail pass (2026-12-08)
+- Drills, furnaces, assembler, generator, accumulator, solar panel and chest are now drawn at native resolution (32 px per tile:
+  64 px for 2x2 machines, 96 px for 3x3) with a shared detail toolkit (contact shadow, brushed-metal panels, bolts, vents, hazard
+  stripes, gauges, pipes) instead of 32 px art scaled up. Fluid machines (Phase 5) were already native-resolution. Inserters, belts,
+  poles and items are unchanged.
+
+## Phases 7–11
+- [ ] Not started: robots/blueprints, enemies/pollution/military,
       circuits, modules, nuclear, research tree, rocket, saves, audio, art, packaging, device QA.
 
 ## Known limitations / bugs
@@ -147,7 +172,7 @@ All art is procedural and original (generated at start-up in `src/game/art.cpp`)
 shorelines, 3 tree species + bushes/boulders/flowers, 4 ore types x 3 densities x 6 variants, animated straight/curved belts, drills with spinning heads,
 furnaces with fire frames/glow/smoke, assemblers with rotating gears, inserters with swinging arms, item icons, particles, vignette, bitmap-font HUD,
 minimap, inspector panel, placement ghost with validity tint. Terrain is baked into 512px chunk textures (LRU cached). Zoom 1x/0.5x.
-Known visual limits: placeholder-grade silhouettes (all buildings 1x1), ore fields show a per-tile stamp pattern, no day/night, no animation for idle belts stopping,
+Known visual limits: inserters / poles / belts are still small simple sprites, ore fields show a per-tile stamp pattern, no day/night, no animation for idle belts stopping,
 no per-biome ground sprites beyond 6 types; no art for desert/swamp/volcanic/frozen/fungal biomes yet.
 
 ## World generation (Phase 2 started)

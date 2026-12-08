@@ -32,6 +32,9 @@ extern const Hotbar kHotbar[];
 extern const int kHotbarCount;
 extern const int kHotbarPage;   // slots shown at once; L1/R1 move through all and the page follows
 
+// A press of A on this tile interacts (open / fuel / cycle) rather than builds. Bare rails are a build surface for cars.
+inline bool cursorInteracts(const World& w, int x, int y) { const Entity* e = w.entityAt(x, y); return w.carAt(x, y) || (e && e->kind != E_RAIL); }
+
 class Renderer {
  public:
   explicit Renderer(SDL_Renderer* rd);
@@ -69,6 +72,7 @@ class Renderer {
   void drawEntity(const World& w, const Entity& e, int ox, int oy, float alpha, bool ghost, float sc = 0);
   void drawFluidEntity(const World& w, const Entity& e, int ox, int oy, float alpha, bool ghost, float S);
   void drawFluidPorts(const World& w, const Entity& e, int ox, int oy, float alpha, bool ghost, float S);
+  void drawTrains(const World& w, int camX, int camY);
   void drawProps(const World& w, int x0, int y0, int x1, int y1, int camX, int camY, const View& v);
   void updateParticles(double dt, const World& w, int x0, int y0, int x1, int y1, int camX, int camY);
   void drawHud(const World& w, const View& v, int camX, int camY);

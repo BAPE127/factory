@@ -636,6 +636,25 @@ Canvas itemIcon(ItemId it, int S) {
       c.rect((int)(2.6f * k), (int)(2 * k), (int)(1 * k) + 1, (int)(7 * k), C(104, 110, 122)); c.rect((int)(6.4f * k), (int)(2 * k), (int)(1 * k) + 1, (int)(7 * k), C(104, 110, 122));
       c.rect((int)(4.4f * k), (int)(5.5f * k), (int)(1.4f * k) + 1, (int)(1.8f * k), C(230, 190, 70));
       break;
+    case I_ITEM_RAIL:
+      c.rect((int)(1 * k), (int)(2.5f * k), (int)(8 * k), (int)(5.5f * k), alpha(C(0, 0, 0), 70));
+      for (int i = 0; i < 4; i++) c.rect((int)((1.0f + i * 2.2f) * k), (int)(2 * k), std::max(1, (int)(1.2f * k)), (int)(6 * k), C(112, 76, 46));
+      c.rect((int)(0.5f * k), (int)(3 * k), (int)(9 * k), std::max(1, (int)(0.9f * k)), C(190, 198, 212));
+      c.rect((int)(0.5f * k), (int)(6 * k), (int)(9 * k), std::max(1, (int)(0.9f * k)), C(190, 198, 212));
+      break;
+    case I_ITEM_TRAIN_STOP:
+      c.rect((int)(4.6f * k), (int)(3 * k), std::max(1, (int)(0.9f * k)), (int)(6 * k), C(120, 126, 142));
+      c.bevel((int)(1.5f * k), (int)(0.8f * k), (int)(7 * k), (int)(4.4f * k), C(214, 56, 50), C(255, 128, 110), C(120, 24, 24));
+      c.rect((int)(2.5f * k), (int)(1.8f * k), (int)(5 * k), (int)(2.4f * k), C(246, 244, 236));
+      break;
+    case I_ITEM_LOCOMOTIVE: case I_ITEM_WAGON: {
+      bool lo = it == I_ITEM_LOCOMOTIVE;
+      c.rect((int)(0.8f * k), (int)(3.4f * k), (int)(9 * k), (int)(4.4f * k), alpha(C(0, 0, 0), 80));
+      c.bevel((int)(0.5f * k), (int)(2.6f * k), (int)(9 * k), (int)(4.6f * k), lo ? C(196, 54, 44) : C(120, 130, 148), lo ? C(240, 120, 98) : C(190, 200, 216), lo ? C(110, 26, 26) : C(60, 68, 84));
+      if (lo) { c.rect((int)(1.4f * k), (int)(3.4f * k), (int)(2.4f * k), (int)(2.6f * k), C(120, 190, 226)); c.rect((int)(8.4f * k), (int)(4 * k), std::max(1, (int)(0.8f * k)), (int)(1.4f * k), C(255, 238, 150)); }
+      else c.rect((int)(1.6f * k), (int)(3.4f * k), (int)(6.8f * k), (int)(2.6f * k), C(44, 38, 34));
+      c.rect((int)(1.5f * k), (int)(7.4f * k), (int)(2 * k), (int)(1 * k), C(30, 32, 40)); c.rect((int)(6.5f * k), (int)(7.4f * k), (int)(2 * k), (int)(1 * k), C(30, 32, 40));
+    } break;
     case I_PLASTIC: plate(C(226, 226, 234), C(255, 255, 255), C(150, 154, 170)); break;
     case I_SULFUR: lump(C(170, 150, 20), C(236, 214, 60), C(255, 250, 150), C(255, 255, 220), 9); break;
     case I_SOLID_FUEL: plate(C(54, 46, 40), C(120, 96, 76), C(24, 20, 18)); c.put((int)(4 * k), (int)(4 * k), C(255, 150, 40)); c.put((int)(6 * k), (int)(5 * k), C(255, 190, 70)); break;
@@ -758,6 +777,314 @@ const uint8_t kFont[64][7] = {
 
 }  // namespace
 
+
+// ------------------------------------------------------------------ trains
+// Rail tile: ballast bed, sleepers and two steel rails. Bit d of `mask` = a rail continues toward Dir d (E,S,W,N).
+Canvas railSprite(int mask) {
+  Canvas c(32, 32);
+  Rng rg(500 + mask);
+  const int ux[4] = {1, 0, -1, 0}, uy[4] = {0, 1, 0, -1};
+  struct Pt { float x, y, nx, ny; };
+  std::vector<std::vector<Pt>> paths;
+  int bits = 0; for (int d = 0; d < 4; d++) if (mask >> d & 1) bits++;
+  auto arm = [&](int d) { std::vector<Pt> v; for (int s = 0; s <= 17; s++) v.push_back({16.0f + ux[d] * s, 16.0f + uy[d] * s, (float)-uy[d], (float)ux[d]}); paths.push_back(v); };
+  if (bits == 2 && !((mask & 5) == 5) && !((mask & 10) == 10)) {   // 90 degree curve: an arc around the shared tile corner
+    int a = -1, b = -1; for (int d = 0; d < 4; d++) if (mask >> d & 1) (a < 0 ? a : b) = d;
+    const float cx = 16 + 16 * (ux[a] + ux[b]) + 0.0f, cy = 16 + 16 * (uy[a] + uy[b]);
+    std::vector<Pt> v;
+    for (int i = 0; i <= 80; i++) {
+      float th = 1.5707963f * i / 80;
+      float px = cx + 16 * (-ux[b] * std::cos(th) - ux[a] * std::sin(th)), py = cy + 16 * (-uy[b] * std::cos(th) - uy[a] * std::sin(th));
+      float tx = 16 * (ux[b] * std::sin(th) - ux[a] * std::cos(th)), ty = 16 * (uy[b] * std::sin(th) - uy[a] * std::cos(th));
+      float l = std::hypot(tx, ty); v.push_back({px, py, -ty / l, tx / l});
+    }
+    paths.push_back(v);
+  } else if (bits <= 1) { arm(mask ? (mask & 1 ? 0 : mask & 2 ? 1 : mask & 4 ? 2 : 3) : 0); arm(mask ? ((mask & 1 ? 0 : mask & 2 ? 1 : mask & 4 ? 2 : 3) + 2) & 3 : 2); }
+  else for (int d = 0; d < 4; d++) if (mask >> d & 1) arm(d);
+  // ballast bed
+  for (auto& v : paths) for (auto& q : v) for (int o = -7; o <= 7; o++) {
+    int x = (int)std::floor(q.x + q.nx * o), y = (int)std::floor(q.y + q.ny * o);
+    float h = rg.f(); bool edge = std::abs(o) >= 6;
+    c.put(x, y, edge ? C(92, 88, 82, 200) : h < 0.3f ? C(124, 118, 108) : h < 0.65f ? C(142, 136, 124) : C(110, 106, 98));
+  }
+  // sleepers every 4 px of track length
+  for (auto& v : paths) for (size_t i = 0; i < v.size(); i++) {
+    const int step = v.size() > 40 ? 10 : 4;
+    if ((int)i % step != 2) continue;
+    for (int o = -6; o <= 6; o++) {
+      int x = (int)std::floor(v[i].x + v[i].nx * o), y = (int)std::floor(v[i].y + v[i].ny * o);
+      c.put(x, y, C(96, 66, 40)); c.put(x + (v[i].ny != 0 ? 1 : 0), y + (v[i].nx != 0 ? 1 : 0), C(70, 46, 28));
+    }
+  }
+  // steel rails
+  for (auto& v : paths) for (auto& q : v) for (int side = -1; side <= 1; side += 2) {
+    int x = (int)std::floor(q.x + q.nx * 3 * side), y = (int)std::floor(q.y + q.ny * 3 * side);
+    c.put(x, y, C(150, 158, 170)); c.put(x + 1, y, C(92, 98, 112)); c.put(x, y + 1, C(92, 98, 112));
+  }
+  return c;
+}
+
+// Train-stop sign on a post, drawn in the top-left corner so the rail stays clear (the renderer adds the station number).
+Canvas trainStopSprite() {
+  Canvas c(32, 32);
+  c.rect(5, 15, 2, 12, C(70, 74, 86)); c.rect(5, 15, 1, 12, C(120, 126, 142));
+  c.rect(2, 26, 8, 3, alpha(C(0, 0, 0), 90)); c.bevel(3, 25, 6, 3, C(110, 116, 130), C(170, 178, 194), C(60, 66, 80));
+  c.rect(3, 3, 16, 14, alpha(C(0, 0, 0), 90)); c.bevel(2, 2, 15, 13, C(214, 56, 50), C(255, 128, 110), C(120, 24, 24));
+  c.rect(4, 4, 11, 9, C(246, 244, 236)); c.rect(4, 12, 11, 1, C(190, 188, 178));
+  c.rivet(3, 3); c.rivet(14, 3);
+  return c;
+}
+
+// Car sprites face east, 64x32 (two tiles long, centred), so one texture rotates onto any rail heading.
+void carBase(Canvas& c, Col body, Col hi, Col lo, bool loco) {
+  c.rect(4, 8, 58, 22, alpha(C(0, 0, 0), 70));   // soft shadow
+  for (int b = 0; b < 2; b++) {                    // bogies with visible wheels
+    int bx = b ? 40 : 8;
+    c.bevel(bx, 4, 16, 3, C(36, 38, 46), C(80, 84, 96), C(18, 20, 26)); c.bevel(bx, 25, 16, 3, C(36, 38, 46), C(80, 84, 96), C(18, 20, 26));
+    for (int w = 0; w < 3; w++) { c.disc(bx + 3 + w * 5, 5.5f, 2.0f, C(22, 24, 30)); c.disc(bx + 3 + w * 5, 26.5f, 2.0f, C(22, 24, 30)); c.put(bx + 3 + w * 5, 5, C(110, 116, 128)); c.put(bx + 3 + w * 5, 26, C(110, 116, 128)); }
+  }
+  c.bevel(1, 14, 5, 4, C(60, 64, 76), C(120, 126, 142), C(30, 32, 40));    // couplers
+  c.bevel(58, 14, 5, 4, C(60, 64, 76), C(120, 126, 142), C(30, 32, 40));
+  c.bevel(5, 7, 54, 18, C(54, 58, 70), C(110, 116, 132), C(28, 30, 38));   // underframe
+  c.bevel(6, 8, 52, 16, body, hi, lo);
+  (void)loco;
+}
+Canvas locoSprite() {
+  Canvas c(64, 32);
+  Col body = C(196, 54, 44), hi = C(238, 112, 92), lo = C(110, 26, 26);
+  carBase(c, body, hi, lo, true);
+  c.bevel(7, 9, 20, 14, C(150, 38, 34), hi, lo);                          // cab roof
+  c.rect(9, 11, 6, 10, C(70, 130, 170)); c.rect(9, 11, 6, 2, C(150, 210, 236)); c.rect(9, 11, 1, 10, C(150, 210, 236));   // glass
+  c.rect(16, 11, 9, 10, C(124, 30, 28)); for (int i = 0; i < 4; i++) c.rect(17, 12 + i * 2 + (i > 1), 7, 1, C(86, 20, 20));  // roof grille
+  c.rect(28, 9, 29, 14, C(40, 42, 52));                                    // engine hood
+  c.bevel(28, 9, 29, 14, C(172, 46, 40), hi, lo);
+  for (int i = 0; i < 4; i++) { int fx = 33 + i * 6; c.disc(fx, 16, 2.6f, C(34, 36, 44)); c.disc(fx, 16, 1.7f, C(70, 74, 88)); c.put(fx, 16, C(150, 156, 170)); }   // fans
+  for (int x = 29; x < 56; x += 3) c.rect(x, 10, 1, 1, C(236, 190, 70));
+  c.rect(28, 23, 29, 1, C(236, 190, 70)); c.rect(7, 23, 20, 1, C(236, 190, 70)); c.rect(7, 8, 50, 1, C(236, 190, 70));  // safety stripes
+  c.disc(25, 16, 2.2f, C(54, 56, 66)); c.disc(25, 15.5f, 1.4f, C(120, 126, 142));     // chimney pot
+  c.rect(58, 11, 2, 3, C(255, 238, 150)); c.rect(58, 18, 2, 3, C(255, 238, 150));      // headlights
+  c.rivet(8, 24); c.rivet(54, 9); c.rivet(54, 23); c.rivet(27, 9);
+  return c;
+}
+Canvas wagonSprite() {
+  Canvas c(64, 32);
+  carBase(c, C(110, 120, 138), C(176, 186, 204), C(58, 66, 84), false);
+  c.rect(8, 10, 48, 12, C(40, 34, 30));                                    // open hold
+  c.bevel(7, 9, 50, 14, C(40, 34, 30), C(136, 146, 164), C(40, 44, 56));
+  Rng rg(77);
+  for (int i = 0; i < 90; i++) { int x = 9 + rg.i(46), y = 11 + rg.i(10); c.put(x, y, rg.f() < 0.5f ? C(60, 52, 46) : C(30, 26, 24)); }
+  for (int x = 16; x < 56; x += 10) { c.rect(x, 9, 2, 14, C(138, 148, 166)); c.rect(x + 1, 9, 1, 14, C(84, 92, 108)); }   // ribs
+  c.rivet(8, 10); c.rivet(54, 10); c.rivet(8, 21); c.rivet(54, 21);
+  return c;
+}
+
+
+// ------------------------------------------------------------------ detailed machine sprites (native resolution: 32 px per tile)
+// Shared detail toolkit: ambient-occlusion drop shadow, brushed-metal shading, vents, hazard stripes, bolts.
+void aoShadow(Canvas& c, int x, int y, int w, int h) {   // soft contact shadow, strongest right under the body
+  for (int i = 4; i >= 1; i--) c.rect(x - i + 2, y - i + 3, w + 2 * i - 1, h + 2 * i - 1, alpha(C(0, 0, 0), 16));
+}
+void metalPlate(Canvas& c, int x, int y, int w, int h, Col base, uint32_t seed) {   // brushed panel: base, top-left lit, streak noise
+  Rng r(seed);
+  c.bevel(x, y, w, h, base, mul(base, 1.38f), mul(base, 0.6f));
+  for (int j = 1; j < h - 1; j++) { int a = (int)(r.f() * 10) - 4; if (a) c.rect(x + 1, y + j, w - 2, 1, alpha(a > 0 ? C(255, 255, 255) : C(0, 0, 0), std::abs(a) * 3)); }
+}
+void ventGrille(Canvas& c, int x, int y, int w, int h, Col slot) {
+  c.rect(x, y, w, h, mul(slot, 0.55f));
+  for (int j = 1; j < h; j += 3) { c.rect(x + 1, y + j, w - 2, 2, slot); c.rect(x + 1, y + j + 2 < y + h ? y + j + 2 : y + j, w - 2, 1, alpha(C(255, 255, 255), 30)); }
+}
+void hazard(Canvas& c, int x, int y, int w, int h) {
+  for (int i = 0; i < w; i++) c.rect(x + i, y, 1, h, (((i + 0) / 4) & 1) ? C(34, 34, 38) : C(232, 184, 40));
+  c.rect(x, y, w, 1, alpha(C(255, 255, 255), 60)); c.rect(x, y + h - 1, w, 1, alpha(C(0, 0, 0), 90));
+}
+void bolt(Canvas& c, int x, int y) { c.disc(x + 0.5f, y + 0.5f, 1.5f, C(36, 38, 46)); c.disc(x + 0.3f, y + 0.3f, 1.0f, C(150, 156, 168)); c.put(x, y, C(220, 224, 232)); }
+void pipeH(Canvas& c, int x, int y, int w, int th, Col col) {   // cylindrical horizontal pipe, shaded top to bottom
+  for (int j = 0; j < th; j++) { float f = (float)j / std::max(1, th - 1); float l = 1.25f - 0.8f * f; if (j == 1) l += 0.15f; c.rect(x, y + j, w, 1, mul(col, l)); }
+}
+void pipeV(Canvas& c, int x, int y, int th, int h, Col col) {
+  for (int i = 0; i < th; i++) { float f = (float)i / std::max(1, th - 1); float l = 1.25f - 0.8f * f; if (i == 1) l += 0.15f; c.rect(x + i, y, 1, h, mul(col, l)); }
+}
+void gaugeDial(Canvas& c, float cx, float cy, float r, float needle) {
+  c.disc(cx, cy, r + 1, C(40, 42, 50)); c.disc(cx, cy, r, C(228, 230, 222)); c.disc(cx, cy, r - 1.5f, C(210, 214, 206));
+  float a = 3.6f + needle * 2.4f; c.line((int)cx, (int)cy, (int)(cx + std::cos(a) * (r - 1.5f)), (int)(cy + std::sin(a) * (r - 1.5f)), C(190, 40, 36));
+  c.put((int)cx, (int)cy, C(30, 30, 34));
+}
+
+Canvas drillBody64() {   // 2x2: riveted frame, hazard-striped skirt, brass-ringed pit, exhaust stack, side motor housing and a gauge
+  Canvas c(64, 64);
+  aoShadow(c, 3, 3, 58, 56);
+  metalPlate(c, 3, 3, 58, 53, C(88, 92, 104), 11);
+  c.rect(5, 5, 54, 49, C(72, 76, 88)); c.rect(5, 5, 54, 1, C(120, 126, 142));
+  for (int i = 0; i < 4; i++) { c.rect(9, 10 + i * 10, 6, 4, C(48, 51, 60)); c.rect(9, 10 + i * 10, 6, 1, C(96, 102, 116)); }   // louvres on the west flank
+  metalPlate(c, 3, 56, 58, 6, C(52, 55, 64), 12); hazard(c, 5, 57, 54, 4);
+  bolt(c, 6, 6); bolt(c, 54, 6); bolt(c, 6, 49); bolt(c, 54, 49);
+  // central pit with a stepped brass ring and ore flecks
+  c.disc(31.5f, 30, 22.5f, C(26, 28, 34)); c.disc(31.5f, 30, 21.2f, C(196, 150, 66));
+  c.disc(31.5f, 30, 19.6f, C(124, 90, 38)); c.disc(31.5f, 30, 18.4f, C(214, 170, 82)); c.disc(31.5f, 30, 17.3f, C(38, 30, 22));
+  c.disc(31.5f, 30, 16.2f, C(14, 14, 18));
+  Rng r(31);
+  for (int i = 0; i < 90; i++) { float a = i * 0.71f, rr = 1.5f + r.f() * 13.5f; int px = (int)(31.5f + std::cos(a) * rr), py = (int)(30 + std::sin(a) * rr); c.put(px, py, r.f() < 0.5f ? C(32, 32, 42) : C(54, 48, 46)); }
+  // exhaust stack (top-right) with a heat-tinted rim
+  c.disc(51.5f, 16, 8.5f, C(30, 32, 38)); c.blob(51.5f, 16, 7.4f, 0, 5, C(80, 46, 34), C(150, 88, 60), C(214, 146, 106));
+  c.disc(51.5f, 16, 4.0f, C(10, 10, 12)); c.disc(50.5f, 15, 1.2f, alpha(C(255, 255, 255), 60));
+  // gauge and status lamp housing near bottom-left
+  c.bevel(8, 42, 12, 11, C(50, 54, 64), C(100, 106, 120), C(24, 26, 32)); gaugeDial(c, 14, 47.5f, 3.6f, 0.65f);
+  pipeV(c, 46, 28, 4, 22, C(120, 128, 142)); c.rect(44, 27, 8, 2, C(160, 168, 184)); c.rect(44, 50, 8, 2, C(60, 64, 76));   // feed pipe
+  return c;
+}
+Canvas drillHead44() {
+  Canvas c(44, 44);
+  c.disc(22, 23.5f, 20, alpha(C(0, 0, 0), 60));
+  for (int k = 0; k < 3; k++) {
+    float a = k * 2.0944f - 1.5708f;
+    for (int s = 2; s < 20; s++) {
+      float x = 22 + std::cos(a) * s, y = 22 + std::sin(a) * s;
+      float w = s > 14 ? 4.4f : 3.0f - s * 0.04f;
+      c.disc(x, y, w, s > 14 ? C(228, 232, 240) : C(146, 152, 166));
+      c.disc(x - 0.8f, y - 0.8f, w * 0.55f, s > 14 ? C(255, 255, 255) : C(188, 194, 208));
+    }
+    c.disc(22 + std::cos(a) * 18.4f, 22 + std::sin(a) * 18.4f, 1.6f, C(255, 255, 255));
+  }
+  c.blob(22, 22, 8.4f, 0, 1, C(52, 56, 66), C(146, 152, 168), C(236, 240, 248));
+  c.disc(22, 22, 3.2f, C(32, 34, 40)); c.disc(21.4f, 21.4f, 1.3f, C(190, 196, 208));
+  return c;
+}
+Canvas drillChute24() {   // output spout + belt-mount lip, pivoting on the body centre
+  Canvas c(24, 28);
+  c.rect(1, 6, 20, 20, alpha(C(0, 0, 0), 60));
+  metalPlate(c, 0, 4, 20, 20, C(96, 102, 116), 21);
+  c.rect(3, 8, 12, 12, C(18, 20, 24)); c.rect(3, 8, 12, 1, C(6, 6, 8)); c.rect(14, 8, 1, 12, alpha(C(255, 255, 255), 30));
+  metalPlate(c, 18, 0, 6, 28, C(66, 70, 82), 22); bolt(c, 19, 2); bolt(c, 19, 24);
+  hazard(c, 3, 21, 12, 2);
+  return c;
+}
+
+Canvas furnace64(int state) {   // 2x2: laid fire-brick with an arched firebox, ash tray, iron door frame and a chimney stack
+  Canvas c(64, 64); Rng r(4242);
+  Col stone = C(160, 146, 128), mortar = C(92, 82, 72);
+  aoShadow(c, 3, 3, 58, 56);
+  c.bevel(3, 3, 58, 53, stone, C(222, 208, 186), C(82, 72, 62));
+  for (int row = 0; row < 10; row++) {
+    int y = 4 + row * 5; c.rect(4, y + 4, 56, 1, mortar);
+    for (int x = 4 + ((row & 1) ? 7 : 0); x < 60; x += 14) c.rect(x, y, 1, 4, mortar);
+    for (int i = 0; i < 9; i++) { int px = 5 + r.i(54), py = y + r.i(4); c.put(px, py, mul(stone, 0.82f + 0.4f * r.f())); }
+  }
+  c.rect(3, 55, 58, 7, C(86, 78, 70)); c.rect(3, 55, 58, 1, C(196, 182, 160)); c.rect(3, 61, 58, 1, C(40, 36, 32));
+  for (int x = 6; x < 58; x += 12) c.rect(x, 57, 9, 3, C(66, 60, 54));
+  // cast-iron firebox frame with arch
+  c.bevel(15, 20, 34, 31, C(60, 56, 56), C(112, 108, 108), C(24, 22, 22));
+  c.rect(18, 24, 28, 24, C(14, 10, 8));
+  c.disc(32, 29, 14, C(60, 56, 56)); c.rect(18, 29, 28, 20, C(14, 10, 8)); c.disc(32, 29, 12.4f, C(14, 10, 8));
+  c.rect(18, 42, 28, 6, C(24, 16, 12));   // coal bed
+  if (state == 0) { for (int i = 0; i < 14; i++) c.put(21 + r.i(22), 38 + r.i(9), C(96, 36, 26)); c.put(32, 44, C(150, 50, 30)); }
+  else {
+    Col outer = C(206, 66, 24), mid = C(255, 150, 40), inner = C(255, 232, 130);
+    float s = state == 1 ? -1.0f : state == 2 ? 0.0f : 1.0f;
+    c.disc(32, 41, 11, alpha(outer, 140)); c.rect(20, 40, 24, 8, alpha(outer, 170));
+    c.disc(32 + s, 40, 9, outer); c.disc(32 + s * 1.2f, 41, 6.6f, mid); c.disc(32 - s, 42, 3.6f, inner);
+    for (int i = 0; i < 10; i++) c.put(23 + r.i(18) + (int)s, 34 + r.i(12), inner);
+    c.rect(20, 46, 24, 2, alpha(C(255, 190, 90), 110));
+  }
+  c.rect(15, 20, 34, 2, C(150, 144, 144)); bolt(c, 16, 22); bolt(c, 45, 22); bolt(c, 16, 47); bolt(c, 45, 47);
+  // chimney with soot rim
+  c.disc(51, 13, 8.5f, C(36, 30, 28)); c.blob(51, 13, 7.5f, 0, 9, C(96, 44, 34), C(164, 84, 60), C(220, 146, 108));
+  c.disc(51, 13, 4.0f, state ? C(40, 16, 10) : C(12, 10, 10));
+  c.rect(8, 8, 12, 5, C(70, 64, 60)); c.rect(8, 8, 12, 1, C(140, 132, 124)); c.put(10, 10, C(210, 190, 70));   // maker's plate
+  return c;
+}
+
+Canvas assembler96() {   // 3x3: blue steel casing, recessed machine window, side conduits, cooling vents, control strip
+  Canvas c(96, 96);
+  aoShadow(c, 3, 3, 90, 82);
+  metalPlate(c, 3, 3, 90, 82, C(72, 100, 134), 31);
+  c.rect(5, 5, 86, 1, C(150, 182, 216));
+  // recessed window where the gear turns
+  c.bevel(16, 12, 64, 56, C(30, 42, 62), C(14, 20, 34), C(104, 134, 170));
+  c.rect(18, 14, 60, 52, C(24, 34, 52));
+  for (int i = 0; i < 7; i++) c.rect(18, 14 + i * 8, 60, 1, alpha(C(255, 255, 255), 12));
+  c.rect(18, 14, 60, 3, alpha(C(0, 0, 0), 70));
+  // side conduits and manifolds
+  for (int s = 0; s < 2; s++) { int x = s ? 83 : 6; metalPlate(c, x, 10, 7, 60, C(58, 82, 112), 40 + s); for (int y = 16; y < 66; y += 12) { c.rect(x, y, 7, 2, C(32, 46, 66)); bolt(c, x + 2, y + 4); } }
+  ventGrille(c, 22, 72, 22, 9, C(24, 34, 52));
+  // control strip
+  c.bevel(52, 71, 34, 11, C(44, 58, 80), C(96, 122, 156), C(20, 28, 42));
+  for (int i = 0; i < 4; i++) c.rect(55 + i * 5, 74, 3, 5, i == 0 ? C(240, 190, 60) : C(58, 74, 98));
+  bolt(c, 6, 6); bolt(c, 86, 6); bolt(c, 6, 76); bolt(c, 86, 76);
+  // hazard-striped base and cable stubs
+  metalPlate(c, 3, 85, 90, 8, C(34, 44, 62), 33); hazard(c, 5, 87, 86, 4);
+  return c;
+}
+Canvas gear40() {
+  Canvas c(40, 40);
+  for (int k = 0; k < 10; k++) {
+    float a = k * 0.62832f;
+    for (int s = 9; s < 18; s++) c.disc(20 + std::cos(a) * s, 20 + std::sin(a) * s, s > 15 ? 3.0f : 2.7f, s > 16 ? C(196, 204, 216) : C(150, 158, 174));
+  }
+  c.disc(20, 20, 14, C(86, 94, 110)); c.blob(20, 20, 13, 0, 2, C(64, 70, 86), C(150, 158, 174), C(228, 234, 244));
+  for (int k = 0; k < 6; k++) { float a = k * 1.0472f; c.disc(20 + std::cos(a) * 8.6f, 20 + std::sin(a) * 8.6f, 2.2f, C(30, 34, 44)); }
+  c.disc(20, 20, 4.8f, C(30, 34, 44)); c.disc(20, 20, 3.0f, C(190, 196, 208)); c.put(19, 19, C(255, 255, 255));
+  return c;
+}
+
+Canvas generator64() {   // 2x2 boiler/engine: riveted steel drum, fire door, brass fittings, chimney with soot, steam dome
+  Canvas c(64, 64);
+  aoShadow(c, 3, 17, 58, 44);
+  metalPlate(c, 3, 18, 58, 42, C(96, 108, 128), 51);
+  for (int x = 22; x < 58; x += 18) { c.rect(x, 19, 3, 40, C(70, 80, 98)); c.rect(x, 19, 1, 40, C(150, 162, 184)); }   // drum bands
+  // fire door
+  c.bevel(8, 30, 24, 22, C(36, 32, 32), C(86, 78, 74), C(14, 12, 12));
+  c.rect(11, 33, 18, 16, C(16, 12, 10)); c.disc(20, 43, 8, C(220, 100, 24)); c.disc(20, 44, 5.4f, C(255, 190, 70)); c.disc(20, 45, 3, C(255, 240, 160));
+  c.rect(11, 33, 18, 3, alpha(C(0, 0, 0), 110));
+  // gauge, valve wheel and steam dome
+  gaugeDial(c, 46, 32, 5.2f, 0.7f);
+  c.bevel(40, 40, 16, 6, C(188, 150, 54), C(244, 214, 120), C(112, 82, 24)); c.disc(48, 50, 4.2f, C(188, 150, 54)); c.disc(48, 50, 2.6f, C(120, 90, 30));
+  c.bevel(38, 8, 14, 12, C(150, 164, 186), C(210, 222, 238), C(66, 76, 94));
+  // chimney
+  metalPlate(c, 8, 2, 12, 18, C(124, 100, 88), 52); c.rect(8, 2, 12, 3, C(34, 30, 28)); c.rect(8, 2, 12, 1, C(70, 60, 56));
+  hazard(c, 6, 56, 52, 3);
+  for (int bx : {6, 54}) for (int by : {22, 54}) bolt(c, bx, by);
+  return c;
+}
+Canvas solarN(int n) {   // n x n tiles: aluminium frame, cell grid with bus-bars, glass sheen and a junction box
+  const int N = 32 * n; Canvas c(N, N);
+  aoShadow(c, 2, 4, N - 4, N - 8);
+  metalPlate(c, 2, 4, N - 4, N - 8, C(150, 158, 172), 61);
+  c.rect(5, 7, N - 10, N - 14, C(14, 28, 74));
+  const int k = 3 * n, cw = (N - 12) / k, ch = (N - 18) / k;
+  for (int j = 0; j < k; j++) for (int i = 0; i < k; i++) {
+    int x = 6 + i * cw + (cw > 8 ? 0 : 0), y = 8 + j * ch;
+    c.rect(x, y, cw - 1, ch - 1, C(32, 68, 148)); c.rect(x, y, cw - 1, 1, C(96, 150, 224)); c.rect(x, y, 1, ch - 1, C(66, 118, 196));
+    c.rect(x + cw - 2, y, 1, ch - 1, C(20, 46, 108)); c.rect(x, y + ch - 2, cw - 1, 1, C(20, 46, 108));
+    c.rect(x + cw / 2 - 1, y + 1, 1, ch - 3, alpha(C(210, 226, 255), 80)); c.put(x + cw / 2 + 1, y + ch / 2, C(120, 172, 238));
+  }
+  for (int i = 0; i < N - 24; i++) c.line(8 + i, N - 8 - i, 14 + i, N - 12 - i, alpha(C(220, 236, 255), 16));
+  c.bevel(N - 18, N - 13, 11, 6, C(44, 48, 58), C(96, 102, 116), C(20, 22, 28));
+  return c;
+}
+Canvas accumulator64() {   // 2x2: green battery pack with terminals, bus-bars and a charge bar graph
+  Canvas c(64, 64);
+  aoShadow(c, 4, 12, 56, 46);
+  metalPlate(c, 4, 12, 56, 46, C(66, 116, 88), 71);
+  for (int s = 0; s < 2; s++) { int x = 14 + s * 28; c.bevel(x, 5, 12, 9, C(196, 198, 208), C(242, 244, 250), C(108, 110, 124)); c.rect(x + 3, 3, 6, 3, C(150, 154, 168)); c.put(x + 5, 8, C(60, 62, 70)); }
+  c.rect(7, 16, 50, 3, C(40, 80, 60)); c.rect(7, 16, 50, 1, C(130, 190, 150));
+  for (int i = 0; i < 5; i++) { int y = 22 + i * 6; c.rect(9, y, 46, 5, C(20, 40, 30)); c.rect(10, y + 1, i < 4 ? 40 : 22, 3, C(70, 190, 110)); c.rect(10, y + 1, i < 4 ? 40 : 22, 1, C(150, 250, 176)); }
+  for (int x = 8; x < 58; x += 6) c.rect(x, 20, 1, 2, C(34, 66, 50));
+  c.rect(7, 53, 50, 3, C(36, 70, 52)); bolt(c, 6, 14); bolt(c, 54, 14); bolt(c, 6, 50); bolt(c, 54, 50);
+  return c;
+}
+Canvas chest32() {   // wooden chest: planks with grain, iron straps, corner caps and a brass lock
+  Canvas c(32, 32); Rng r(61);
+  aoShadow(c, 3, 5, 26, 22);
+  c.bevel(3, 4, 26, 23, C(162, 114, 62), C(222, 172, 104), C(76, 48, 24));
+  for (int y = 5; y < 26; y += 5) { c.rect(4, y + 4, 24, 1, C(92, 60, 30)); for (int i = 0; i < 5; i++) c.put(4 + r.i(24), y + r.i(4), r.f() < 0.5f ? C(188, 136, 78) : C(128, 88, 46)); }
+  c.rect(4, 5, 24, 1, C(200, 150, 88));
+  for (int bx : {7, 22}) { metalPlate(c, bx, 4, 3, 23, C(100, 106, 120), 62 + bx); bolt(c, bx, 7); bolt(c, bx, 21); }
+  for (int x : {3, 26}) { c.rect(x, 4, 3, 3, C(150, 156, 170)); c.rect(x, 24, 3, 3, C(150, 156, 170)); }
+  c.bevel(13, 15, 6, 7, C(210, 168, 58), C(252, 228, 134), C(122, 88, 26)); c.put(15, 18, C(40, 30, 10)); c.put(16, 18, C(40, 30, 10)); c.put(15, 19, C(40, 30, 10));
+  c.rect(3, 27, 26, 3, C(96, 62, 32));
+  return c;
+}
+
 int texW(SDL_Texture* t) { int w = 0; SDL_QueryTexture(t, nullptr, nullptr, &w, nullptr); return w; }
 int texH(SDL_Texture* t) { int h = 0; SDL_QueryTexture(t, nullptr, nullptr, nullptr, &h); return h; }
 
@@ -779,19 +1106,23 @@ void Art::build(SDL_Renderer* rd) {
   { Canvas c = bushSprite(); bush = c.tex(rd); }
   { Canvas c = boulderSprite(); boulder = c.tex(rd); }
   { Canvas c = oilSprite(); oil = c.tex(rd); }
+  for (int m = 0; m < 16; m++) { Canvas c = railSprite(m); rail[m] = c.tex(rd); }
+  { Canvas c = trainStopSprite(); trainStop = c.tex(rd); }
+  { Canvas c = locoSprite(); locoCar = c.tex(rd); }
+  { Canvas c = wagonSprite(); wagonCar = c.tex(rd); }
   for (int i = 0; i < 2; i++) { Canvas c = flowerSprite(i); flowers[i] = c.tex(rd); }
   for (int f = 0; f < 16; f++) { Canvas s = genBeltStraight(f), q = genBeltCurve(f); beltStraight[f] = s.tex(rd); beltCurve[f] = q.tex(rd); }
-  { Canvas c = genDrillBody(); drillBody = c.tex(rd); }
-  { Canvas c = genDrillHead(); drillHead = c.tex(rd); }
-  { Canvas c = genDrillChute(); drillChute = c.tex(rd); }
-  for (int i = 0; i < 4; i++) { Canvas c = furnaceSprite(i); furnace[i] = c.tex(rd); }
-  { Canvas c = assemblerSprite(); assembler = c.tex(rd); }
-  { Canvas c = gearSprite(); gear = c.tex(rd); }
-  { Canvas c = chestSprite(); chest = c.tex(rd); }
+  { Canvas c = drillBody64(); drillBody = c.tex(rd); }
+  { Canvas c = drillHead44(); drillHead = c.tex(rd); }
+  { Canvas c = drillChute24(); drillChute = c.tex(rd); }
+  for (int i = 0; i < 4; i++) { Canvas c = furnace64(i); furnace[i] = c.tex(rd); }
+  { Canvas c = assembler96(); assembler = c.tex(rd); }
+  { Canvas c = gear40(); gear = c.tex(rd); }
+  { Canvas c = chest32(); chest = c.tex(rd); }
   { Canvas c = poleSprite(); pole = c.tex(rd); }
-  { Canvas c = generatorSprite(); generator = c.tex(rd); }
-  { Canvas c = solarSprite(); solar = c.tex(rd); }
-  { Canvas c = accumulatorSprite(); accumulator = c.tex(rd); }
+  { Canvas c = generator64(); generator = c.tex(rd); }
+  { Canvas c = solarN(3); solar = c.tex(rd); }
+  { Canvas c = accumulator64(); accumulator = c.tex(rd); }
   { Canvas c = inserterBaseSprite(); inserterBase = c.tex(rd); }
   { Canvas c = inserterArmSprite(); inserterArm = c.tex(rd); }
   for (int i = 1; i < I_COUNT; i++) {
@@ -823,6 +1154,8 @@ void Art::destroy() {
   for (auto& a : ore) for (auto& b : a) for (auto& t : b) kill(t);
   for (auto& t : tree) kill(t);
   kill(bush); kill(boulder); kill(oil);
+  for (auto& r : rail) kill(r);
+  kill(trainStop); kill(locoCar); kill(wagonCar);
   for (auto& t : flowers) kill(t);
   for (auto& t : beltStraight) kill(t);
   for (auto& t : beltCurve) kill(t);

@@ -20,6 +20,7 @@ using namespace ff;
 
 static void buildBeltShowcase(World& world, int cx, int cy);
 static void buildOilSite(World& world, int fx, int fy);
+static void buildTrainSite(World& world, int rx0, int ry0);
 static void buildDemo(World& world, int icx, int icy) {
   // Three mining -> smelting lines on the iron patch next to the spawn point (2x2 drills and furnaces).
   int x0 = icx - 14;
@@ -41,6 +42,7 @@ static void buildDemo(World& world, int icx, int icy) {
   world.place(E_CHEST, x0 + 9, icy + 3, D_S);
   buildBeltShowcase(world, icx - 14, icy + 10);
   buildOilSite(world, icx + 18, icy - 34);
+  buildTrainSite(world, icx + 8, icy + 8);
   {  // the real electric grid that runs every inserter and the assembler: two fuelled generators and a pole chain
     for (int r = 0; r < 3; r++) { int y = icy - 8 + r * 3; world.place(E_POLE, x0 + 4, y + 1, D_E); world.place(E_POLE, x0 + 7, y + 1, D_E); }
     world.place(E_POLE, x0 + 10, icy - 7, D_E);
@@ -69,6 +71,39 @@ static void buildDemo(World& world, int icx, int icy) {
 // Phase 5 showcase, built in the demo only: three pumpjacks on oil spots -> pipes -> refinery (basic oil processing)
 // -> petroleum -> chemical plant (plastic from coal + petroleum) -> chest, powered by offshore pump -> boiler -> two
 // steam engines. The demo terraforms the site (flat grass, a small pond, three oil spots); a real game finds fields via worldgen.
+
+// A rail loop with a loading station (chests -> inserters -> wagons) on the top edge and an unloading station (wagons
+// -> inserters -> chests) on the bottom edge. The train runs clockwise on a timed schedule. Each station has its own generator.
+static void buildTrainSite(World& world, int rx0, int ry0) {
+  const int W = 30, H = 12, rx1 = rx0 + W, ry1 = ry0 + H;
+  for (int y = ry0 - 8; y <= ry1 + 6; y++) for (int x = rx0 - 3; x <= rx1 + 3; x++) {   // demo only: level the site
+    if (x < 0 || y < 0 || x >= world.width() || y >= world.height()) continue;
+    Tile& t = world.tile(x, y); if (t.ent >= 0) continue;
+    t.deco = 0; t.ore = I_NONE; t.oreAmount = 0; t.oil = 0; if (t.ground == G_WATER || t.ground == G_ROCK) t.ground = G_GRASS;
+  }
+  for (int x = rx0; x <= rx1; x++) { world.place(E_RAIL, x, ry0, D_E); world.place(E_RAIL, x, ry1, D_E); }
+  for (int y = ry0 + 1; y < ry1; y++) { world.place(E_RAIL, rx0, y, D_E); world.place(E_RAIL, rx1, y, D_E); }
+  const int s1 = rx0 + 20, s2 = rx0 + 6;
+  world.remove(s1, ry0); world.remove(s2, ry1);   // a stop replaces the rail tile it sits on
+  int a = world.place(E_TRAIN_STOP, s1, ry0, D_E), b = world.place(E_TRAIN_STOP, s2, ry1, D_E);
+  if (a >= 0) world.entities()[a].station = 1;
+  if (b >= 0) world.entities()[b].station = 2;
+  // loading: wagon 1 sits under x = s1-3 and wagon 2 under s1-5 while the locomotive is docked on the stop
+  for (int wx : {s1 - 3, s1 - 5}) {
+    int c = world.place(E_CHEST, wx, ry0 - 2, D_S); if (c >= 0) world.entities()[c].inv[0] = {I_IRON_PLATE, 100};
+    world.place(E_INSERTER, wx, ry0 - 1, D_S);
+  }
+  world.place(E_POLE, s1 - 4, ry0 - 1, D_E);
+  { int g = world.place(E_GENERATOR, s1 - 8, ry0 - 3, D_E); if (g >= 0) world.entities()[g].inv[0] = {I_COAL, 50}; world.place(E_POLE, s1 - 6, ry0 - 2, D_E); }
+  // unloading: heading west, the wagons trail to the east of the stop (wagon 1 under s2+3, wagon 2 under s2+5)
+  for (int wx : {s2 + 3, s2 + 5}) { world.place(E_INSERTER, wx, ry1 + 1, D_S); world.place(E_CHEST, wx, ry1 + 2, D_S); }
+  world.place(E_POLE, s2 + 4, ry1 + 1, D_E);
+  { int g = world.place(E_GENERATOR, s2 + 8, ry1 + 2, D_E); if (g >= 0) world.entities()[g].inv[0] = {I_COAL, 50}; world.place(E_POLE, s2 + 7, ry1 + 1, D_E); }
+  world.placeCar(E_LOCOMOTIVE, rx0 + 10, ry0, D_E);
+  world.placeCar(E_CARGO_WAGON, rx0 + 10, ry0, D_E); world.placeCar(E_CARGO_WAGON, rx0 + 10, ry0, D_E);
+  if (!world.trains().empty()) { Train& tr = world.trains().back(); tr.cars[0].inv[0] = {I_COAL, 30}; world.setTrainMode(tr, TM_TIME); }
+}
+
 static void buildOilSite(World& world, int fx, int fy) {
   for (int y = fy - 9; y <= fy + 17; y++) for (int x = fx - 4; x <= fx + 24; x++) {
     if (!world.inBounds(x, y)) continue;
@@ -212,7 +247,7 @@ int main(int argc, char** argv) {
       return;
     }
     if (view.ui == UI_CRAFT) { world.player.enqueueCraft(*handRecipes()[std::clamp(view.uiSel, 0, nRecipes - 1)]); world.player.msgTick = world.tick(); return; }
-    if (world.entityAt(view.curX, view.curY)) world.playerInteract(view.curX, view.curY);
+    if (cursorInteracts(world, view.curX, view.curY)) world.playerInteract(view.curX, view.curY);
     else world.playerPlace(kHotbar[view.sel].kind, view.curX, view.curY, (Dir)view.rot);
   };
   auto actB = [&] {
@@ -302,7 +337,7 @@ int main(int argc, char** argv) {
     cursorTile(view.curX, view.curY);
     bool wantMine = (mineHeld || (shotPath && optMine)) && !menu;
     world.input.mine = wantMine; world.input.mineX = view.curX; world.input.mineY = view.curY;
-    if (quickHeld && !menu && quickCool-- <= 0) { if (!world.entityAt(view.curX, view.curY)) world.playerPlace(kHotbar[view.sel].kind, view.curX, view.curY, (Dir)view.rot); quickCool = 5; }
+    if (quickHeld && !menu && quickCool-- <= 0) { if (!cursorInteracts(world, view.curX, view.curY)) world.playerPlace(kHotbar[view.sel].kind, view.curX, view.curY, (Dir)view.rot); quickCool = 5; }
 
     // Fixed-step simulation; clamp the accumulator to avoid a spiral of death on slow frames.
     acc += frameDt; if (acc > 0.25) acc = 0.25;
