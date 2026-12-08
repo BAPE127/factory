@@ -42,6 +42,7 @@ struct Entity {
   // demandKJ = energy the entity asked for this tick (rebuilt from scratch every tick); pacc = fractional-speed
   // accumulator for inserters; charge = accumulator stored energy (kJ).
   int16_t net = -1; float sat = 0, demandKJ = 0, pacc = 0, charge = 0;
+  float hp = 0;                          // structure health (set on placement; destroyed at 0)
   uint8_t mineIdx = 0;                   // drill: next footprint tile to mine from
   uint8_t station = 1;                   // train stop: station number 1..8 (trains visit stations in number order)
   ItemId filter = I_NONE;                // filter inserter: the only item it moves (none = idle)
@@ -66,6 +67,19 @@ struct Entity {
 
 // Shape of a belt tile, derived from its neighbours (shared by simulation and renderer).
 // A belt with no belt feeding it from behind but one feeding it from a side is a curve.
+// ---- Phase 7: enemies, pollution, military (see world_combat.cpp)
+struct Enemy {
+  float x = 0, y = 0, hp = 0;
+  uint8_t type = 0;      // 0 small crawler, 1 medium crawler
+  uint8_t state = 0;     // 0 idle at the nest, 1 attacking a structure, 2 chasing the engineer
+  uint8_t anim = 0; float ang = 0;   // ang: heading in radians (0 = east)
+  int home = -1;         // entity id of the nest it came from
+  int target = -1;       // entity id of the structure it is sent to
+  uint16_t cd = 0;
+};
+struct Shot { float x0, y0, x1, y1; uint64_t tick; uint8_t kind; };   // tracer for the renderer: 0 turret, 1 engineer
+constexpr int POL_CHUNK = 16;
+
 struct BeltGeo { bool curve = false; bool flip = false; int rot = 0; int feeder = -1; /* side index of curve feeder */ };
 
 // ---- trains (see world_train.cpp). Rails are 1x1 tile entities that join every adjacent rail; a train is a rigid chain of
@@ -165,6 +179,20 @@ class World {
   uint64_t trainOverlaps = 0;                              // times two trains covered the same tile (should stay 0; tested)
   double trainFuelMJ = 0, trainTiles = 0;                  // lifetime stats
 
+  // ---- enemies / pollution / military ----
+  bool enemiesOn = true;                                   // world generation places nests only when set (call before generate())
+  const std::vector<Enemy>& enemies() const { return enemies_; }
+  const std::vector<Shot>& shots() const { return shots_; }
+  int polCols() const { return (w_ + POL_CHUNK - 1) / POL_CHUNK; }
+  float pollutionAt(int x, int y) const { const int i = (y / POL_CHUNK) * polCols() + x / POL_CHUNK; return i >= 0 && i < (int)pol_.size() ? pol_[i] : 0.f; }
+  void addPollution(int x, int y, float v);                // also a test hook
+  float pollutionTotal() const { float s = 0; for (float v : pol_) s += v; return s; }
+  Enemy& spawnEnemy(float x, float y, int type, int home);  // test hook / nests
+  float evolution = 0;                                     // 0..1: share of medium crawlers
+  double pollutionMade = 0;
+  uint64_t kills = 0, structuresLost = 0, nestsDestroyed = 0;
+  bool damageStructure(int id, float dmg);                 // false once it is destroyed (and removed)
+
   // ---- fluids ----
   struct PortPos { int ix, iy, ox, oy; uint8_t box; };   // inner tile (inside the footprint) and the outside tile it faces
   struct FluidLink { int a, ba, b, bb; };                 // two fluid boxes that exchange fluid
@@ -185,6 +213,14 @@ class World {
   void testOnlyFreePower(bool on) { testFreePower_ = on; }
 
  private:
+  void stepCombat();
+  void stepPollution();
+  void stepNests();
+  void stepEnemies();
+  void stepTurrets();
+  void stepEngineerGun();
+  int nearestEnemy(float x, float y, float r) const;
+  void killEnemy(int i);
   void stepPlayer();
   void stepTrains();
   bool planCar(EntityKind k, int x, int y, Dir d, Train* out, int* joinIdx) const;
@@ -222,6 +258,7 @@ class World {
   struct StationField { uint32_t version = 0; std::vector<int16_t> d; };
   mutable std::unordered_map<int, StationField> fields_; uint32_t railVersion_ = 1;
   std::vector<FluidLink> flinks_; std::vector<uint8_t> fdeg_; std::vector<int32_t> fdelta_; bool fluidDirty_ = true;
+  std::vector<Enemy> enemies_; std::vector<Shot> shots_; std::vector<float> pol_, polAbsorb_; std::vector<int> turretIds_, nestIds_; bool combatDirty_ = true;
   std::vector<NetInfo> nets_; bool powerDirty_ = true, testFreePower_ = false;
 };
 

@@ -119,6 +119,21 @@ void World::generate() {
     if (std::hypot(px - cx, py - cy) < 40 || !dry(px, py, 4)) continue;
     oilField(px, py, 4 + (int)(hash2(k, 3, sd + 700) % 3), 710 + k);
   }
+  // Enemy nests: clusters of 2-4 on dry land at least 46 tiles from the spawn.
+  if (enemiesOn) {
+    int clusters = 0;
+    for (int k = 0; k < 60 && clusters < 6; k++) {
+      int px = 6 + (int)(rnd01(k, 1, sd + 1300) * (w_ - 12)), py = 6 + (int)(rnd01(k, 2, sd + 1300) * (h_ - 12));
+      if (std::hypot(px - cx, py - cy) < 46) continue;
+      if (!dry(px, py, 3)) continue;
+      int n = 2 + (int)(hash2(k, 3, sd + 1300) % 3), placed = 0;
+      for (int j = 0; j < n; j++) {
+        int nx = px + (int)(hash2(k, 10 + j, sd + 1300) % 7) - 3, ny = py + (int)(hash2(k, 20 + j, sd + 1300) % 7) - 3;
+        if (place(E_NEST, nx, ny, D_E) >= 0) placed++;
+      }
+      if (placed) clusters++;
+    }
+  }
 }
 
 }  // namespace ff

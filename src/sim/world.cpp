@@ -43,7 +43,7 @@ int World::place(EntityKind k, int x, int y, Dir d) {
     if (!freeList_.empty()) { id = freeList_.back(); freeList_.pop_back(); ents_[id] = Entity(); }
     else { id = (int)ents_.size(); ents_.emplace_back(); }
     Entity& e = ents_[id];
-    e.kind = k; e.x = (int16_t)tx; e.y = (int16_t)ty; e.dir = d; e.alive = true;
+    e.kind = k; e.x = (int16_t)tx; e.y = (int16_t)ty; e.dir = d; e.alive = true; e.hp = maxHp(k);
     e.nInv = proto(k).nInv;   // furnace 0 in / 1 out / 2 fuel; assembler 0..2 in, 3..4 out
     for (int j = 0; j < fp.h; j++) for (int i = 0; i < fp.w; i++) {
       Tile& t = tile(tx + i, ty + j);
@@ -69,6 +69,7 @@ int World::place(EntityKind k, int x, int y, Dir d) {
   if (proto(k).power != PW_NONE) powerDirty_ = true;
   if (fluidDef(k)) fluidDirty_ = true;
   if (isRail(k)) railVersion_++;
+  if (k == E_GUN_TURRET || k == E_NEST) combatDirty_ = true;
   return id;
 }
 
@@ -94,6 +95,7 @@ bool World::remove(int x, int y) {
   Entity* e = entityAt(x, y);
   if (!e) return false;
   if (isRail(e->kind)) { if (trainOnTile(x, y)) return false; railVersion_++; }
+  if (e->kind == E_GUN_TURRET || e->kind == E_NEST) combatDirty_ = true;
   auto kill = [&](int tx, int ty) {
     int id = tile(tx, ty).ent;
     const Entity& en = ents_[id];
@@ -314,6 +316,8 @@ bool World::machineAccepts(const Entity& e, ItemId it) const {
     }
     case E_LOCOMOTIVE:
       return d.fuelMJ > 0 && count(e, it) < FUEL_CAP * 2;
+    case E_GUN_TURRET:
+      return it == I_AMMO && count(e, it) < 20;
     case E_CHEST: case E_CARGO_WAGON:
       for (int i = 0; i < e.nInv; i++)
         if (e.inv[i].n == 0 || (e.inv[i].item == it && e.inv[i].n < d.stack)) return true;
@@ -642,6 +646,7 @@ void World::step() {
   stepFluidFlow();
   stepTrains();
   stepBelts();
+  stepCombat();
   tick_++;
 }
 
@@ -653,7 +658,7 @@ uint64_t World::checksum() const {
     mix(e.kind); mix(e.station); mix((uint64_t)e.x << 16 | (uint16_t)e.y); mix(e.mineIdx); mix((uint64_t)(int64_t)(e.fuelMJ * 1000)); mix((uint64_t)(int64_t)(e.charge * 100)); mix((uint64_t)(int64_t)(e.pacc * 1000)); mix(e.ug | e.sp << 1 | e.rr[0] << 2 | e.rr[1] << 3);
     for (int l = 0; l < 2; l++) { mix(l + 77); for (int i = 0; i < e.beltN[l]; i++) mix((uint64_t)e.belt[l][i].item << 16 | (uint16_t)e.belt[l][i].pos); }
     for (int i = 0; i < e.nInv; i++) mix((uint64_t)e.inv[i].item << 16 | e.inv[i].n);
-    mix((uint64_t)(e.progress * 1000)); mix(e.hand); mix(e.filter);
+    mix((uint64_t)(e.progress * 1000)); mix(e.hand); mix(e.filter); mix((uint64_t)(int64_t)(e.hp * 10));
     for (int b = 0; b < 5; b++) mix((uint64_t)(uint32_t)e.fl[b] << 8 | e.ft[b]);
   }
   for (auto& t : trains_) {
@@ -661,6 +666,9 @@ uint64_t World::checksum() const {
     for (auto& s : t.trail) mix((uint64_t)(uint16_t)s.x << 24 | (uint64_t)(uint16_t)s.y << 8 | s.hin << 2 | (s.hout & 7));
     for (auto& c : t.cars) { mix(c.kind); mix((uint64_t)(int64_t)(c.fuelMJ * 1000)); for (int i = 0; i < c.nInv; i++) mix((uint64_t)c.inv[i].item << 16 | c.inv[i].n); }
   }
+  for (auto& en : enemies_) { mix((uint64_t)(int64_t)(en.x * 1000)); mix((uint64_t)(int64_t)(en.y * 1000)); mix((uint64_t)(int64_t)(en.hp * 100) ^ (uint64_t)en.state << 40 ^ (uint64_t)en.type << 44); }
+  for (float v : pol_) mix((uint64_t)(int64_t)(v * 1000));
+  mix((uint64_t)(int64_t)(player.health * 100)); mix(kills); mix(structuresLost);
   mix((uint64_t)(int64_t)(player.x * 1000)); mix((uint64_t)(int64_t)(player.y * 1000));
   for (auto& st : player.inv.s) mix((uint64_t)st.item << 16 | st.n);
   return h;

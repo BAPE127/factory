@@ -30,7 +30,7 @@ struct PlayerInput {
 
 enum PlayerMsg : uint8_t {
   M_NONE = 0, M_OUT_OF_REACH, M_BLOCKED, M_NO_ITEM, M_NEEDS_ORE, M_BY_PLAYER, M_INV_FULL, M_NOTHING_HERE,
-  M_MINED, M_CRAFT_NO_INGREDIENTS, M_QUEUE_FULL, M_NEEDS_TRACK, M_TRAIN_TAIL
+  M_MINED, M_CRAFT_NO_INGREDIENTS, M_QUEUE_FULL, M_NEEDS_TRACK, M_TRAIN_TAIL, M_DIED
 };
 
 struct CraftJob { const Recipe* r = nullptr; float t = 0; };
@@ -42,6 +42,7 @@ struct Player {
   float walkPhase = 0;
   bool moving = false;
   float health = 250, maxHealth = 250;
+  int bullets = 0; int gunCd = 0; uint64_t hurtTick = 0; int deaths = 0; int invuln = 0;   // Phase 7: rounds left in the loaded magazine, fire cooldown, last damage, deaths
   Inventory inv;
   // manual mining
   bool mining = false;                      // true while actively mining a valid target

@@ -34,7 +34,7 @@ Legend: [x] done and tested · [~] written, NOT yet compiled/tested · [ ] not s
 - Verified: unit tests, screenshots, and a driven real session (synthetic keyboard via xdotool under Xvfb: walk, place, craft, free camera, zoom).
 - NOT verified: gamepad input on real hardware (event handling written against SDL GameController API, untested with a physical pad);
   actions (place/craft/interact) are applied between sim ticks, so a future replay/multiplayer layer must log them as inputs.
-- Health exists but nothing damages the engineer yet (Phase 7). Hand-crafting has no intermediate-product auto-crafting.
+- Health exists; enemies damage the engineer since Phase 7. Hand-crafting has no intermediate-product auto-crafting.
 ## Phase 3 — Factory engine
 - [x] Burner drills, belts (4 items/tile, spacing, handoff), inserters (swing timing), stone furnaces
       (fuel), assemblers, chests, depletion — covered by tests/test_main.cpp
@@ -136,8 +136,30 @@ Legend: [x] done and tested · [~] written, NOT yet compiled/tested · [ ] not s
   stripes, gauges, pipes) instead of 32 px art scaled up. Fluid machines (Phase 5) were already native-resolution. Inserters, belts,
   poles and items are unchanged.
 
-## Phases 7–11
-- [ ] Not started: robots/blueprints, enemies/pollution/military,
+## Phase 7 — Pollution, enemies and military (done 2026-12-08, host-tested only)
+Interpretation note: the roadmap grouped "enemies/pollution/military" as one phase; "Phase 7" was taken to mean that (the engineer's health
+field had been waiting for it since Phase 2). Robots/blueprints, circuits and the rest are still to do.
+- [x] Pollution: 16x16-tile chunks. Working burner drills / furnaces / boilers / generators / electric drills / pumpjacks / assemblers /
+      refineries / chemical plants emit per minute (`pollutionPerMin`); every second a chunk leaks 2 % to each neighbour and land absorbs
+      (forest 0.004/s per tree tile, grass 0.0007, bare 0.0002, water 0.0003). Minimap tints polluted chunks; the inspector shows the chunk value.
+- [x] Nests (`E_NEST`, 2x2, 300 hp; clusters of 2-4 placed by world generation 46+ tiles from the spawn, 14 on the default seed) absorb up to
+      6 pollution/s from their chunk and spend it on crawlers (4 each; medium crawlers cost 20). Nests cannot be deconstructed, only destroyed.
+- [x] Crawlers: small (15 hp, 4.2 tiles/s, 7 dmg) and medium (75 hp, 3.6 tiles/s, 16 dmg, appears as `evolution` grows with pollution absorbed
+      and time). Five idle crawlers form a group and walk to the nearest polluting building; they chew through anything in the way,
+      divert to turrets within 5 tiles, chase the engineer within 7 tiles, and retarget the nearest building when theirs dies.
+- [x] Military: gun turret (2x2, 400 hp, 18 range, 5 dmg x 10 shots/s, magazines of 10 bullets, accepts ammo from inserters or A), stone wall
+      (350 hp, solid), firearm magazine (4 iron plates). The engineer auto-fires a pistol (4 shots/s, 5 dmg, range 11) while ammo is in the bag.
+- [x] Health: structures have hp and a bar when damaged. The engineer has 250 hp, regenerates after 10 s without damage, and on death
+      respawns at the map centre with 3 s of invulnerability (the bag is kept).
+- [x] Art/UI: nest, two crawler types with walk frames, turret with rotating twin barrels and muzzle flash, connected walls, tracers,
+      hurt flash, hotbar page 4 (turret, wall), `--skirmish` debug scene (nest + raiding party + turret post next to the demo base).
+- Honest limits: enemies walk straight (no pathfinding; they slide along water and chew obstacles, so a lake can leave them stuck), no
+  expansion parties, no flamethrower / grenades / armour / research upgrades, turret damage has no upgrades, structures are not repaired,
+  no sound, no friendly fire, pollution does not harm trees, enemies ignore trains and rails. Balance numbers are untuned guesses.
+  Not run on the device. Combat state is not saved.
+
+## Phases 8–11
+- [ ] Not started: robots/blueprints,
       circuits, modules, nuclear, research tree, rocket, saves, audio, art, packaging, device QA.
 
 ## Known limitations / bugs

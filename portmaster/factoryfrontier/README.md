@@ -17,7 +17,7 @@ Not yet implemented: power, fluids, research, trains, robots, enemies, saving. A
 | X (hold) | Mine ore, trees and boulders within reach |
 | Y | Hand-crafting menu |
 | Select | Inventory |
-| L1 / R1 | Previous / next building (33 entries over 4 pages of 10; power buildings on page 2, pipes / oil on page 3, rails and trains on pages 3-4). Press A on a filter inserter to cycle its filter, on an assembler / chemical plant / refinery to cycle its recipe |
+| L1 / R1 | Previous / next building (35 entries over 4 pages of 10; power buildings on page 2, pipes / oil on page 3, rails and trains on pages 3-4). Press A on a filter inserter to cycle its filter, on an assembler / chemical plant / refinery to cycle its recipe |
 | L2 | Rotate |
 | R2 (hold) | Quick build |
 | L3 | Toggle follow / free camera |
@@ -45,3 +45,9 @@ top edge (chests -> inserters -> wagons) and an unloading station on the bottom 
 Build your own from the hotbar (pages 3-4): rails (they connect to every neighbouring rail and curve automatically), train stop (place it on a rail to replace the rail; A to
 change its number 1-8), locomotive (place on a rail with track behind it, then press A on it to fuel it with coal and again to cycle
 the schedule mode), cargo wagon (place near a stopped train to couple it to the tail). Inserters load and unload docked cars. Not tested on a device.
+
+## Enemies and defence (Phase 7)
+Working machines pollute; pollution drifts across the map and nests (pink mounds, at least 46 tiles from the spawn, shown on the minimap)
+turn it into crawlers that eventually raid the nearest polluting building. Build gun turrets (hotbar page 4; hand-craft them, load magazines
+with A or with an inserter from a chest) and walls, and keep magazines in your bag: the engineer fires automatically at crawlers within
+11 tiles. Dying respawns you at the map centre. `--demo --skirmish` starts a staged raid west of the iron lines. Not tested on a device.

@@ -72,6 +72,7 @@ class Renderer {
   void drawEntity(const World& w, const Entity& e, int ox, int oy, float alpha, bool ghost, float sc = 0);
   void drawFluidEntity(const World& w, const Entity& e, int ox, int oy, float alpha, bool ghost, float S);
   void drawFluidPorts(const World& w, const Entity& e, int ox, int oy, float alpha, bool ghost, float S);
+  void drawCombat(const World& w, int camX, int camY);
   void drawTrains(const World& w, int camX, int camY);
   void drawProps(const World& w, int x0, int y0, int x1, int y1, int camX, int camY, const View& v);
   void updateParticles(double dt, const World& w, int x0, int y0, int x1, int y1, int camX, int camY);

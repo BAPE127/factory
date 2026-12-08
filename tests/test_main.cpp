@@ -1004,6 +1004,89 @@ int main() {
     World a(30, 10, 5), b(30, 10, 5); build(a); build(b); a.run(20000); b.run(20000);
     CHECK(a.checksum() == b.checksum() && a.trains()[0].headOff == b.trains()[0].headOff);
   }
+  { // ---- Phase 7: pollution
+    World w(64, 64, 1); w.testOnlyFreePower(true);
+    for (int k = 0; k < 5; k++) {
+      for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) { Tile& tl = w.tile(4 + k * 3 + i, 4 + j); tl.ore = I_IRON_ORE; tl.oreAmount = 5000; }
+      int d = w.place(E_BURNER_DRILL, 4 + k * 3, 4, D_S); w.entities()[d].inv[0] = {I_COAL, 50};
+    }
+    w.run(60 * 60);
+    CHECK(w.pollutionMade > 40 && w.pollutionMade < 70);                         // 5 drills * 12/min for ~1 min
+    CHECK(w.pollutionAt(5, 5) > 0);
+    World d(64, 64, 1); d.addPollution(8, 8, 2000);
+    d.run(60 * 30);
+    CHECK(d.pollutionAt(8, 8) > 0 && d.pollutionAt(24, 8) > 0 && d.pollutionAt(8, 24) > 0);   // diffused to neighbouring chunks
+    CHECK(d.pollutionTotal() < 2000 && d.pollutionTotal() > 1000);                  // forests / grass absorb slowly, nothing is created
+    float prev = d.pollutionTotal(); d.run(60 * 600); CHECK(d.pollutionTotal() < prev);
+    World e(64, 64, 1); e.run(600); CHECK(e.pollutionTotal() == 0.0f);                // nothing working -> no pollution
+  }
+  { // ---- nests, crawlers, turrets
+    auto raid = [&](bool defended, bool walls, int* kills, int* ammoLeft, bool* targetAlive, int* lost) {
+      World w(80, 40, 3); w.testOnlyFreePower(true);
+      for (auto& tl : w.entities()) (void)tl;
+      int nest = w.place(E_NEST, 8, 18, D_E); CHECK(nest >= 0);
+      int drill = w.place(E_BURNER_DRILL, 60, 18, D_E); CHECK(drill >= 0);
+      int turrets[2] = {-1, -1};
+      if (defended) { turrets[0] = w.place(E_GUN_TURRET, 55, 16, D_E); turrets[1] = w.place(E_GUN_TURRET, 55, 21, D_E); for (int tI : turrets) w.entities()[tI].inv[0] = {I_AMMO, 20}; }
+      if (walls) for (int y = 14; y < 26; y++) w.place(E_WALL, 52, y, D_E);
+      for (int s = 0; s < 40; s++) { w.addPollution(8, 18, 300); w.run(60); }
+      w.run(60 * 60);
+      *kills = (int)w.kills; *targetAlive = w.entities()[drill].alive && w.entities()[drill].kind == E_BURNER_DRILL;
+      *ammoLeft = 0; if (defended) for (int tI : turrets) *ammoLeft += w.entities()[tI].inv[0].n;
+      *lost = (int)w.structuresLost;
+    };
+    int k0, a0, l0; bool alive0; raid(false, false, &k0, &a0, &alive0, &l0);
+    printf("raid undefended: %d kills, drill %s, %d structures lost\n", k0, alive0 ? "alive" : "destroyed", l0);
+    CHECK(!alive0 && k0 == 0);                                                      // nobody shoots back: the polluter is eaten
+    int k1, a1, l1; bool alive1; raid(true, false, &k1, &a1, &alive1, &l1);
+    printf("raid defended by 2 turrets: %d kills, drill %s, ammo left %d/40, %d structures lost\n", k1, alive1 ? "alive" : "destroyed", a1, l1);
+    CHECK(alive1 && k1 >= 10 && a1 < 40 && l1 == 0);
+    int k2, a2, l2; bool alive2; raid(true, true, &k2, &a2, &alive2, &l2);
+    printf("raid with wall + turrets: %d kills, drill %s, %d structures lost\n", k2, alive2 ? "alive" : "destroyed", l2);
+    CHECK(alive2 && k2 >= 10);
+  }
+  { // ---- engineer: pistol, damage, death
+    World w(60, 40, 1); w.setPlayerPos(30.5f, 20.5f);
+    Enemy& a = w.spawnEnemy(34, 20.5f, 0, -1); a.state = 2;
+    w.run(120);
+    CHECK(w.player.health < 250 && w.kills == 0);                                   // no ammo: the crawler bites
+    w.player.inv.add(I_AMMO, 3); w.run(240);
+    CHECK(w.kills == 1 && w.enemies().empty() && w.player.inv.count(I_AMMO) == 2 && w.player.bullets < 10);   // one magazine loaded, three shots fired
+    World d(60, 40, 1); d.setPlayerPos(30.5f, 20.5f); d.player.health = 5;
+    for (int i = 0; i < 3; i++) { Enemy& m = d.spawnEnemy(31.0f, 20.5f + i * 0.2f, 1, -1); m.state = 2; }
+    d.run(120);
+    CHECK(d.player.deaths == 1 && d.player.health > 0 && d.player.invuln > 0 && std::fabs(d.player.x - 30.0f) < 0.01f && d.player.msg == M_DIED);
+    World h(60, 40, 1); h.setPlayerPos(30.5f, 20.5f); h.player.health = 100; h.run(60 * 12);
+    CHECK(h.player.health > 100);                                                   // slow regeneration when nothing hurts
+  }
+  { // ---- turret feeding and player rules
+    World w(40, 20, 1); w.testOnlyFreePower(true); w.setPlayerPos(10.5f, 10.5f);
+    w.player.inv.add(I_ITEM_TURRET, 2); w.player.inv.add(I_AMMO, 30); w.player.inv.add(I_ITEM_WALL, 3);
+    CHECK(w.playerPlace(E_GUN_TURRET, 12, 10, D_E) && w.playerPlace(E_WALL, 15, 10, D_E));
+    CHECK(w.entityAt(12, 10)->hp == 400.0f && w.entityAt(15, 10)->hp == 350.0f);
+    CHECK(w.playerInteract(12, 10) && w.entityAt(12, 10)->inv[0].n == 20 && w.player.inv.count(I_AMMO) == 10);
+    int c = w.place(E_CHEST, 4, 4, D_E); w.entities()[c].inv[0] = {I_AMMO, 40};
+    w.place(E_INSERTER, 5, 4, D_E); int t2 = w.place(E_GUN_TURRET, 6, 4, D_E);
+    w.run(60 * 30); CHECK(w.entities()[t2].inv[0].n >= 10 && w.entities()[t2].inv[0].n <= 20);   // an inserter keeps a turret topped up
+    int nest = w.place(E_NEST, 25, 12, D_E); w.setPlayerPos(24.5f, 14.5f);
+    CHECK(!w.playerRemove(25, 12) && w.entities()[nest].alive);                    // nests cannot be deconstructed
+    Entity* tw = w.entityAt(15, 10); CHECK(w.damageStructure(w.tile(15, 10).ent, 100) && tw->hp == 250.0f);
+    CHECK(!w.damageStructure(w.tile(15, 10).ent, 1000) && w.entityAt(15, 10) == nullptr && w.structuresLost == 1);
+    w.playerPlace(E_GUN_TURRET, 20, 14, D_E);   // the engineer attacks nests with turrets: a nest is destroyed by damage and counted
+    CHECK(!w.damageStructure(nest, 1000) && w.nestsDestroyed == 1);
+  }
+  { // ---- world generation places nests away from the spawn; combat is deterministic
+    World g(160, 160, 1337); g.generate();
+    int n = 0; bool far = true;
+    for (auto& e : g.entities()) if (e.alive && e.kind == E_NEST) { n++; if (std::hypot(e.x - 80.0, e.y - 80.0) < 44) far = false; }
+    printf("generated nests: %d\n", n);
+    CHECK(n >= 4 && far);
+    World q(160, 160, 1337); q.enemiesOn = false; q.generate(); int m = 0; for (auto& e : q.entities()) if (e.alive && e.kind == E_NEST) m++;
+    CHECK(m == 0);
+    auto build = [&](World& w) { w.testOnlyFreePower(true); w.place(E_NEST, 8, 18, D_E); w.place(E_BURNER_DRILL, 40, 18, D_E); int tt = w.place(E_GUN_TURRET, 36, 18, D_E); w.entities()[tt].inv[0] = {I_AMMO, 20}; for (int s = 0; s < 30; s++) { w.addPollution(8, 18, 300); w.run(60); } w.run(60 * 40); };
+    World a(60, 40, 9), b(60, 40, 9); build(a); build(b);
+    CHECK(a.checksum() == b.checksum() && a.kills == b.kills && a.kills > 0);
+  }
   printf(fails ? "TESTS FAILED\n" : "ALL TESTS PASSED\n");
   return fails;
 }

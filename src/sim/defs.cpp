@@ -22,6 +22,7 @@ static const ItemDef kItems[I_COUNT] = {
   {"pipe", 100, 0}, {"pipe-to-ground", 50, 0}, {"offshore-pump", 20, 0}, {"storage-tank", 50, 0}, {"pumpjack", 20, 0},
   {"boiler", 50, 0}, {"steam-engine", 10, 0}, {"oil-refinery", 10, 0}, {"chemical-plant", 10, 0},
   {"rail", 100, 0}, {"train-stop", 10, 0}, {"locomotive", 5, 0}, {"cargo-wagon", 5, 0},
+  {"firearm-magazine", 200, 0}, {"gun-turret", 50, 0}, {"stone-wall", 100, 0},
 };
 static_assert(sizeof(kItems) / sizeof(kItems[0]) == I_COUNT, "kItems must have one row per ItemId");
 
@@ -92,6 +93,9 @@ static const Recipe kRecipeTable[] = {
   {"train-stop", 0.5f, {{I_CIRCUIT,5},{I_IRON_PLATE,10},{I_STEEL_PLATE,3}}, 3, {{I_ITEM_TRAIN_STOP,1}}, 1, false},
   {"locomotive", 4.0f, {{I_CIRCUIT,10},{I_IRON_GEAR,30},{I_STEEL_PLATE,30}}, 3, {{I_ITEM_LOCOMOTIVE,1}}, 1, false},
   {"cargo-wagon", 1.0f, {{I_IRON_GEAR,10},{I_IRON_PLATE,20},{I_STEEL_PLATE,20}}, 3, {{I_ITEM_WAGON,1}}, 1, false},
+  {"firearm-magazine", 1.0f, {{I_IRON_PLATE,4}}, 1, {{I_AMMO,1}}, 1, false},
+  {"gun-turret", 8.0f, {{I_IRON_GEAR,10},{I_COPPER_PLATE,10},{I_IRON_PLATE,20}}, 3, {{I_ITEM_TURRET,1}}, 1, false},
+  {"stone-wall", 0.5f, {{I_STONE_BRICK,5}}, 1, {{I_ITEM_WALL,1}}, 1, false},
   {"assembling-machine", 0.5f, {{I_CIRCUIT,3},{I_IRON_GEAR,5},{I_IRON_PLATE,9}}, 3, {{I_ITEM_ASSEMBLER,1}}, 1, false},
 };
 static const std::vector<Recipe> kRecipes(std::begin(kRecipeTable), std::end(kRecipeTable));
@@ -143,6 +147,9 @@ const Proto kProtos[] = {
   {"TRAIN STOP",            I_ITEM_TRAIN_STOP,   1, 1, 0,  0,  0, 0, PW_NONE,     0, 0, 0, false},
   {"LOCOMOTIVE",            I_ITEM_LOCOMOTIVE,   1, 1, 2,  0,  0, 0, PW_NONE,     0, 0, 0, false},
   {"CARGO WAGON",           I_ITEM_WAGON,        1, 1, 8,  0,  0, 0, PW_NONE,     0, 0, 0, false},
+  {"GUN TURRET",            I_ITEM_TURRET,       2, 2, 1,  0,  0, 0, PW_NONE,     0, 0, 0, false},
+  {"STONE WALL",            I_ITEM_WALL,         1, 1, 0,  0,  0, 0, PW_NONE,     0, 0, 0, false},
+  {"ENEMY NEST",            I_NONE,              2, 2, 0,  0,  0, 0, PW_NONE,     0, 0, 0, false},
 };
 static_assert(sizeof(kProtos) / sizeof(kProtos[0]) == E_COUNT, "kProtos must have one row per EntityKind");
 

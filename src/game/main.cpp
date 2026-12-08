@@ -20,6 +20,7 @@ using namespace ff;
 
 static void buildBeltShowcase(World& world, int cx, int cy);
 static void buildOilSite(World& world, int fx, int fy);
+static void buildSkirmish(World& world, int icx, int icy);
 static void buildTrainSite(World& world, int rx0, int ry0);
 static void buildDemo(World& world, int icx, int icy) {
   // Three mining -> smelting lines on the iron patch next to the spawn point (2x2 drills and furnaces).
@@ -104,6 +105,19 @@ static void buildTrainSite(World& world, int rx0, int ry0) {
   if (!world.trains().empty()) { Train& tr = world.trains().back(); tr.cars[0].inv[0] = {I_COAL, 50}; tr.cars[0].inv[1] = {I_COAL, 50}; world.setTrainMode(tr, TM_TIME); }
 }
 
+// Debug scene (--skirmish): a nest to the west of the iron lines, a raiding party already on its way and a turret post that meets it.
+static void buildSkirmish(World& world, int icx, int icy) {
+  const int nx = icx - 42, ny = icy - 10;
+  for (int y = ny - 4; y <= ny + 8; y++) for (int x = nx - 6; x <= nx + 6; x++) { Tile& t = world.tile(x, y); if (t.ent < 0) { t.deco = DECO_NONE; if (t.ground == G_WATER) t.ground = G_GRASS; } }
+  int nest = world.place(E_NEST, nx, ny, D_E);
+  for (int i = 0; i < 9; i++) {
+    Enemy& e = world.spawnEnemy(nx + 2 + (i % 3) * 0.8f, ny + 1 + (i / 3) * 0.8f, i == 4 ? 1 : 0, nest);
+    e.state = 1; e.target = world.tile(icx - 14, icy - 8).ent;
+  }
+  for (int y = icy - 14; y <= icy + 4; y++) if (y % 6 != 0) world.place(E_WALL, icx - 19, y, D_E);
+  for (int ty : {icy - 11, icy - 5}) { int t = world.place(E_GUN_TURRET, icx - 17, ty, D_E); if (t >= 0) world.entities()[t].inv[0] = {I_AMMO, 20}; }
+}
+
 static void buildOilSite(World& world, int fx, int fy) {
   for (int y = fy - 9; y <= fy + 17; y++) for (int x = fx - 4; x <= fx + 24; x++) {
     if (!world.inBounds(x, y)) continue;
@@ -155,7 +169,7 @@ static float deadzone(int raw) {
 
 int main(int argc, char** argv) {
   bool demo = false; const char* shotPath = nullptr; double warm = 0; float zoom = 1.0f; unsigned long seed = 1337; int shotFrames = 90;
-  float optSpawnX = -1, optSpawnY = -1; int optUi = 0, optSel = 0, optUiSel = 0; bool optMine = false, optFree = false; float optCurX = 3, optCurY = 0, optWalkX = 0, optWalkY = 0;
+  float optSpawnX = -1, optSpawnY = -1; int optUi = 0, optSel = 0, optUiSel = 0; bool optMine = false, optFree = false, optSkirmish = false; float optCurX = 3, optCurY = 0, optWalkX = 0, optWalkY = 0;
   for (int i = 1; i < argc; i++) {
     if (!std::strcmp(argv[i], "--demo")) demo = true;
     else if (!std::strcmp(argv[i], "--shot") && i + 1 < argc) { shotPath = argv[++i]; demo = true; }
@@ -166,6 +180,7 @@ int main(int argc, char** argv) {
     else if (!std::strcmp(argv[i], "--ui") && i + 1 < argc) optUi = std::atoi(argv[++i]);
     else if (!std::strcmp(argv[i], "--spawn") && i + 2 < argc) { optSpawnX = (float)std::atof(argv[++i]); optSpawnY = (float)std::atof(argv[++i]); }
     else if (!std::strcmp(argv[i], "--mine")) optMine = true;
+    else if (!std::strcmp(argv[i], "--skirmish")) optSkirmish = true;   // debug: a nest and a raiding party next to the demo base
     else if (!std::strcmp(argv[i], "--uisel") && i + 1 < argc) optUiSel = std::atoi(argv[++i]);   // debug: preselect a menu row
     else if (!std::strcmp(argv[i], "--sel") && i + 1 < argc) optSel = std::atoi(argv[++i]);   // debug: preselect a hotbar entry
     else if (!std::strcmp(argv[i], "--free")) optFree = true;
@@ -194,6 +209,7 @@ int main(int argc, char** argv) {
   world.generate();
   const int icx = world.width() / 2, icy = world.height() / 2;
   if (demo) { buildDemo(world, icx, icy); world.setPlayerPos(icx - 3.5f, icy - 1.5f); }
+  if (demo && optSkirmish) buildSkirmish(world, icx, icy);
   else world.setPlayerPos(icx + 0.5f, icy + 0.5f);
   if (optSpawnX >= 0) world.setPlayerPos(optSpawnX, optSpawnY);
   world.player.giveStarterKit(demo);

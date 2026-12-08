@@ -171,6 +171,7 @@ bool World::playerRemove(int x, int y) {
   Entity* e = entityAt(x, y);
   if (e && isRail(e->kind) && trainOnTile(x, y)) { player.msg = M_TRAIN_TAIL; player.msgTick = tick_; return false; }
   if (!e) { player.msg = M_NOTHING_HERE; player.msgTick = tick_; return false; }
+  if (e->kind == E_NEST) { player.msg = M_BLOCKED; player.msgTick = tick_; return false; }   // nests only die by damage
   if (distToTile(player, x, y) > BUILD_REACH) { player.msg = M_OUT_OF_REACH; player.msgTick = tick_; return false; }
   std::vector<Stack> back;
   back.push_back({itemForEntity(e->kind), 1});
@@ -205,6 +206,10 @@ bool World::playerInteract(int x, int y) {
   };
   switch (e->kind) {
     case E_BURNER_DRILL: case E_GENERATOR: case E_BOILER: topUpFuel(e->inv[0]); break;
+    case E_GUN_TURRET: {   // A loads magazines (up to 20)
+      int want = 20 - (int)e->inv[0].n, got = inv.remove(I_AMMO, want);
+      if (got) { e->inv[0].item = I_AMMO; e->inv[0].n += got; did = true; }
+    } break;
     case E_LOCOMOTIVE:   // A refuels; with nothing to add (or full), it cycles the train's mode
       topUpFuel(e->inv[0]);
       if (!did && cti >= 0) { Train& t = trains_[cti]; setTrainMode(t, (uint8_t)((t.mode + 1) % TM_COUNT)); did = true; }

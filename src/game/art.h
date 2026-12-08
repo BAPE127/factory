@@ -17,6 +17,7 @@ struct Art {
   SDL_Texture* oil = nullptr;             // crude-oil spot on the ground
   SDL_Texture* flowers[2] = {};
   SDL_Texture* rail[16] = {};             // by neighbour mask (bit d = rail toward Dir d)
+  SDL_Texture* nest = nullptr, *crawler[2][4] = {}, *turretBase = nullptr, *turretGun = nullptr, *wall = nullptr;   // Phase 7
   SDL_Texture* trainStop = nullptr, *locoCar = nullptr, *wagonCar = nullptr;   // cars are 64x32, facing east
   SDL_Texture* beltStraight[16] = {};     // scroll phase 0..15 (px), flow towards +x
   SDL_Texture* beltCurve[16] = {};        // enters W edge, exits S edge
