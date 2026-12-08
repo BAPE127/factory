@@ -48,6 +48,6 @@ the schedule mode), cargo wagon (place near a stopped train to couple it to the 
 
 ## Enemies and defence (Phase 7)
 Working machines pollute; pollution drifts across the map and nests (pink mounds, at least 50 tiles from the spawn, shown on the minimap)
-turn it into crawlers that eventually raid the nearest polluting building. Build gun turrets (hotbar page 4; hand-craft them, load magazines
+turn it into crawlers that raid the nearest polluting building once a base is big enough (a few tens of fuelled drills near the spawn is enough; the demo base is too small to attract a raid). Build gun turrets (hotbar page 4; hand-craft them, load magazines
 with A or with an inserter from a chest) and walls, and keep magazines in your bag: the engineer fires automatically at crawlers within
 11 tiles. An artillery turret (hand-craft it and its shells; needs steel) shells nests within 60 tiles. Dying respawns you at the map centre. `--demo --skirmish` starts a staged raid west of the iron lines. Not tested on a device.

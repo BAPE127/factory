@@ -176,7 +176,7 @@ static float deadzone(int raw) {
 
 int main(int argc, char** argv) {
   bool demo = false; const char* shotPath = nullptr; double warm = 0; float zoom = 1.0f; unsigned long seed = 1337; int shotFrames = 90;
-  float optSpawnX = -1, optSpawnY = -1; int optUi = 0, optSel = 0, optUiSel = 0; bool optMine = false, optFree = false, optSkirmish = false; float optCurX = 3, optCurY = 0, optWalkX = 0, optWalkY = 0;
+  float optSpawnX = -1, optSpawnY = -1; int optUi = 0, optSel = 0, optUiSel = 0; bool optMine = false, optFree = false, optSkirmish = false, optStats = false; float optCurX = 3, optCurY = 0, optWalkX = 0, optWalkY = 0;
   for (int i = 1; i < argc; i++) {
     if (!std::strcmp(argv[i], "--demo")) demo = true;
     else if (!std::strcmp(argv[i], "--shot") && i + 1 < argc) { shotPath = argv[++i]; demo = true; }
@@ -187,6 +187,7 @@ int main(int argc, char** argv) {
     else if (!std::strcmp(argv[i], "--ui") && i + 1 < argc) optUi = std::atoi(argv[++i]);
     else if (!std::strcmp(argv[i], "--spawn") && i + 2 < argc) { optSpawnX = (float)std::atof(argv[++i]); optSpawnY = (float)std::atof(argv[++i]); }
     else if (!std::strcmp(argv[i], "--mine")) optMine = true;
+    else if (!std::strcmp(argv[i], "--stats")) optStats = true;   // debug: print combat / pollution totals after --warm
     else if (!std::strcmp(argv[i], "--skirmish")) optSkirmish = true;   // debug: a nest and a raiding party next to the demo base
     else if (!std::strcmp(argv[i], "--uisel") && i + 1 < argc) optUiSel = std::atoi(argv[++i]);   // debug: preselect a menu row
     else if (!std::strcmp(argv[i], "--sel") && i + 1 < argc) optSel = std::atoi(argv[++i]);   // debug: preselect a hotbar entry
@@ -221,6 +222,7 @@ int main(int argc, char** argv) {
   if (optSpawnX >= 0) world.setPlayerPos(optSpawnX, optSpawnY);
   world.player.giveStarterKit(demo);
   if (warm > 0) world.run((uint64_t)(warm * TICKS_PER_SEC));
+  if (optStats) std::fprintf(stderr, "stats: kills %llu structures lost %llu crawlers %zu nests destroyed %llu evolution %.3f pollution %.0f\n", (unsigned long long)world.kills, (unsigned long long)world.structuresLost, world.enemies().size(), (unsigned long long)world.nestsDestroyed, world.evolution, world.pollutionTotal());
 
   if (shotPath && optMine) {  // debug: aim the cursor at the nearest mineable tile (ore or tree) within reach
     float best = 1e9f; int bx = -1, by = -1;

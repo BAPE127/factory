@@ -159,8 +159,10 @@ Robotics (the spec's Phase 6) was skipped in favour of trains, as requested, and
       hurt flash, hotbar page 4 (turret, wall), `--skirmish` debug scene (nest + raiding party + turret post next to the demo base).
 - Honest limits: enemies walk straight (no pathfinding; they slide along water and chew obstacles, so a lake can leave them stuck), no
   expansion parties, no flamethrower / grenades / armour / research upgrades, turret damage has no upgrades, structures are not repaired,
-  no sound, no friendly fire, pollution does not harm trees, enemies ignore trains and rails. Balance numbers are untuned guesses (a 20-drill base 55 tiles from a nest was first raided after about 6 minutes in the host test; medium crawlers
-  appear after about 40 minutes of sustained heavy pollution; a lone demo base never attracts a raid within 15 minutes).
+  no sound, no friendly fire, pollution does not harm trees, enemies ignore trains and rails. Balance numbers are untuned guesses (measured on the host: 20 permanently fuelled burner drills near the spawn of the default 1337 map were first raided after about 8 minutes
+  by the nearest nest, ~50 tiles away; on an open test strip it took ~4 minutes; medium crawlers need about 40 minutes of sustained heavy
+  pollution; the `--demo` base never attracts a raid within an hour; `--stats` prints the totals). Absorption is very sensitive: halving
+  it moved the 20-drill raid from minutes to nearly two hours.
   Not run on the device. Combat state is not saved.
 
 ## Phases 8–11

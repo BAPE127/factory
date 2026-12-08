@@ -65,7 +65,7 @@ void World::stepPollution() {
     polAbsorb_.assign(pol_.size(), 0.f);
     for (int y = 0; y < h_; y++) for (int x = 0; x < w_; x++) {
       const Tile& t = tile(x, y);
-      float a = t.ground == G_WATER ? 0.0003f : isTree(t.deco) ? 0.004f : (t.ground == G_GRASS || t.ground == G_DARK_GRASS) ? 0.0007f : 0.0002f;
+      float a = t.ground == G_WATER ? 0.00012f : isTree(t.deco) ? 0.0018f : (t.ground == G_GRASS || t.ground == G_DARK_GRASS) ? 0.0003f : 0.00008f;
       polAbsorb_[(y / POL_CHUNK) * cw + x / POL_CHUNK] += a;
     }
   }
@@ -77,7 +77,7 @@ void World::stepPollution() {
   std::vector<float> nx = pol_;
   for (int cy = 0; cy < ch; cy++) for (int cx = 0; cx < cw; cx++) {
     const float v = pol_[cy * cw + cx];
-    if (v < 10) continue;
+    if (v < 4) continue;
     const float share = v * 0.02f;
     const int ox[4] = {1, -1, 0, 0}, oy[4] = {0, 0, 1, -1};
     for (int k = 0; k < 4; k++) {
