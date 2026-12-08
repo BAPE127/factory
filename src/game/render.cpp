@@ -37,10 +37,12 @@ Renderer::Renderer(SDL_Renderer* rd) : rd_(rd) {
   parts_.reserve(512);
   mini_ = SDL_CreateTexture(rd, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, 256, 256);
   miniPx_.assign(256 * 256, 0);
+  big_ = SDL_CreateTexture(rd, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, 256, 256); bigPx_.assign(256 * 256, 0);
 }
 Renderer::~Renderer() {
   for (auto& kv : chunks_) if (kv.second.tex) SDL_DestroyTexture(kv.second.tex);
   if (mini_) SDL_DestroyTexture(mini_);
+  if (big_) SDL_DestroyTexture(big_);
   art_.destroy();
 }
 
@@ -497,6 +499,7 @@ void Renderer::drawProps(const World& w, int x0, int y0, int x1, int y1, int cam
     if (y == (int)std::floor(w.player.y)) drawPlayer(w, camX, camY);
   }
   drawTrains(w, camX, camY);
+  drawCorpse(w, camX, camY);
   drawCombat(w, camX, camY);
   // power wires (all pole pairs within reach, with a little sag)
   SDL_SetRenderDrawBlendMode(rd_, SDL_BLENDMODE_BLEND);
@@ -595,19 +598,25 @@ static const char* groundName(int g) {
   switch (g) { case G_GRASS: return "GRASSLAND"; case G_DARK_GRASS: return "FOREST FLOOR"; case G_DIRT: return "BARREN DIRT"; case G_SAND: return "SAND"; case G_WATER: return "WATER"; default: return "ROCKY GROUND"; }
 }
 
+uint32_t Renderer::mapColour(const World& w, int tx, int ty) {
+  const Tile& t = w.tile(tx, ty);
+  uint32_t c;
+  switch (t.ground) {
+    case G_WATER: c = 0xFF1E5088; break; case G_SAND: c = 0xFFC8B478; break; case G_DIRT: c = 0xFF80603E; break;
+    case G_ROCK: c = 0xFF70727A; break; case G_DARK_GRASS: c = 0xFF2A5C32; break; default: c = 0xFF4A8036; }
+  if (t.oil) c = 0xFF2A1840;
+  if (t.ore == I_IRON_ORE) c = 0xFF9CB0D8; else if (t.ore == I_COPPER_ORE) c = 0xFFE0804A; else if (t.ore == I_COAL) c = 0xFF181820; else if (t.ore == I_STONE) c = 0xFFD8C898;
+  { const float pv = w.pollutionAt(tx, ty); if (pv > 1) { const int a = (int)std::min(150.0f, pv * 0.8f); c = 0xFF000000 | ((((c >> 16) & 255) * (255 - a) + 220 * a) / 255) << 16 | ((((c >> 8) & 255) * (255 - a) + 60 * a) / 255) << 8 | (((c & 255) * (255 - a) + 60 * a) / 255); } }
+  if (t.ent >= 0) c = w.entities()[t.ent].kind == E_NEST ? 0xFFFF2090 : isBelt(w.entities()[t.ent].kind) ? 0xFFE6BE34 : 0xFFFFFFFF;
+  return c;
+}
+
 void Renderer::drawMinimap(const World& w, const View& v, int camX, int camY, int x, int y) {
   int W = std::min(w.width(), 256), H = std::min(w.height(), 256);
   if ((frameNo_ % 20) == 0) {
     for (int ty = 0; ty < H; ty++)
       for (int tx = 0; tx < W; tx++) {
-        const Tile& t = w.tile(tx, ty);
-        uint32_t c;
-        switch (t.ground) {
-          case G_WATER: c = 0xFF1E5088; break; case G_SAND: c = 0xFFC8B478; break; case G_DIRT: c = 0xFF80603E; break;
-          case G_ROCK: c = 0xFF70727A; break; case G_DARK_GRASS: c = 0xFF2A5C32; break; default: c = 0xFF4A8036; }
-        if (t.ore == I_IRON_ORE) c = 0xFF9CB0D8; else if (t.ore == I_COPPER_ORE) c = 0xFFE0804A; else if (t.ore == I_COAL) c = 0xFF181820; else if (t.ore == I_STONE) c = 0xFFD8C898;
-        { const float pv = w.pollutionAt(tx, ty); if (pv > 1) { const int a = (int)std::min(150.0f, pv * 0.8f); c = 0xFF000000 | ((((c >> 16) & 255) * (255 - a) + 220 * a) / 255) << 16 | ((((c >> 8) & 255) * (255 - a) + 60 * a) / 255) << 8 | (((c & 255) * (255 - a) + 60 * a) / 255); } }
-        if (t.ent >= 0) c = w.entities()[t.ent].kind == E_NEST ? 0xFFFF2090 : isBelt(w.entities()[t.ent].kind) ? 0xFFE6BE34 : 0xFFFFFFFF;
+        const uint32_t c = mapColour(w, tx, ty);
         miniPx_[ty * 256 + tx] = c;
       }
     SDL_UpdateTexture(mini_, nullptr, miniPx_.data(), 256 * 4);
@@ -615,11 +624,52 @@ void Renderer::drawMinimap(const World& w, const View& v, int camX, int camY, in
   SDL_Rect src{0, 0, W, H}, dst{x, y, W, H};
   SDL_RenderCopy(rd_, mini_, &src, &dst);
   SDL_SetRenderDrawColor(rd_, 255, 255, 255, 220);
-  SDL_Rect vr{x + camX / TILE_PX, y + camY / TILE_PX, (int)(SCREEN_W / v.zoom / TILE_PX), (int)(SCREEN_H / v.zoom / TILE_PX)};
+  SDL_Rect vr{x + camX / TILE_PX, y + camY / TILE_PX, (int)(SCREEN_W / zoomCur_ / TILE_PX), (int)(SCREEN_H / zoomCur_ / TILE_PX)};
   SDL_RenderDrawRect(rd_, &vr);
   if ((int)(time_ * 3) & 1) { SDL_Rect cur{x + v.curX - 1, y + v.curY - 1, 3, 3}; SDL_SetRenderDrawColor(rd_, 255, 80, 60, 255); SDL_RenderFillRect(rd_, &cur); }
   { SDL_Rect me{x + (int)w.player.x - 2, y + (int)w.player.y - 2, 5, 5}; SDL_SetRenderDrawColor(rd_, 20, 20, 20, 255); SDL_RenderFillRect(rd_, &me);
     SDL_Rect me2{me.x + 1, me.y + 1, 3, 3}; SDL_SetRenderDrawColor(rd_, 255, 170, 40, 255); SDL_RenderFillRect(rd_, &me2); }
+}
+
+void Renderer::drawMap(const World& w, const View& v) {
+  const int W = std::min(w.width(), 256), H = std::min(w.height(), 256);
+  if ((frameNo_ % 10) == 0 || frameNo_ < 3) {
+    for (int ty = 0; ty < H; ty++) for (int tx = 0; tx < W; tx++) bigPx_[ty * 256 + tx] = mapColour(w, tx, ty);
+    SDL_UpdateTexture(big_, nullptr, bigPx_.data(), 256 * 4);
+  }
+  fill(0, 0, SCREEN_W, SCREEN_H, SDL_Color{6, 9, 14, 235});
+  const int sc = std::max(1, (SCREEN_H - 90) / H), mw = W * sc, mh = H * sc, mx = 36, my = (SCREEN_H - mh) / 2 + 8;
+  panel(mx - 8, my - 8, mw + 16, mh + 16);
+  SDL_Rect src{0, 0, W, H}, dst{mx, my, mw, mh};
+  SDL_RenderCopy(rd_, big_, &src, &dst);
+  auto dot = [&](float tx, float ty, int s, SDL_Color c) { fill(mx + (int)(tx * sc) - s / 2, my + (int)(ty * sc) - s / 2, s, s, c); };
+  for (const Train& tr : w.trains()) for (int i = 0; i < (int)tr.cars.size(); i++) { const CarPose cp = w.carPose(tr, i); dot(cp.x, cp.y, std::max(2, sc), i == 0 ? SDL_Color{120, 220, 255, 255} : SDL_Color{80, 160, 200, 255}); }
+  for (const Enemy& e : w.enemies()) dot(e.x, e.y, 2, SDL_Color{255, 70, 70, 255});
+  // camera view and cursor
+  SDL_SetRenderDrawColor(rd_, 255, 255, 255, 190);
+  SDL_Rect vr{mx + (int)(mapView_.x * sc), my + (int)(mapView_.y * sc), (int)(mapView_.w * sc), (int)(mapView_.h * sc)}; SDL_RenderDrawRect(rd_, &vr);
+  if ((int)(time_ * 3) & 1) dot(w.player.x, w.player.y, std::max(5, sc + 2), SDL_Color{255, 170, 40, 255});
+  SDL_SetRenderDrawColor(rd_, 255, 80, 60, 255);
+  SDL_Rect cr{mx + v.mapX * sc - 3, my + v.mapY * sc - 3, sc + 6, sc + 6}; SDL_RenderDrawRect(rd_, &cr);
+  // side panel
+  const int px = mx + mw + 22, pw = SCREEN_W - px - 24;
+  panel(px, my - 8, pw, mh + 16);
+  SDL_Color white{232, 238, 246, 255}, dim{150, 168, 188, 255}, gold{255, 214, 96, 255};
+  char buf[96]; int ty = my + 6;
+  text(px + 12, ty, "MAP", 3, gold); ty += 34;
+  std::snprintf(buf, sizeof buf, "YOU  %d, %d", (int)w.player.x, (int)w.player.y); text(px + 12, ty, buf, 2, white); ty += 22;
+  std::snprintf(buf, sizeof buf, "CURSOR  %d, %d", v.mapX, v.mapY); text(px + 12, ty, buf, 2, white); ty += 22;
+  const Tile& ct = w.tile(std::clamp(v.mapX, 0, w.width() - 1), std::clamp(v.mapY, 0, w.height() - 1));
+  std::snprintf(buf, sizeof buf, "%s", ct.ent >= 0 ? kindName(w.entities()[ct.ent].kind) : ct.oil ? "CRUDE OIL" : ct.ore != I_NONE ? itemDef(ct.ore).name : groundName(ct.ground)); text(px + 12, ty, buf, 2, gold); ty += 22;
+  std::snprintf(buf, sizeof buf, "POLLUTION %.0f", w.pollutionAt(std::clamp(v.mapX, 0, w.width() - 1), std::clamp(v.mapY, 0, w.height() - 1))); text(px + 12, ty, buf, 1, dim); ty += 20;
+  struct Key { uint32_t c; const char* n; } keys[] = {{0xFF9CB0D8, "IRON"}, {0xFFE0804A, "COPPER"}, {0xFF181820, "COAL"}, {0xFFD8C898, "STONE"}, {0xFF2A1840, "OIL"}, {0xFFFF2090, "ENEMY NEST"}, {0xFFE6BE34, "BELT"}, {0xFFFFFFFF, "BUILDING"}};
+  for (auto& k : keys) { fill(px + 12, ty, 10, 10, SDL_Color{(Uint8)(k.c >> 16), (Uint8)(k.c >> 8), (Uint8)k.c, 255}); text(px + 30, ty + 1, k.n, 1, dim); ty += 15; }
+  fill(px + 12, ty, 10, 10, SDL_Color{120, 220, 255, 255}); text(px + 30, ty + 1, "TRAIN", 1, dim); ty += 15;
+  fill(px + 12, ty, 10, 10, SDL_Color{255, 70, 70, 255}); text(px + 30, ty + 1, "CRAWLER", 1, dim); ty += 15;
+  fill(px + 12, ty, 10, 10, SDL_Color{220, 60, 60, 160}); text(px + 30, ty + 1, "POLLUTION", 1, dim); ty += 22;
+  text(px + 12, ty, "ARROWS / DPAD  MOVE CURSOR", 1, white); ty += 13;
+  text(px + 12, ty, "A  LOOK HERE (FREE CAMERA)", 1, white); ty += 13;
+  text(px + 12, ty, "B / M  CLOSE", 1, white);
 }
 
 void Renderer::drawInspect(const World& w, const View& v, int x, int y, int ww, int hh) {
@@ -800,10 +850,45 @@ void Renderer::drawPlayer(const World& w, int camX, int camY) {
   const Player& p = w.player;
   const float PI4 = 0.78539816f;
   int d = ((int)std::lround(p.facing / PI4) % 8 + 8) % 8;
+  const bool run = p.moving && std::hypot(p.vx, p.vy) > PLAYER_SPEED_TPS / TICKS_PER_SEC * 1.15f;
   int frame = p.moving ? ((int)(p.walkPhase * 0.5f)) & 3 : 0;
   SDL_Texture* t = art_.player[d][frame];
-  SDL_Rect dst{(int)std::lround(p.x * TILE_PX) - 16 - camX, (int)std::lround(p.y * TILE_PX) - 22 - camY, texW(t), texH(t)};
-  SDL_RenderCopy(rd_, t, nullptr, &dst);
+  // idle breathing: the whole figure dips one pixel in a slow cycle; mining adds a working jitter; running leans into the move
+  int bob = 0;
+  if (!p.moving) bob = std::sin(time_ * 2.6) > 0.55 ? 1 : 0;
+  if (p.mining) bob = (int)(time_ * 24) & 1;
+  const double lean = run ? (p.vx > 0.01f ? 7.0 : p.vx < -0.01f ? -7.0 : 0.0) : 0.0;
+  SDL_Rect dst{(int)std::lround(p.x * TILE_PX) - 16 - camX, (int)std::lround(p.y * TILE_PX) - 22 - camY + bob, texW(t), texH(t) - bob};
+  Uint8 al = 255; if (p.invuln > 0) al = ((p.invuln / 5) & 1) ? 110 : 255;   // flicker while protected after a respawn
+  const bool hurt = w.tick() - p.hurtTick < 12 && p.hurtTick > 0;
+  SDL_SetTextureAlphaMod(t, al); if (hurt) SDL_SetTextureColorMod(t, 255, 110, 110);
+  SDL_Point pivot{16, 22};
+  SDL_RenderCopyEx(rd_, t, nullptr, &dst, lean, &pivot, SDL_FLIP_NONE);
+  SDL_SetTextureAlphaMod(t, 255); SDL_SetTextureColorMod(t, 255, 255, 255);
+  if (run && ((int)(time_ * 30) & 1)) {   // dust puffs at the heels
+    SDL_Rect s{(int)std::lround(p.x * TILE_PX) - camX - (int)(std::cos(p.facing) * 8) - 3, (int)std::lround(p.y * TILE_PX) - camY - (int)(std::sin(p.facing) * 5) - 1, 6, 4};
+    SDL_SetTextureAlphaMod(art_.smoke, 90); SDL_RenderCopy(rd_, art_.smoke, nullptr, &s); SDL_SetTextureAlphaMod(art_.smoke, 255);
+  }
+}
+
+// The collapsed engineer (rotated, fading) where they died, and a ring of light where they come back.
+void Renderer::drawCorpse(const World& w, int camX, int camY) {
+  if (corpseAge_ < 2.5) {
+    SDL_Texture* t = art_.player[2][0];
+    const float f = (float)std::min(1.0, corpseAge_ / 0.35), fade = corpseAge_ < 1.6 ? 1.0f : (float)(1.0 - (corpseAge_ - 1.6) / 0.9);
+    SDL_Rect dst{(int)std::lround(corpseX_ * TILE_PX) - 16 - camX, (int)std::lround(corpseY_ * TILE_PX) - 22 - camY, texW(t), texH(t)};
+    SDL_Point pivot{16, 22};
+    SDL_SetTextureAlphaMod(t, (Uint8)(255 * std::max(0.0f, fade))); SDL_SetTextureColorMod(t, 255, (Uint8)(255 - 110 * f), (Uint8)(255 - 110 * f));
+    SDL_RenderCopyEx(rd_, t, nullptr, &dst, 82.0 * f, &pivot, SDL_FLIP_NONE);
+    SDL_SetTextureAlphaMod(t, 255); SDL_SetTextureColorMod(t, 255, 255, 255);
+  }
+  if (spawnAge_ < 1.0 && w.player.deaths > 0) {
+    const float f = (float)spawnAge_, r = 10 + 38 * f;
+    SDL_Rect g{(int)std::lround(w.player.x * TILE_PX) - camX - (int)r, (int)std::lround(w.player.y * TILE_PX) - camY - (int)r - 6, (int)(2 * r), (int)(2 * r)};
+    SDL_SetTextureColorMod(art_.glow, 120, 200, 255); SDL_SetTextureAlphaMod(art_.glow, (Uint8)(210 * (1 - f)));
+    SDL_RenderCopy(rd_, art_.glow, nullptr, &g);
+    SDL_SetTextureColorMod(art_.glow, 255, 255, 255); SDL_SetTextureAlphaMod(art_.glow, 255);
+  }
 }
 
 void Renderer::drawMiningFx(const World& w, double dt, int camX, int camY) {
@@ -966,14 +1051,25 @@ void Renderer::drawCraft(const World& w, const View& v) {
 // ----------------------------------------------------------------------------- frame
 void Renderer::frame(const World& w, const View& v, double dt) {
   frameNo_++; time_ += dt;
-  const float z = v.zoom;
+  if (zoomCur_ <= 0 || v.snapCamera || frameNo_ == 1) zoomCur_ = v.zoom;
+  else { zoomCur_ += (v.zoom - zoomCur_) * (1 - std::exp(-12.0f * (float)dt)); if (std::fabs(zoomCur_ - v.zoom) < 0.004f) zoomCur_ = v.zoom; }   // zoom eases between steps
+  const float z = zoomCur_;
   float vw = SCREEN_W / z, vh = SCREEN_H / z;
   float tx = v.camTX - vw / 2, ty = v.camTY - vh / 2;
-  tx = std::clamp(tx, -64.0f, std::max(-64.0f, w.width() * (float)TILE_PX - vw + 64));
-  ty = std::clamp(ty, -64.0f, std::max(-64.0f, w.height() * (float)TILE_PX - vh + 64));
+  { // keep the view inside the map (64 px of sea margin); a map smaller than the view is centred instead
+    const float worldW = w.width() * (float)TILE_PX, worldH = w.height() * (float)TILE_PX;
+    tx = worldW + 128 <= vw ? (worldW - vw) / 2 : std::clamp(tx, -64.0f, worldW - vw + 64);
+    ty = worldH + 128 <= vh ? (worldH - vh) / 2 : std::clamp(ty, -64.0f, worldH - vh + 64);
+  }
+  if (lastDeaths_ != w.player.deaths) { lastDeaths_ = w.player.deaths; corpseX_ = w.player.deathX; corpseY_ = w.player.deathY; corpseAge_ = 0; spawnAge_ = 0; shake_ = 12; }
+  corpseAge_ += dt; spawnAge_ += dt;
+  if (w.tick() - w.player.hurtTick < 10 && w.player.hurtTick > 0) shake_ = std::max(shake_, 4.0f);
+  shake_ *= std::exp(-9.0f * (float)dt); if (shake_ < 0.2f) shake_ = 0;
   if (v.snapCamera || frameNo_ == 1) { camX_ = tx; camY_ = ty; }
   else { float k = 1 - std::exp((v.camMode == CAM_FREE ? -14.0f : -8.0f) * (float)dt); camX_ += (tx - camX_) * k; camY_ += (ty - camY_) * k; }
   int camX = (int)std::floor(camX_), camY = (int)std::floor(camY_);
+  if (shake_ > 0) { camX += (int)std::lround(std::sin((float)time_ * 83.0f) * shake_); camY += (int)std::lround(std::cos((float)time_ * 71.0f) * shake_); }
+  mapView_ = SDL_FRect{camX / (float)TILE_PX, camY / (float)TILE_PX, vw / TILE_PX, vh / TILE_PX};
   int x0 = (int)std::floor(camX / (float)TILE_PX), y0 = (int)std::floor(camY / (float)TILE_PX);
   int x1 = (int)std::floor((camX + vw) / TILE_PX), y1 = (int)std::floor((camY + vh) / TILE_PX);
 
@@ -1042,7 +1138,7 @@ void Renderer::frame(const World& w, const View& v, double dt) {
     if (lab) { int sx = (int)((ghostX_ * TILE_PX - camX) * z + 16 * z) - textW(lab, 2) / 2, sy = (int)((ghostY_ * TILE_PX - camY) * z) - 22; fill(sx - 4, sy - 3, textW(lab, 2) + 8, 20, SDL_Color{12, 14, 20, 200}); text(sx, sy, lab, 2, lc); }
   }
   drawToasts(w);
-  if (v.ui == UI_INVENTORY) drawInventory(w, v); else if (v.ui == UI_CRAFT) drawCraft(w, v);
+  if (v.ui == UI_INVENTORY) drawInventory(w, v); else if (v.ui == UI_CRAFT) drawCraft(w, v); else if (v.ui == UI_MAP) drawMap(w, v);
 }
 
 }  // namespace ff

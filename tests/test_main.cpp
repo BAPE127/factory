@@ -1061,6 +1061,7 @@ int main() {
     for (int i = 0; i < 3; i++) { Enemy& m = d.spawnEnemy(31.0f, 20.5f + i * 0.2f, 1, -1); m.state = 2; }
     d.run(120);
     CHECK(d.player.deaths == 1 && d.player.health > 0 && d.player.invuln > 0 && std::fabs(d.player.x - 30.0f) < 0.01f && d.player.msg == M_DIED);
+    CHECK(std::fabs(d.player.deathX - 30.5f) < 0.6f && std::fabs(d.player.deathY - 20.5f) < 0.6f && d.player.deathTick > 0);   // the corpse position is recorded for the renderer
     { World v(60, 40, 1); v.testOnlyFreePower(true); v.place(E_FURNACE, 29, 19, D_E); v.place(E_CHEST, 31, 20, D_E);   // the centre tile (30,20) is inside a furnace
       v.setPlayerPos(10.5f, 10.5f); v.player.health = 1; Enemy& m = v.spawnEnemy(10.7f, 10.5f, 1, -1); m.state = 2; v.run(60);
       CHECK(v.player.deaths == 1 && !v.boxBlocked(v.player.x, v.player.y)); v.input.mx = 1; v.run(30); CHECK(v.player.x > 30.3f || v.player.y != 20.0f); }
@@ -1137,6 +1138,15 @@ int main() {
     CHECK(!w.entities()[nest].alive && w.nestsDestroyed == 1 && w.entities()[near].alive);   // two shells (160 hp each) take a 300 hp nest; the far one is out of range
     CHECK(w.enemies().empty() && w.kills == 2 && w.entities()[art].inv[0].n == 4);          // splash killed the crawlers around the first impact
     w.run(60 * 20); CHECK(w.entities()[art].inv[0].n == 4 && w.entities()[near].alive);      // nothing left in range: no wasted shells
+  }
+  { // ---- phase 2: run
+    World a(60, 40, 5), b(60, 40, 5), c(60, 40, 5); a.setPlayerPos(10.5f, 20.5f); b.setPlayerPos(10.5f, 20.5f); c.setPlayerPos(10.5f, 20.5f);
+    a.input.mx = 1; b.input.mx = 1; b.input.run = true; c.input.mx = 1; c.input.run = true;
+    a.run(120); b.run(120); c.run(120);
+    float da = a.player.x - 10.5f, db = b.player.x - 10.5f;
+    printf("walk %.2f tiles, run %.2f tiles in 2 s\n", da, db);
+    CHECK(da > 10 && std::fabs(db / da - PLAYER_RUN_FACTOR) < 0.03f);
+    CHECK(b.checksum() == c.checksum() && a.checksum() != b.checksum());   // running is deterministic and part of the state
   }
   printf(fails ? "TESTS FAILED\n" : "ALL TESTS PASSED\n");
   return fails;

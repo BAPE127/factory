@@ -190,7 +190,8 @@ void World::stepEnemies() {
   }
   // engineer death
   if (player.health <= 0) {
-    player.deaths++; player.health = player.maxHealth; player.vx = player.vy = 0;
+    player.deaths++; player.deathX = player.x; player.deathY = player.y; player.deathTick = tick_ + 1;
+    player.health = player.maxHealth; player.vx = player.vy = 0;
     { // respawn at the map centre, or the nearest spot around it where the engineer fits
       float bx = w_ * 0.5f, by = h_ * 0.5f; bool found = false;
       for (int r = 0; r < 40 && !found; r++) for (int j = -r; j <= r && !found; j++) for (int i = -r; i <= r && !found; i++) {

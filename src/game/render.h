@@ -12,7 +12,7 @@ namespace ff {
 constexpr int TILE_PX = 32;
 constexpr int SCREEN_W = 1280, SCREEN_H = 720;
 
-enum UiMode { UI_NONE = 0, UI_INVENTORY, UI_CRAFT };
+enum UiMode { UI_NONE = 0, UI_INVENTORY, UI_CRAFT, UI_MAP };
 enum CamMode { CAM_FOLLOW = 0, CAM_FREE };
 
 struct View {
@@ -24,6 +24,7 @@ struct View {
   float camTX = 0, camTY = 0;        // camera target (world px, view centre)
   int camMode = CAM_FOLLOW;
   int ui = UI_NONE;                  // open overlay
+  int mapX = 0, mapY = 0;            // full-screen map cursor (tile)
   int uiSel = 0;                     // selection index inside the overlay
 };
 
@@ -50,7 +51,8 @@ class Renderer {
   Art art_;
   std::unordered_map<int, Chunk> chunks_;
   std::vector<Particle> parts_;
-  SDL_Texture* mini_ = nullptr;
+  SDL_Texture* mini_ = nullptr, *big_ = nullptr; std::vector<uint32_t> bigPx_;
+  float zoomCur_ = 0; float shake_ = 0; int lastDeaths_ = 0; float corpseX_ = 0, corpseY_ = 0; double corpseAge_ = 99; double spawnAge_ = 99;
   std::vector<uint32_t> miniPx_;
   uint64_t frameNo_ = 0;
   float camX_ = 0, camY_ = 0;
@@ -82,6 +84,10 @@ class Renderer {
   void drawInventory(const World& w, const View& v);
   void drawCraft(const World& w, const View& v);
   void drawToasts(const World& w);
+  static uint32_t mapColour(const World& w, int x, int y);
+  void drawCorpse(const World& w, int camX, int camY);
+  SDL_FRect mapView_{0, 0, 40, 22};
+  void drawMap(const World& w, const View& v);
   void drawMinimap(const World& w, const View& v, int camX, int camY, int x, int y);
   void drawInspect(const World& w, const View& v, int x, int y, int ww, int hh);
 

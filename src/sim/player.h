@@ -7,7 +7,8 @@
 namespace ff {
 
 constexpr float PLAYER_HALF = 0.22f;        // collision half-size in tiles
-constexpr float PLAYER_SPEED_TPS = 8.9f;    // tiles per second
+constexpr float PLAYER_SPEED_TPS = 8.9f;    // tiles per second (walking)
+constexpr float PLAYER_RUN_FACTOR = 1.45f;  // running multiplier
 constexpr float BUILD_REACH = 10.0f;        // tiles
 constexpr float MINE_REACH = 3.2f;          // tiles
 
@@ -24,6 +25,7 @@ struct Inventory {
 
 struct PlayerInput {
   float mx = 0, my = 0;                     // movement, -1..1
+  bool run = false;                         // hold to run (1.45x speed)
   bool mine = false;                        // hold to mine target tile
   int mineX = 0, mineY = 0;
 };
@@ -42,6 +44,7 @@ struct Player {
   float walkPhase = 0;
   bool moving = false;
   float health = 250, maxHealth = 250;
+  float deathX = 0, deathY = 0; uint64_t deathTick = 0;   // where and when the engineer last died (renderer draws the collapse)
   int bullets = 0; int gunCd = 0; uint64_t hurtTick = 0; int deaths = 0; int invuln = 0;   // Phase 7: rounds left in the loaded magazine, fire cooldown, last damage, deaths
   Inventory inv;
   // manual mining

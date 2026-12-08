@@ -271,6 +271,9 @@ int main(int argc, char** argv) {
       for (int i = 0; i < kHotbarCount; i++) if (st.n && itemForEntity(kHotbar[i].kind) == st.item) { view.sel = i; view.ui = UI_NONE; }
       return;
     }
+    if (view.ui == UI_MAP) {   // look at the spot: free camera there
+      view.camMode = CAM_FREE; freeX = (view.mapX + 0.5f) * TILE_PX; freeY = (view.mapY + 0.5f) * TILE_PX; view.snapCamera = false; view.ui = UI_NONE; return;
+    }
     if (view.ui == UI_CRAFT) { world.player.enqueueCraft(*handRecipes()[std::clamp(view.uiSel, 0, nRecipes - 1)]); world.player.msgTick = world.tick(); return; }
     if (cursorInteracts(world, view.curX, view.curY)) world.playerInteract(view.curX, view.curY);
     else world.playerPlace(kHotbar[view.sel].kind, view.curX, view.curY, (Dir)view.rot);
@@ -279,7 +282,7 @@ int main(int argc, char** argv) {
     if (view.ui != UI_NONE) { view.ui = UI_NONE; return; }
     world.playerRemove(view.curX, view.curY);
   };
-  auto toggleUi = [&](int mode) { view.ui = view.ui == mode ? UI_NONE : mode; view.uiSel = 0; };
+  auto toggleUi = [&](int mode) { view.ui = view.ui == mode ? UI_NONE : mode; view.uiSel = 0; if (view.ui == UI_MAP) { view.mapX = (int)world.player.x; view.mapY = (int)world.player.y; } };
   auto toggleCam = [&] {
     if (view.camMode == CAM_FOLLOW) { view.camMode = CAM_FREE; freeX = world.player.x * TILE_PX + curOffX * TILE_PX; freeY = world.player.y * TILE_PX + curOffY * TILE_PX; }
     else { view.camMode = CAM_FOLLOW; curOffX = 0; curOffY = 0; }
@@ -288,6 +291,7 @@ int main(int argc, char** argv) {
   auto menuMove = [&](int ddx, int ddy) {
     if (view.ui == UI_INVENTORY) view.uiSel = std::clamp(view.uiSel + ddx + ddy * 10, 0, Inventory::SLOTS - 1);
     else if (view.ui == UI_CRAFT) view.uiSel = std::clamp(view.uiSel + ddy, 0, nRecipes - 1);
+    else if (view.ui == UI_MAP) { const int st = (SDL_GetModState() & KMOD_SHIFT) ? 8 : 2; view.mapX = std::clamp(view.mapX + ddx * st, 0, world.width() - 1); view.mapY = std::clamp(view.mapY + ddy * st, 0, world.height() - 1); }
   };
 
   while (!quit) {
@@ -303,6 +307,7 @@ int main(int argc, char** argv) {
         } else if (k == SDLK_ESCAPE) { if (view.ui != UI_NONE) view.ui = UI_NONE; else quit = true; }
         else if (ev.key.repeat) continue;
         else if (k == SDLK_z || k == SDLK_RETURN) actA(); else if (k == SDLK_x) actB();
+        else if (k == SDLK_m) toggleUi(UI_MAP);
         else if (k == SDLK_i) toggleUi(UI_INVENTORY); else if (k == SDLK_t) toggleUi(UI_CRAFT);
         else if (k >= SDLK_1 && k <= SDLK_9 && (view.sel / kHotbarPage) * kHotbarPage + (k - SDLK_1) < kHotbarCount) setSel((view.sel / kHotbarPage) * kHotbarPage + (k - SDLK_1));
         else if (k == SDLK_0 && (view.sel / kHotbarPage) * kHotbarPage + 9 < kHotbarCount) setSel((view.sel / kHotbarPage) * kHotbarPage + 9);
@@ -316,8 +321,10 @@ int main(int argc, char** argv) {
           case SDL_CONTROLLER_BUTTON_B: actB(); break;
           case SDL_CONTROLLER_BUTTON_Y: toggleUi(UI_CRAFT); break;
           case SDL_CONTROLLER_BUTTON_BACK: toggleUi(UI_INVENTORY); break;
-          case SDL_CONTROLLER_BUTTON_LEFTSHOULDER: setSel(view.sel - 1); break;
-          case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER: setSel(view.sel + 1); break;
+          case SDL_CONTROLLER_BUTTON_LEFTSHOULDER:   // both shoulders together open the full-screen map (the first press already moved the hotbar: undo it)
+            if (SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_RIGHTSHOULDER)) { setSel(view.sel - 1); toggleUi(UI_MAP); } else setSel(view.sel - 1); break;
+          case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER:
+            if (SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_LEFTSHOULDER)) { setSel(view.sel + 1); toggleUi(UI_MAP); } else setSel(view.sel + 1); break;
           case SDL_CONTROLLER_BUTTON_LEFTSTICK: toggleCam(); break;
           case SDL_CONTROLLER_BUTTON_RIGHTSTICK: cycleZoom(); break;
           case SDL_CONTROLLER_BUTTON_DPAD_LEFT: if (view.ui) menuMove(-1, 0); else nudge(-1, 0); break;
@@ -337,9 +344,10 @@ int main(int argc, char** argv) {
     if (ks[SDL_SCANCODE_D]) mvx += 1;
     if (ks[SDL_SCANCODE_W]) mvy -= 1;
     if (ks[SDL_SCANCODE_S]) mvy += 1;
+    bool runHeld = ks[SDL_SCANCODE_LSHIFT] || ks[SDL_SCANCODE_RSHIFT];
     if (pad) {
       float lx = deadzone(SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTX)), ly = deadzone(SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTY));
-      if (lx != 0 || ly != 0) { mvx = lx; mvy = ly; }
+      if (lx != 0 || ly != 0) { mvx = lx; mvy = ly; const float m = std::hypot(lx, ly); if (m >= 0.93f) runHeld = true; else { mvx /= 0.93f; mvy /= 0.93f; } }   // full deflection runs, anything less walks proportionally
       rx = deadzone(SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_RIGHTX)); ry = deadzone(SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_RIGHTY));
       mineHeld = mineHeld || SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_X);
       quickHeld = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > 16000;
@@ -358,7 +366,7 @@ int main(int argc, char** argv) {
     float walkX = mvx, walkY = mvy;
     if (shotPath && (optWalkX != 0 || optWalkY != 0)) { walkX = optWalkX; walkY = optWalkY; }
     bool menu = view.ui != UI_NONE;
-    world.input.mx = menu ? 0 : walkX; world.input.my = menu ? 0 : walkY;
+    world.input.mx = menu ? 0 : walkX; world.input.my = menu ? 0 : walkY; world.input.run = runHeld;
     cursorTile(view.curX, view.curY);
     bool wantMine = (mineHeld || (shotPath && optMine)) && !menu;
     world.input.mine = wantMine; world.input.mineX = view.curX; world.input.mineY = view.curY;

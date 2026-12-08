@@ -21,10 +21,12 @@ Not yet implemented: power, fluids, research, trains, robots, enemies, saving. A
 | L2 | Rotate |
 | R2 (hold) | Quick build |
 | L3 | Toggle follow / free camera |
+| L1+R1 together | Full-screen map (D-pad moves cursor, A = look there, B closes) |
+| Left stick fully pushed | Run (untested on hardware) |
 | R3 | Zoom (1x, 0.5x, 2x) |
 | Start | Quit |
 
-Keyboard: WASD move, arrows cursor, Z build/interact, X remove, C mine, T craft, I inventory, Q/E or 1-6 building, R rotate, V camera, Tab zoom, Esc quit.
+Keyboard: WASD move, arrows cursor, Z build/interact, X remove, C mine, T craft, I inventory, Q/E or 1-6 building, R rotate, V camera, Tab zoom, Shift run, M map, Esc quit.
 
 Reach: building 10 tiles (the faint ring), mining 3 tiles. Buildings are consumed from and returned to your inventory; craft more by hand.
 ## Install

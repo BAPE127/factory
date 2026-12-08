@@ -34,7 +34,7 @@ void World::stepPlayer() {
   // ---- movement: smooth acceleration, per-axis collision so the engineer slides along obstacles
   float mx = input.mx, my = input.my, len = std::hypot(mx, my);
   if (len > 1.0f) { mx /= len; my /= len; }
-  const float speed = PLAYER_SPEED_TPS / TICKS_PER_SEC;
+  const float speed = PLAYER_SPEED_TPS * (input.run ? PLAYER_RUN_FACTOR : 1.0f) / TICKS_PER_SEC;
   p.vx += (mx * speed - p.vx) * 0.4f; p.vy += (my * speed - p.vy) * 0.4f;
   if (std::fabs(p.vx) < 1e-4f && mx == 0) p.vx = 0;
   if (std::fabs(p.vy) < 1e-4f && my == 0) p.vy = 0;

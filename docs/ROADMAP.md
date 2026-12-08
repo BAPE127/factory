@@ -30,7 +30,11 @@ Legend: [x] done and tested · [~] written, NOT yet compiled/tested · [ ] not s
       inventory rules, placement status reasons. Deterministic; covered by tests (movement, collision, mining, crafting, build/remove/interact, determinism).
 - [x] Camera: follow with look-ahead toward the cursor, free camera (L3), 3 zoom levels, smoothing. Cursor is bound to the engineer (offset, clamped to reach).
 - [x] UI: hotbar with counts, inventory grid, crafting menu + queue, toasts, floating pick-up text, ghost labels, health bar, reach ring, mining laser/progress.
-- [x] Minimap. [ ] Full-screen map, chunk streaming, camera boundaries tuning, player animation beyond walk cycle (no run/idle/death).
+- [x] Minimap. [x] Full-screen map (M / L1+R1: resources, nests, belts, buildings, trains, crawlers, pollution overlay, cursor readout, A = free camera there).
+- [x] Run (Shift / full left-stick deflection, x1.45 speed, in the sim + tested). [x] Camera: boundary clamp/centring, zoom easing, hit/death shake.
+- [x] Player animation (renderer-side transforms of the walk sprites): idle bob, run lean + dust, mining jitter, hurt tint, respawn flicker, death collapse + respawn ring.
+- [ ] Chunk streaming (map stays a fixed 160x160). No sprint stamina. Animations are transforms of existing sprites, not new drawn frames.
+- NOT verified on hardware: gamepad run (full stick) and the L1+R1 map chord.
 - Verified: unit tests, screenshots, and a driven real session (synthetic keyboard via xdotool under Xvfb: walk, place, craft, free camera, zoom).
 - NOT verified: gamepad input on real hardware (event handling written against SDL GameController API, untested with a physical pad);
   actions (place/craft/interact) are applied between sim ticks, so a future replay/multiplayer layer must log them as inputs.
