@@ -23,7 +23,7 @@ struct Art {
   SDL_Texture* beltCurve[16] = {};        // enters W edge, exits S edge
   SDL_Texture* drillBody = nullptr, *drillHead = nullptr, *drillChute = nullptr;
   SDL_Texture* furnace[4] = {};           // idle, fire0..2
-  SDL_Texture* assembler = nullptr, *gear = nullptr;
+  SDL_Texture* assembler = nullptr, *gear = nullptr, *lab = nullptr, *beacon = nullptr;   // lab / beacon: Phase 8
   SDL_Texture* chest = nullptr, *pole = nullptr, *generator = nullptr, *solar = nullptr, *accumulator = nullptr;
   SDL_Texture* inserterBase = nullptr, *inserterArm = nullptr;
   SDL_Texture* itemWorld[I_COUNT] = {};   // 10x10

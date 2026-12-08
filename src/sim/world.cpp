@@ -70,6 +70,7 @@ int World::place(EntityKind k, int x, int y, Dir d) {
   if (fluidDef(k)) fluidDirty_ = true;
   if (isRail(k)) railVersion_++;
   if (k == E_GUN_TURRET || k == E_NEST || k == E_ARTILLERY) combatDirty_ = true;
+  if (k == E_LAB) nLabs_++; else if (k == E_BEACON) nBeacons_++;
   return id;
 }
 
@@ -96,6 +97,7 @@ bool World::remove(int x, int y) {
   if (!e) return false;
   if (isRail(e->kind)) { if (trainOnTile(x, y)) return false; railVersion_++; }
   if (e->kind == E_GUN_TURRET || e->kind == E_NEST || e->kind == E_ARTILLERY) combatDirty_ = true;
+  if (e->kind == E_LAB) nLabs_--; else if (e->kind == E_BEACON) nBeacons_--;
   auto kill = [&](int tx, int ty) {
     int id = tile(tx, ty).ent;
     const Entity& en = ents_[id];
@@ -121,6 +123,18 @@ bool World::remove(int x, int y) {
 int World::insertInto(Entity& e, ItemId it, int n) {
   int left = n;
   int cap = itemDef(it).stack;
+  // Phase 8: labs take packs only in their own slot, and modules only go to module slots (never into ingredient slots)
+  if (e.kind == E_LAB && packIndex(it) >= 0) { Stack& s = e.inv[packIndex(it)]; int t = std::min<int>(n, cap - (s.item == it ? s.n : 0)); if (s.n && s.item != it) t = 0; if (t > 0) { s.item = it; s.n += t; } return std::max(t, 0); }
+  if (const int mb = moduleBase(e.kind); mb >= 0 && (isModule(it) || e.kind == E_BEACON)) {
+    if (!isModule(it)) return 0;
+    for (int i = mb; i < mb + MODULE_SLOTS && left; i++) if (e.inv[i].n == 0) { e.inv[i] = {it, 1}; left--; }
+    return n - left;
+  }
+  if (e.kind == E_ASSEMBLER || e.kind == E_CHEM_PLANT) {   // ingredient / output slots only
+    for (int i = 0; i < 5 && left; i++) if (e.inv[i].item == it && e.inv[i].n < cap) { int t = std::min<int>(left, cap - e.inv[i].n); e.inv[i].n += t; left -= t; }
+    for (int i = 0; i < 5 && left; i++) if (e.inv[i].n == 0) { int t = std::min(left, cap); e.inv[i] = {it, (uint16_t)t}; left -= t; }
+    return n - left;
+  }
   for (int i = 0; i < e.nInv && left; i++)
     if (e.inv[i].item == it && e.inv[i].n < cap) { int t = std::min<int>(left, cap - e.inv[i].n); e.inv[i].n += t; left -= t; }
   for (int i = 0; i < e.nInv && left; i++)
@@ -309,6 +323,7 @@ bool World::machineAccepts(const Entity& e, ItemId it) const {
       return (e.inv[0].n == 0 || e.inv[0].item == it) && e.inv[0].n < MACHINE_INPUT_CAP;
     }
     case E_ASSEMBLER: case E_CHEM_PLANT: {
+      if (isModule(it)) { for (int i = 5; i < 7; i++) if (e.inv[i].n == 0) return true; return false; }
       if (!e.recipe) return false;
       for (int i = 0; i < e.recipe->nIn; i++)
         if (e.recipe->in[i].item == it) return e.inv[i].n < e.recipe->in[i].n * 2 + 1;
@@ -320,6 +335,13 @@ bool World::machineAccepts(const Entity& e, ItemId it) const {
       return it == I_AMMO && count(e, it) < 20;
     case E_ARTILLERY:
       return it == I_SHELL && count(e, it) < 10;
+    case E_LAB:
+      if (isModule(it)) { for (int i = 3; i < 5; i++) if (e.inv[i].n == 0) return true; return false; }
+      return packIndex(it) >= 0 && e.inv[packIndex(it)].n < 10 && (e.inv[packIndex(it)].n == 0 || e.inv[packIndex(it)].item == it);
+    case E_BEACON:
+      if (it == I_PROD_MODULE || !isModule(it)) return false;   // productivity modules do not work in beacons
+      for (int i = 0; i < MODULE_SLOTS; i++) if (e.inv[i].n == 0) return true;
+      return false;
     case E_CHEST: case E_CARGO_WAGON:
       for (int i = 0; i < e.nInv; i++)
         if (e.inv[i].n == 0 || (e.inv[i].item == it && e.inv[i].n < d.stack)) return true;
@@ -422,7 +444,8 @@ void World::stepMachines() {
       e.working = false; e.status = MS_NO_RECIPE;
       if (!e.recipe) continue;
       const Recipe* r = e.recipe;
-      const float speed = e.kind == E_ASSEMBLER ? ASSEMBLER_SPEED : 1.0f;
+      const float speed = (e.kind == E_ASSEMBLER ? ASSEMBLER_SPEED : 1.0f) * effectiveSpeed(e);
+      const float kjTick = proto(e.kind).drawKW * DT * e.modEnergy;
       if (e.progress == 0) {
         bool haveIn = true, outOk = true;
         for (int i = 0; i < r->nIn; i++) if (e.inv[i].item != r->in[i].item || e.inv[i].n < r->in[i].n) haveIn = false;
@@ -439,7 +462,7 @@ void World::stepMachines() {
           if ((e.ft[f.box] != F_NONE && e.ft[f.box] != f.f) || e.fl[f.box] + f.n * 1000 > fluidCap(e, f.box)) outOk = false;
         }
         if (!haveIn || !outOk) { e.status = outOk ? MS_NO_INPUT : MS_OUTPUT_FULL; continue; }
-        e.demandKJ = proto(e.kind).drawKW * DT;          // wants to start: ask for power
+        e.demandKJ = kjTick;                             // wants to start: ask for power
         if (e.sat <= 0) { e.status = MS_NO_POWER; continue; }
         for (int i = 0; i < r->nIn; i++) { consumed[r->in[i].item] += r->in[i].n; e.inv[i].n -= r->in[i].n; if (!e.inv[i].n) e.inv[i].item = I_NONE; }
         for (int i = 0; i < r->nFin; i++) {
@@ -449,7 +472,7 @@ void World::stepMachines() {
         }
         e.progress = 1e-6f;
       }
-      e.demandKJ = proto(e.kind).drawKW * DT;
+      e.demandKJ = kjTick;
       if (e.sat <= 0) { e.status = MS_NO_POWER; continue; }
       e.working = true; e.status = e.sat < 0.99f ? MS_LOW_POWER : MS_WORKING;
       e.progress += DT * speed * e.sat;
@@ -458,6 +481,14 @@ void World::stepMachines() {
         for (int i = 0; i < r->nOut; i++) {
           Stack& o = e.inv[3 + i]; o.item = r->out[i].item; o.n += r->out[i].n;
           produced[r->out[i].item] += r->out[i].n;
+        }
+        if (e.modProd > 0 && r->nOut) {   // productivity modules: a free extra batch whenever the bonus adds up to one
+          e.prodAcc += e.modProd;
+          if (e.prodAcc >= 1.0f) {
+            bool room = true; for (int i = 0; i < r->nOut; i++) if (e.inv[3 + i].n + r->out[i].n > itemDef(r->out[i].item).stack) room = false;
+            if (room) { e.prodAcc -= 1.0f; for (int i = 0; i < r->nOut; i++) { e.inv[3 + i].n += r->out[i].n; produced[r->out[i].item] += r->out[i].n; } }
+            else e.prodAcc = 1.0f;
+          }
         }
         for (int i = 0; i < r->nFout; i++) {
           const FluidStack& f = r->fout[i];
@@ -644,7 +675,9 @@ void World::step() {
   stepDrills();
   stepInserters();
   stepFluidMachines();
+  stepModules();
   stepMachines();
+  stepLabs();
   stepFluidFlow();
   stepTrains();
   stepBelts();
@@ -660,7 +693,7 @@ uint64_t World::checksum() const {
     mix(e.kind); mix(e.station); mix((uint64_t)e.x << 16 | (uint16_t)e.y); mix(e.mineIdx); mix((uint64_t)(int64_t)(e.fuelMJ * 1000)); mix((uint64_t)(int64_t)(e.charge * 100)); mix((uint64_t)(int64_t)(e.pacc * 1000)); mix(e.ug | e.sp << 1 | e.rr[0] << 2 | e.rr[1] << 3);
     for (int l = 0; l < 2; l++) { mix(l + 77); for (int i = 0; i < e.beltN[l]; i++) mix((uint64_t)e.belt[l][i].item << 16 | (uint16_t)e.belt[l][i].pos); }
     for (int i = 0; i < e.nInv; i++) mix((uint64_t)e.inv[i].item << 16 | e.inv[i].n);
-    mix((uint64_t)(e.progress * 1000)); mix(e.hand); mix(e.filter); mix((uint64_t)(int64_t)(e.hp * 10));
+    mix((uint64_t)(e.progress * 1000)); mix((uint64_t)(int64_t)(e.modSpeed * 1000) ^ (uint64_t)(int64_t)(e.modProd * 1000) << 20 ^ (uint64_t)(int64_t)(e.prodAcc * 1000) << 40); mix(e.hand); mix(e.filter); mix((uint64_t)(int64_t)(e.hp * 10));
     for (int b = 0; b < 5; b++) mix((uint64_t)(uint32_t)e.fl[b] << 8 | e.ft[b]);
   }
   for (auto& t : trains_) {
@@ -670,6 +703,8 @@ uint64_t World::checksum() const {
   }
   for (auto& en : enemies_) { mix((uint64_t)(int64_t)(en.x * 1000)); mix((uint64_t)(int64_t)(en.y * 1000)); mix((uint64_t)(int64_t)(en.hp * 100) ^ (uint64_t)en.state << 40 ^ (uint64_t)en.type << 44); }
   for (float v : pol_) mix((uint64_t)(int64_t)(v * 1000));
+  for (size_t i = 0; i < techDone_.size(); i++) if (techDone_[i]) mix(i + 5000);
+  mix((uint64_t)(int64_t)curTech + 9000); mix((uint64_t)(int64_t)(techProgress * 100));
   mix((uint64_t)(int64_t)(player.health * 100)); mix(kills); mix(structuresLost);
   mix((uint64_t)(int64_t)(player.x * 1000)); mix((uint64_t)(int64_t)(player.y * 1000));
   for (auto& st : player.inv.s) mix((uint64_t)st.item << 16 | st.n);

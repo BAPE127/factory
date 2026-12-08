@@ -1,3 +1,4 @@
+#include <array>
 #include "sim/world.h"
 #include <cstdio>
 #include <vector>
@@ -1147,6 +1148,86 @@ int main() {
     printf("walk %.2f tiles, run %.2f tiles in 2 s\n", da, db);
     CHECK(da > 10 && std::fabs(db / da - PLAYER_RUN_FACTOR) < 0.03f);
     CHECK(b.checksum() == c.checksum() && a.checksum() != b.checksum());   // running is deterministic and part of the state
+  }
+  { // ---- phase 8: research, modules, beacons
+    const auto& T = techs();
+    bool tableOk = T.size() >= 20;
+    for (int i = 0; i < (int)T.size(); i++) {
+      for (int p : T[i].pre) if (p >= i) tableOk = false;                       // prerequisites always come first (no cycles)
+      for (const char* n : T[i].unlock) if (n && !recipeByName(n)) { tableOk = false; printf("unknown recipe in tech %s: %s\n", T[i].id, n); }
+      if (!T[i].packs[0] || T[i].units == 0 || T[i].sec <= 0) tableOk = false;
+    }
+    CHECK(tableOk);
+    int unlockedBy = 0; for (auto& r : recipes()) if (techUnlockedBy(&r) >= 0) unlockedBy++;
+    CHECK(unlockedBy >= 40);
+    { // gating: refused until researched, prerequisites enforced
+      World w(60, 40, 8); w.researchOn = true; w.setPlayerPos(10.5f, 10.5f);
+      w.player.inv.add(I_CIRCUIT, 20); w.player.inv.add(I_IRON_GEAR, 20); w.player.inv.add(I_IRON_PLATE, 20);
+      const Recipe* asmR = recipeByName("assembling-machine");
+      CHECK(!w.recipeUnlocked(asmR) && !w.playerCraft(*asmR) && w.player.msg == M_LOCKED && w.player.queueN == 0);
+      CHECK(!w.startResearch(4) && w.startResearch(0) && w.curTech == 0);          // logistic-science needs automation first
+      w.completeTech(0);
+      CHECK(w.recipeUnlocked(asmR) && w.playerCraft(*asmR) && w.player.queueN == 1 && w.curTech == -1);
+      CHECK(w.startResearch(4) && !w.startResearch(0));                           // done techs cannot be restarted
+      World off(60, 40, 8); CHECK(off.recipeUnlocked(asmR));                      // research off = everything available
+      // assembler recipe cycling skips locked recipes
+      World c(60, 40, 8); c.researchOn = true; c.setPlayerPos(10.5f, 10.5f); c.completeTech(0);
+      int a = c.place(E_ASSEMBLER, 10, 12, D_E); CHECK(a >= 0);
+      for (int i = 0; i < 40; i++) { c.playerInteract(11, 13); if (c.entities()[a].recipe) CHECK(c.recipeUnlocked(c.entities()[a].recipe)); }
+    }
+    { // lab: no power -> no progress; powered -> exactly units x seconds; inserter-fed
+      World w(60, 40, 9); w.setPlayerPos(10.5f, 10.5f); w.researchOn = true;
+      int lab = w.place(E_LAB, 20, 10, D_E); CHECK(lab >= 0);
+      World::insertInto(w.entities()[lab], I_RED_SCIENCE, 10);
+      CHECK(w.startResearch(0)); w.run(600);
+      CHECK(w.techProgress == 0 && w.entities()[lab].status == MS_NO_POWER && w.entities()[lab].inv[0].n == 10);   // unpowered: nothing happens, packs untouched
+      World p(60, 40, 9); p.setPlayerPos(10.5f, 10.5f); p.researchOn = true; p.testOnlyFreePower(true);
+      int pl = p.place(E_LAB, 20, 10, D_E);
+      int ch = p.place(E_CHEST, 18, 11, D_E), ins = p.place(E_INSERTER, 19, 11, D_E); (void)ins;
+      World::insertInto(p.entities()[ch], I_RED_SCIENCE, 10);
+      p.entities()[pl].inv[0] = Stack();
+      CHECK(p.startResearch(0));
+      uint64_t done = 0; for (uint64_t i = 0; i < 60 * 130 && !done; i++) { p.step(); if (p.techDone(0)) done = i; }
+      printf("automation (10 units x 10 s, one lab, inserter fed) finished after %.1f s\n", done / 60.0);
+      CHECK(done >= 60 * 100 && done < 60 * 108 && p.curTech == -1 && p.unitsResearched == 10 && p.consumed[I_RED_SCIENCE] == 10);
+    }
+    { // modules + beacons on an assembler making gears
+      auto gears = [&](int nSpeed, int nProd, int nBeacon, int beaconSpeed) {
+        World w(60, 40, 10); w.testOnlyFreePower(true); w.setPlayerPos(20.5f, 20.5f);
+        int a = w.place(E_ASSEMBLER, 20, 20, D_E); w.setRecipe(w.entities()[a], recipeByName("iron-gear"));
+        w.entities()[a].inv[0] = {I_IRON_PLATE, 100};
+        for (int i = 0; i < nSpeed; i++) CHECK(World::insertInto(w.entities()[a], I_SPEED_MODULE, 1) == 1);
+        for (int i = 0; i < nProd; i++) CHECK(World::insertInto(w.entities()[a], I_PROD_MODULE, 1) == 1);
+        for (int b = 0; b < nBeacon; b++) { int id = w.place(E_BEACON, 24 + b * 3, 20, D_E); CHECK(id >= 0); for (int i = 0; i < beaconSpeed; i++) World::insertInto(w.entities()[id], I_SPEED_MODULE, 1); }
+        w.run(60 * (nProd ? 70 : 30));
+        const Entity& e = w.entities()[a];
+        return std::array<float, 4>{{(float)e.inv[3].n, e.modSpeed, e.modEnergy, (float)e.produced}};
+      };
+      auto base = gears(0, 0, 0, 0), sp2 = gears(2, 0, 0, 0), pr2 = gears(0, 2, 0, 0), bc = gears(0, 0, 1, 2);
+      printf("gears in 30 s: base %.0f, 2 speed modules %.0f, 2 prod modules %.0f, 1 beacon x2 speed %.0f; speed %.2f/%.2f, energy x%.2f\n", base[0], sp2[0], pr2[0], bc[0], sp2[1], bc[1], sp2[2]);
+      CHECK(std::fabs(sp2[1] - 0.40f) < 0.001f && std::fabs(sp2[2] - 2.0f) < 0.001f && sp2[0] > base[0] * 1.3f && sp2[0] < base[0] * 1.5f);   // +40 % speed, +100 % energy
+      CHECK(std::fabs(bc[1] - 0.20f) < 0.001f && bc[0] > base[0] * 1.1f && bc[0] < base[0] * 1.3f);                                           // beacon: half of 2 x 20 %
+      CHECK(pr2[3] == 50 && pr2[0] >= 53 && pr2[0] <= 55 && std::fabs(pr2[1] + 0.10f) < 0.001f);                                            // 50 crafts (100 plates) gave 54 gears: +8 % output, -10 % speed
+      // a beacon out of range does nothing; an unpowered one does nothing; prod modules are refused by beacons
+      World w(60, 40, 10); w.setPlayerPos(20.5f, 20.5f);
+      int a = w.place(E_ASSEMBLER, 20, 20, D_E), far = w.place(E_BEACON, 30, 20, D_E), near = w.place(E_BEACON, 24, 20, D_E);
+      CHECK(a >= 0 && far >= 0 && near >= 0);
+      CHECK(!w.acceptsItem(w.entities()[near], I_PROD_MODULE) && w.acceptsItem(w.entities()[near], I_SPEED_MODULE));
+      for (int b : {far, near}) World::insertInto(w.entities()[b], I_SPEED_MODULE, 2);
+      w.run(60); CHECK(w.entities()[a].modSpeed == 0 && w.entities()[near].status == MS_NO_POWER);   // no grid: no effect
+      World p(60, 40, 10); p.testOnlyFreePower(true); p.setPlayerPos(20.5f, 20.5f);
+      a = p.place(E_ASSEMBLER, 20, 20, D_E); far = p.place(E_BEACON, 30, 20, D_E);
+      World::insertInto(p.entities()[far], I_SPEED_MODULE, 2); p.run(60);
+      CHECK(p.entities()[a].modSpeed == 0);   // 6 tiles of gap: outside the 3 tile supply area
+      p.player.inv.add(I_EFF_MODULE, 1); CHECK(p.playerFitModule(21, 21) && p.entities()[a].inv[5].item == I_EFF_MODULE && p.player.inv.count(I_EFF_MODULE) == 0);
+      p.run(20); CHECK(std::fabs(p.entities()[a].modEnergy - 0.7f) < 0.001f);
+    }
+    { // military bonus + determinism
+      World a(60, 40, 11), b(60, 40, 11); a.researchOn = b.researchOn = true;
+      CHECK(a.turretDamageMul() == 1.0f); a.completeTech(2); a.completeTech(3); CHECK(std::fabs(a.turretDamageMul() - 1.2f) < 1e-6f);
+      b.completeTech(2); CHECK(a.checksum() != b.checksum()); b.completeTech(3); CHECK(a.checksum() == b.checksum());
+      a.run(600); b.run(600); CHECK(a.checksum() == b.checksum());
+    }
   }
   printf(fails ? "TESTS FAILED\n" : "ALL TESTS PASSED\n");
   return fails;

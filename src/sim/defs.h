@@ -21,6 +21,7 @@ enum ItemId : uint8_t {
   I_ITEM_BOILER, I_ITEM_ENGINE, I_ITEM_REFINERY, I_ITEM_CHEM_PLANT,
   I_ITEM_RAIL, I_ITEM_TRAIN_STOP, I_ITEM_LOCOMOTIVE, I_ITEM_WAGON,
   I_AMMO, I_ITEM_TURRET, I_ITEM_WALL, I_SHELL, I_ITEM_ARTILLERY,   // Phase 7: ammunition magazine (10 bullets), gun turret, stone wall
+  I_GREEN_SCIENCE, I_BLUE_SCIENCE, I_SPEED_MODULE, I_PROD_MODULE, I_EFF_MODULE, I_ITEM_LAB, I_ITEM_BEACON,   // Phase 8: research, modules, beacons
   I_COUNT
 };
 
@@ -60,6 +61,7 @@ enum EntityKind : uint8_t {
   E_PIPE, E_PIPE_UG, E_OFFSHORE_PUMP, E_TANK, E_PUMPJACK, E_BOILER, E_STEAM_ENGINE, E_REFINERY, E_CHEM_PLANT,
   E_RAIL, E_TRAIN_STOP, E_LOCOMOTIVE, E_CARGO_WAGON,   // locomotive / wagon are not tile entities: they are cars of a Train
   E_GUN_TURRET, E_WALL, E_NEST, E_ARTILLERY,                         // Phase 7: defences and the enemy spawner (world generation only)
+  E_LAB, E_BEACON,                                                   // Phase 8: research lab, module beacon
   E_COUNT
 };
 
@@ -101,6 +103,31 @@ inline float pollutionPerMin(EntityKind k) {
     case E_PUMPJACK: return 10; default: return 0;
   }
 }
+// ---- Phase 8: research, modules, beacons
+// Lab slots: 0 automation (red), 1 logistic (green), 2 chemical (blue) packs, then two module slots. Beacons: two module slots.
+inline int packIndex(ItemId it) { return it == I_RED_SCIENCE ? 0 : it == I_GREEN_SCIENCE ? 1 : it == I_BLUE_SCIENCE ? 2 : -1; }
+inline bool isModule(ItemId it) { return it == I_SPEED_MODULE || it == I_PROD_MODULE || it == I_EFF_MODULE; }
+inline int moduleBase(EntityKind k) { return k == E_ASSEMBLER || k == E_CHEM_PLANT ? 5 : k == E_LAB ? 3 : k == E_BEACON ? 0 : -1; }   // first module slot, -1 = no module slots
+constexpr int MODULE_SLOTS = 2;
+struct ModuleEffect { float speed, prod, energy; };   // fractions: +0.2 = +20 %
+inline ModuleEffect moduleEffect(ItemId it) {
+  switch (it) { case I_SPEED_MODULE: return {0.20f, 0, 0.50f}; case I_PROD_MODULE: return {-0.05f, 0.04f, 0.40f}; case I_EFF_MODULE: return {0, 0, -0.30f}; default: return {0, 0, 0}; }
+}
+constexpr float BEACON_TRANSMIT = 0.5f;   // a beacon passes on half of the speed / energy effect of its modules
+constexpr int BEACON_RANGE = 3;           // tiles beyond the beacon's edge (9x9 supply area)
+
+enum TechBonus : uint8_t { TB_NONE = 0, TB_TURRET_DMG };   // permanent bonus granted on completion
+struct Tech {
+  const char* id; const char* name; const char* desc;
+  uint8_t packs[3];            // 1 if each unit needs one automation / logistic / chemical pack
+  uint16_t units; float sec;   // units to research, seconds per unit in one lab at speed 1
+  int8_t pre[3];               // prerequisite tech indices (always lower than this tech's own index), -1 = none
+  const char* unlock[8];       // recipes unlocked by name (nullptr terminated)
+  uint8_t bonus; float bonusV;
+};
+const std::vector<Tech>& techs();
+int techUnlockedBy(const Recipe* r);   // index of the tech that unlocks this recipe, -1 = available from the start
+
 inline bool isCar(EntityKind k) { return k == E_LOCOMOTIVE || k == E_CARGO_WAGON; }
 inline bool isInserter(EntityKind k) { return proto(k).swingHalf != 0; }
 // ticks per half swing (full pick-and-drop cycle = 2x): basic 1.2 s, long 0.93 s, fast/filter 0.47 s

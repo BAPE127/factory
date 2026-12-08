@@ -560,6 +560,30 @@ Canvas itemIcon(ItemId it, int S) {
       c.disc(m, m + 1.4f * k, 3.2f * k, C(120, 30, 36)); c.disc(m, m + 1.2f * k, 2.5f * k, C(222, 60, 60)); c.disc(m - 0.8f * k, m + 0.5f * k, 0.9f * k, C(255, 170, 160));
       c.rect((int)(m - 1.0f * k), (int)(1.2f * k), (int)(2 * k), (int)(2.8f * k), C(186, 204, 214)); c.rect((int)(m - 1.4f * k), (int)(1.0f * k), (int)(2.8f * k), 1, C(236, 244, 250));
       break;
+    case I_GREEN_SCIENCE:
+      c.disc(m, m + 1.4f * k, 3.2f * k, C(24, 96, 40)); c.disc(m, m + 1.2f * k, 2.5f * k, C(70, 200, 90)); c.disc(m - 0.8f * k, m + 0.5f * k, 0.9f * k, C(200, 255, 200));
+      c.rect((int)(m - 1.0f * k), (int)(1.2f * k), (int)(2 * k), (int)(2.8f * k), C(186, 204, 214)); c.rect((int)(m - 1.4f * k), (int)(1.0f * k), (int)(2.8f * k), 1, C(236, 244, 250));
+      break;
+    case I_BLUE_SCIENCE:
+      c.disc(m, m + 1.4f * k, 3.2f * k, C(24, 50, 130)); c.disc(m, m + 1.2f * k, 2.5f * k, C(70, 140, 245)); c.disc(m - 0.8f * k, m + 0.5f * k, 0.9f * k, C(200, 225, 255));
+      c.rect((int)(m - 1.0f * k), (int)(1.2f * k), (int)(2 * k), (int)(2.8f * k), C(186, 204, 214)); c.rect((int)(m - 1.4f * k), (int)(1.0f * k), (int)(2.8f * k), 1, C(236, 244, 250));
+      break;
+    case I_SPEED_MODULE: case I_PROD_MODULE: case I_EFF_MODULE: {   // chip with a coloured core: blue = speed, purple = productivity, green = efficiency
+      const Col core = it == I_SPEED_MODULE ? C(70, 170, 255) : it == I_PROD_MODULE ? C(190, 90, 230) : C(80, 220, 110);
+      c.rect((int)(0.8f * k), (int)(1.6f * k), (int)(8.4f * k), (int)(7.4f * k), alpha(C(0, 0, 0), 80));
+      c.bevel((int)(0.6f * k), (int)(1.2f * k), (int)(8.4f * k), (int)(7.4f * k), C(52, 58, 72), C(110, 120, 142), C(26, 30, 40));
+      for (int i = 0; i < 4; i++) { c.rect((int)((1.6f + i * 1.8f) * k), (int)(0.4f * k), std::max(1, (int)(0.7f * k)), std::max(1, (int)(0.8f * k)), C(220, 190, 80)); c.rect((int)((1.6f + i * 1.8f) * k), (int)(8.6f * k), std::max(1, (int)(0.7f * k)), std::max(1, (int)(0.8f * k)), C(220, 190, 80)); }
+      c.disc(m, m + 0.2f * k, 2.0f * k, core); c.disc(m - 0.5f * k, m - 0.3f * k, 0.8f * k, C(255, 255, 255));
+    } break;
+    case I_ITEM_LAB:
+      c.bevel((int)(0.8f * k), (int)(1 * k), (int)(8.4f * k), (int)(8 * k), C(160, 172, 184), C(226, 234, 242), C(90, 100, 114));
+      c.rect((int)(1.8f * k), (int)(2 * k), (int)(6.4f * k), (int)(3.6f * k), C(30, 40, 56)); c.disc(m, 3.8f * k, 1.9f * k, C(100, 220, 200)); c.disc(m - 0.5f * k, 3.4f * k, 0.7f * k, C(230, 255, 250));
+      c.disc(2.8f * k, 7.2f * k, 0.9f * k, C(222, 60, 60)); c.disc(5 * k, 7.2f * k, 0.9f * k, C(80, 200, 90)); c.disc(7.2f * k, 7.2f * k, 0.9f * k, C(70, 130, 240));
+      break;
+    case I_ITEM_BEACON:
+      c.rect((int)(4.2f * k), (int)(0.8f * k), (int)(1.6f * k), (int)(5.6f * k), C(180, 174, 210)); c.disc(m, 1.2f * k, 1.1f * k, C(214, 70, 120));
+      c.bevel((int)(0.8f * k), (int)(5.6f * k), (int)(8.4f * k), (int)(3.6f * k), C(96, 80, 134), C(170, 154, 214), C(48, 38, 74)); c.rect((int)(2 * k), (int)(6.4f * k), (int)(2 * k), (int)(1.6f * k), C(20, 16, 34)); c.rect((int)(6 * k), (int)(6.4f * k), (int)(2 * k), (int)(1.6f * k), C(20, 16, 34));
+      break;
     case I_STONE_BRICK: plate(C(176, 92, 66), C(222, 140, 108), C(104, 50, 36)); break;
     case I_IRON_GEAR:
       for (int t = 0; t < 8; t++) { float a = t * 0.7854f; c.disc(m + std::cos(a) * 3.4f * k, m + std::sin(a) * 3.4f * k, 1.0f * k, C(150, 158, 174)); }
@@ -1036,6 +1060,44 @@ Canvas assembler96() {   // 3x3: blue steel casing, recessed machine window, sid
   metalPlate(c, 3, 85, 90, 8, C(34, 44, 62), 33); hazard(c, 5, 87, 86, 4);
   return c;
 }
+Canvas lab96() {   // 3x3: pale casing, a glass dome over a test bench, flask rack and a status strip
+  Canvas c(96, 96);
+  aoShadow(c, 3, 3, 90, 82);
+  metalPlate(c, 3, 3, 90, 82, C(152, 164, 176), 71);
+  c.rect(5, 5, 86, 1, C(236, 244, 250));
+  c.bevel(12, 10, 72, 44, C(40, 52, 68), C(18, 26, 40), C(120, 140, 162));
+  c.rect(14, 12, 68, 40, C(28, 38, 54));
+  for (int i = 0; i < 5; i++) c.rect(14, 12 + i * 9, 68, 1, alpha(C(255, 255, 255), 10));
+  // glass dome with a flask inside
+  c.disc(48, 36, 17, alpha(C(120, 200, 230), 90)); c.disc(48, 36, 15, alpha(C(150, 220, 245), 60));
+  c.rect(45, 30, 6, 9, C(190, 206, 216)); c.disc(48, 42, 6, C(60, 180, 160)); c.disc(46, 40, 2, C(170, 255, 230));
+  c.rect(14, 12, 68, 3, alpha(C(0, 0, 0), 80));
+  // flask rack (red / green / blue pack colours)
+  c.bevel(12, 58, 72, 12, C(70, 82, 100), C(150, 164, 184), C(34, 42, 56));
+  for (int i = 0; i < 3; i++) { Col cc = i == 0 ? C(222, 60, 60) : i == 1 ? C(80, 200, 90) : C(70, 130, 240); c.disc(26 + i * 22, 66, 4.2f, cc); c.rect(25 + i * 22, 58, 3, 5, C(196, 212, 222)); }
+  ventGrille(c, 14, 74, 20, 8, C(60, 72, 90));
+  c.bevel(52, 73, 32, 9, C(60, 72, 92), C(130, 148, 172), C(30, 38, 52));
+  for (int i = 0; i < 4; i++) c.rect(55 + i * 7, 76, 4, 4, i == 0 ? C(240, 190, 60) : C(74, 90, 112));
+  bolt(c, 6, 6); bolt(c, 86, 6); bolt(c, 6, 76); bolt(c, 86, 76);
+  metalPlate(c, 3, 85, 90, 8, C(96, 106, 120), 72); hazard(c, 5, 87, 86, 4);
+  return c;
+}
+Canvas beacon96() {   // 3x3: a dark base plate, a lattice mast with a transmitter dish, module bays on the plinth
+  Canvas c(96, 96);
+  aoShadow(c, 4, 40, 88, 48);
+  metalPlate(c, 4, 44, 88, 44, C(86, 70, 120), 81);
+  c.rect(6, 46, 84, 1, C(170, 150, 220));
+  for (int s = 0; s < 2; s++) { int x = s ? 62 : 14; c.bevel(x, 56, 20, 22, C(26, 22, 40), C(12, 10, 22), C(110, 96, 150)); c.rect(x + 3, 60, 14, 14, C(18, 14, 30)); c.rect(x + 3, 60, 14, 3, alpha(C(0, 0, 0), 90)); }
+  // mast: four struts with cross-braces
+  for (int sx : {40, 54}) { c.rect(sx, 8, 2, 40, C(150, 144, 180)); c.rect(sx, 8, 1, 40, C(214, 208, 240)); }
+  for (int y = 12; y < 46; y += 7) { c.line(41, y, 55, y + 7, C(120, 114, 150)); c.line(55, y, 41, y + 7, C(120, 114, 150)); }
+  c.bevel(34, 2, 28, 8, C(120, 108, 170), C(200, 190, 240), C(56, 48, 90));
+  c.disc(48, 3, 4, C(214, 70, 120)); c.disc(47, 2, 1.5f, C(255, 200, 220));
+  c.bevel(40, 80, 16, 6, C(60, 52, 86), C(130, 118, 176), C(30, 26, 48));
+  bolt(c, 8, 48); bolt(c, 86, 48); bolt(c, 8, 80); bolt(c, 86, 80);
+  metalPlate(c, 4, 86, 88, 7, C(44, 38, 64), 82); hazard(c, 6, 88, 84, 3);
+  return c;
+}
 Canvas gear40() {
   Canvas c(40, 40);
   for (int k = 0; k < 10; k++) {
@@ -1240,6 +1302,8 @@ void Art::build(SDL_Renderer* rd) {
   for (int i = 0; i < 4; i++) { Canvas c = furnace64(i); furnace[i] = c.tex(rd); }
   { Canvas c = assembler96(); assembler = c.tex(rd); }
   { Canvas c = gear40(); gear = c.tex(rd); }
+  { Canvas c = lab96(); lab = c.tex(rd); }
+  { Canvas c = beacon96(); beacon = c.tex(rd); }
   { Canvas c = chest32(); chest = c.tex(rd); }
   { Canvas c = poleSprite(); pole = c.tex(rd); }
   { Canvas c = generator64(); generator = c.tex(rd); }
@@ -1284,7 +1348,7 @@ void Art::destroy() {
   for (auto& t : beltCurve) kill(t);
   kill(drillBody); kill(drillHead); kill(drillChute);
   for (auto& t : furnace) kill(t);
-  kill(assembler); kill(gear); kill(chest); kill(pole); kill(generator); kill(solar); kill(accumulator); kill(inserterBase); kill(inserterArm);
+  kill(assembler); kill(gear); kill(lab); kill(beacon); kill(chest); kill(pole); kill(generator); kill(solar); kill(accumulator); kill(inserterBase); kill(inserterArm);
   for (auto& t : itemWorld) kill(t);
   for (auto& t : itemUI) kill(t);
   for (auto& a : player) for (auto& t : a) kill(t);

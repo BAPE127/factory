@@ -206,6 +206,13 @@ bool World::playerInteract(int x, int y) {
   };
   switch (e->kind) {
     case E_BURNER_DRILL: case E_GENERATOR: case E_BOILER: topUpFuel(e->inv[0]); break;
+    case E_LAB: case E_BEACON: {   // A fills a lab with science packs (up to 10 each) and fits modules from the inventory
+      if (e->kind == E_LAB) for (ItemId pk : {I_RED_SCIENCE, I_GREEN_SCIENCE, I_BLUE_SCIENCE}) {
+        const int s = packIndex(pk), want = 10 - (e->inv[s].item == pk ? (int)e->inv[s].n : 0);
+        if (want > 0 && inv.count(pk)) { const int got = inv.remove(pk, std::min(want, inv.count(pk))); if (got) { e->inv[s].item = pk; e->inv[s].n += got; did = true; } }
+      }
+      if (!did) { playerFitModule(x, y); return true; }
+    } break;
     case E_ARTILLERY: {   // A loads shells (up to 10)
       int want = 10 - (int)e->inv[0].n, got = inv.remove(I_SHELL, want);
       if (got) { e->inv[0].item = I_SHELL; e->inv[0].n += got; did = true; }
@@ -238,12 +245,15 @@ bool World::playerInteract(int x, int y) {
     } break;
     case E_ASSEMBLER: case E_CHEM_PLANT: case E_REFINERY: {   // cycle this machine's recipes
       const auto& hr = machineRecipes(e->kind);
-      if (e->recipe) {  // refund inputs/outputs held by the machine, then pick the next recipe
-        for (int i = 0; i < e->nInv; i++) if (e->inv[i].n) { inv.add(e->inv[i].item, e->inv[i].n); e->inv[i] = Stack(); }
+      if (e->recipe) {  // refund inputs/outputs held by the machine (not its modules), then pick the next recipe
+        for (int i = 0; i < std::min(e->nInv, 5); i++) if (e->inv[i].n) { inv.add(e->inv[i].item, e->inv[i].n); e->inv[i] = Stack(); }
       }
       int idx = -1;
       for (int i = 0; i < (int)hr.size(); i++) if (hr[i] == e->recipe) idx = i;
-      setRecipe(*e, hr[(idx + 1) % hr.size()]);   // fluid held in the machine is discarded
+      int nxt = idx, tries = 0;   // skip recipes that are not researched yet
+      do { nxt = (nxt + 1) % (int)hr.size(); } while (!recipeUnlocked(hr[nxt]) && ++tries < (int)hr.size());
+      if (!recipeUnlocked(hr[nxt])) { player.msg = M_LOCKED; player.msgTick = tick_; break; }
+      setRecipe(*e, hr[nxt]);   // fluid held in the machine is discarded
       did = true;
     } break;
     case E_FILTER_INSERTER: {   // cycle the filter through the raw/intermediate items (none first)

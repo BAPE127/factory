@@ -169,9 +169,27 @@ Robotics (the spec's Phase 6) was skipped in favour of trains, as requested, and
   it moved the 20-drill raid from minutes to nearly two hours.
   Not run on the device. Combat state is not saved.
 
-## Phases 8–11
-- [ ] Not started: robots/blueprints,
-      circuits, modules, nuclear, research tree, rocket, saves, audio, art, packaging, device QA.
+## Phase 8 — Advanced technology (PARTIAL, 2026-12-08, host-tested only)
+Spec Phase 8 lists: circuit networks, modules, beacons, nuclear power, advanced research, advanced military. The basic research tree (spec section 19)
+did not exist yet, so it is built first as the foundation for "advanced research".
+- [x] Research (`sim/world_research.cpp`, tech table in `defs.cpp`): 25 technologies with prerequisites (always lower index, tested), three science packs
+      (automation red, logistic green, chemical blue), research lab (3x3, 60 kW, A loads packs by hand or inserters feed it, speed/productivity modules apply).
+      A unit costs one pack of each required colour and `sec` seconds in a lab; exact completion time is tested (10 units x 10 s = 100.6 s with inserter feed).
+      Gating is by recipe: techs unlock recipes (`techUnlockedBy`), which gates hand crafting, assembler/chem recipe cycling and, through crafting, every building.
+      `World::researchOn` is false by default (all tests and the `--demo` scene have everything); a real new game turns it on.
+- [x] Tech tree screen (G; X from the craft menu on a pad): graph by depth, link lines, state colours, details (cost, prerequisites, unlocks), A starts. HUD progress box + completion banner.
+- [x] Modules: speed (+20 % speed, +50 % energy), productivity (+4 % output, -5 % speed, +40 % energy), efficiency (-30 % energy). 2 slots in assemblers, chemical plants, labs.
+      Modules go in by hand (A on the machine, F, or X on a pad), or by inserter. Productivity adds a free batch when the bonus accumulates to 1 (items only, not fluids).
+- [x] Beacons (3x3, 480 kW, 2 module slots): transmit 50 % of the speed / energy effect of speed and efficiency modules to machines overlapping the 9x9 area; productivity modules refused.
+      Effects stack additively, no diminishing returns; a beacon with no power transmits nothing.
+- [x] Advanced military (partial): three turret-damage techs (+20 %, +20 %, +30 % for gun turrets and the pistol), artillery gated behind a research chain.
+- [ ] NOT done: circuit networks (wires, combinators, conditional inserters), nuclear power, refinery modules, electric-furnace modules, tech queue, infinite techs,
+      science pack durability / lab-to-lab pack passing, more bonuses (mining productivity, inserter stack size, ...). Research state is not saved (saves are Phase 10).
+- Verified: unit tests (tech table sanity, gating, prerequisites, unpowered lab, inserter-fed timing, module/beacon maths, range, determinism), screenshots.
+  NOT verified: on hardware; gamepad bindings (X in craft menu = research, X in world = fit module) are untested on a real pad.
+- Game balance is unplaytested: pack costs, unit counts and times are Factorio-like guesses, and no start-to-finish run of the tree was played.
+## Phases 9–11
+- [ ] Not started: robots/blueprints, circuits, nuclear, rocket, saves, audio, art, packaging, device QA.
 
 ## Known limitations / bugs
 - Belts: no in-place tier upgrade (remove and rebuild); lane-drop rules for inserters are our own, not Factorio's.

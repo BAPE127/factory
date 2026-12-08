@@ -12,7 +12,8 @@ namespace ff {
 constexpr int TILE_PX = 32;
 constexpr int SCREEN_W = 1280, SCREEN_H = 720;
 
-enum UiMode { UI_NONE = 0, UI_INVENTORY, UI_CRAFT, UI_MAP };
+int researchMove(int sel, int ddx, int ddy);   // tech tree cursor navigation (render_research.cpp)
+enum UiMode { UI_NONE = 0, UI_INVENTORY, UI_CRAFT, UI_MAP, UI_RESEARCH };
 enum CamMode { CAM_FOLLOW = 0, CAM_FREE };
 
 struct View {
@@ -24,6 +25,7 @@ struct View {
   float camTX = 0, camTY = 0;        // camera target (world px, view centre)
   int camMode = CAM_FOLLOW;
   int ui = UI_NONE;                  // open overlay
+  int techSel = 0;                   // research screen cursor (tech index)
   int mapX = 0, mapY = 0;            // full-screen map cursor (tile)
   int uiSel = 0;                     // selection index inside the overlay
 };
@@ -88,6 +90,8 @@ class Renderer {
   void drawCorpse(const World& w, int camX, int camY);
   SDL_FRect mapView_{0, 0, 40, 22};
   void drawMap(const World& w, const View& v);
+  void drawResearch(const World& w, const View& v);
+  void drawResearchHud(const World& w);
   void drawMinimap(const World& w, const View& v, int camX, int camY, int x, int y);
   void drawInspect(const World& w, const View& v, int x, int y, int ww, int hh);
 

@@ -16,8 +16,9 @@ const Hotbar kHotbar[] = {
   {E_PIPE}, {E_PIPE_UG}, {E_OFFSHORE_PUMP}, {E_TANK}, {E_PUMPJACK}, {E_BOILER}, {E_STEAM_ENGINE}, {E_REFINERY}, {E_CHEM_PLANT},
   {E_RAIL}, {E_TRAIN_STOP}, {E_LOCOMOTIVE}, {E_CARGO_WAGON},
   {E_GUN_TURRET}, {E_WALL}, {E_ARTILLERY},
+  {E_LAB}, {E_BEACON},
 };
-const int kHotbarCount = 36;
+const int kHotbarCount = 38;
 const int kHotbarPage = 10;
 
 static const char* kDirName[4] = {"EAST", "SOUTH", "WEST", "NORTH"};
@@ -343,6 +344,25 @@ void Renderer::drawEntity(const World& w, const Entity& e, int ox, int oy, float
       { SDL_Rect d{ox + (int)((48 - 24 - recoil * std::cos(e.charge)) * K), oy + (int)((46 - 24 - recoil * std::sin(e.charge)) * K), (int)(72 * K + 0.5f), (int)(48 * K + 0.5f)}; SDL_Point pv{(int)(24 * K), (int)(24 * K)}; SDL_RenderCopyEx(rd_, art_.artilleryGun, nullptr, &d, ang, &pv, SDL_FLIP_NONE); }
       if (!ghost && e.inv[0].n == 0) fill(ox + (int)(10 * K), oy + (int)(10 * K), std::max(2, (int)(6 * K)), std::max(2, (int)(4 * K)), SDL_Color{230, 60, 50, 255});
       A(art_.artilleryBase); A(art_.artilleryGun);
+    } break;
+    case E_LAB: case E_BEACON: {
+      const float K = S / 3.0f; SDL_Texture* tx = e.kind == E_LAB ? art_.lab : art_.beacon; A(tx);
+      { SDL_Rect d{ox, oy, (int)(96 * K + 0.5f), (int)(96 * K + 0.5f)}; SDL_RenderCopy(rd_, tx, nullptr, &d); }
+      A(tx);
+      if (!ghost && e.working) {
+        const int pulse = 70 + (int)(60 * std::sin(time_ * (e.kind == E_LAB ? 6 : 4)));
+        if (e.kind == E_LAB) fill(ox + (int)(33 * K), oy + (int)(21 * K), (int)(30 * K), (int)(30 * K), SDL_Color{110, 240, 215, (Uint8)(pulse / 2)});
+        else for (int r = 0; r < 3; r++) { const int rr = (int)(((int)(time_ * 14) + r * 9) % 27); fill(ox + (int)((48 - rr) * K), oy + (int)(3 * K), std::max(1, (int)(2 * rr * K)), 1, SDL_Color{214, 120, 255, (Uint8)(200 - rr * 6)}); }
+      }
+      if (!ghost) {
+        SDL_Color led = e.status == MS_NO_POWER ? SDL_Color{230, 70, 60, 255} : e.working ? SDL_Color{90, 235, 120, 255} : SDL_Color{240, 190, 60, 255};
+        fill(ox + (int)((e.kind == E_LAB ? 56 : 46) * K), oy + (int)((e.kind == E_LAB ? 77 : 82) * K), std::max(2, (int)(3 * K)), std::max(2, (int)(3 * K)), led);
+        const int mb = moduleBase(e.kind);   // module slots show as coloured chips
+        for (int i = 0; i < MODULE_SLOTS; i++) if (e.inv[mb + i].n) {
+          const ItemId m = e.inv[mb + i].item; const SDL_Color mc = m == I_SPEED_MODULE ? SDL_Color{70, 170, 255, 255} : m == I_PROD_MODULE ? SDL_Color{190, 90, 230, 255} : SDL_Color{80, 220, 110, 255};
+          fill(ox + (int)((e.kind == E_LAB ? 70 + i * 8 : 20 + i * 48) * K), oy + (int)((e.kind == E_LAB ? 77 : 66) * K), std::max(2, (int)(5 * K)), std::max(2, (int)(5 * K)), mc);
+        }
+      }
     } break;
     case E_WALL: {
       A(art_.wall); B(art_.wall, 0, 0);
@@ -723,6 +743,12 @@ void Renderer::drawInspect(const World& w, const View& v, int x, int y, int ww, 
     case E_RAIL: status = "TRACK"; sc = {170, 190, 210, 255}; break;
     case E_GUN_TURRET: std::snprintf(buf, sizeof buf, "%s  AMMO %d", e->working ? "FIRING" : "READY", e->inv[0].n); status = buf; sc = e->inv[0].n || e->mineProgress > 0 ? SDL_Color{90, 235, 120, 255} : SDL_Color{230, 70, 60, 255}; break;
     case E_ARTILLERY: std::snprintf(buf, sizeof buf, "%s  SHELLS %d  RANGE 60", e->working ? "FIRING" : "READY", e->inv[0].n); status = buf; sc = e->inv[0].n ? SDL_Color{90, 235, 120, 255} : SDL_Color{230, 70, 60, 255}; break;
+    case E_LAB: {
+      const auto& T = techs();
+      if (w.curTech < 0) { status = "NO RESEARCH SELECTED (G)"; sc = {240, 190, 60, 255}; }
+      else { std::snprintf(buf, sizeof buf, "%s  %s", T[w.curTech].name, statusName(e->status)); status = buf; sc = e->status == MS_WORKING ? SDL_Color{90, 235, 120, 255} : SDL_Color{240, 190, 60, 255}; }
+    } break;
+    case E_BEACON: status = e->working ? "TRANSMITTING (RANGE 3)" : e->status == MS_NO_POWER ? "NO POWER" : "NO MODULES"; sc = e->working ? SDL_Color{90, 235, 120, 255} : SDL_Color{240, 190, 60, 255}; break;
     case E_WALL: status = "BARRIER"; sc = {170, 190, 210, 255}; break;
     case E_NEST: status = "SPAWNS CRAWLERS FROM POLLUTION"; sc = {230, 90, 150, 255}; break;
     case E_CHEST: status = "STORAGE"; sc = {170, 190, 210, 255}; break;
@@ -739,6 +765,11 @@ void Renderer::drawInspect(const World& w, const View& v, int x, int y, int ww, 
     } else if (proto(e->kind).power != PW_POLE) { text(x + 10, ty, "NOT IN ANY POLE AREA", 1, dim); ty += 12; }
   }
   if (isCrafter(e->kind) && e->recipe) { text(x + 10, ty, e->recipe->name, 1, gold); ty += 12; }
+  if (moduleBase(e->kind) >= 0 && (e->modSpeed != 0 || e->modProd != 0 || e->modEnergy != 1.0f)) {
+    std::snprintf(buf, sizeof buf, "SPEED %+d%%  ENERGY %+d%%%s", (int)std::lround(e->modSpeed * 100), (int)std::lround((e->modEnergy - 1) * 100), e->modProd > 0 ? "  PROD +" : "");
+    if (e->modProd > 0) std::snprintf(buf + std::strlen(buf), 16, "%d%%", (int)std::lround(e->modProd * 100));
+    text(x + 10, ty, buf, 1, SDL_Color{190, 140, 255, 255}); ty += 12;
+  }
   else if (isCrafter(e->kind)) { text(x + 10, ty, "NO RECIPE - PRESS A", 1, gold); ty += 12; }
   if (e->kind == E_PUMPJACK) { std::snprintf(buf, sizeof buf, "OIL SPOT %d%%", w.tile(e->x + 1, e->y + 1).oil); text(x + 10, ty, buf, 1, dim); ty += 12; }
   if (const FluidDef* fd = fluidDef(e->kind)) {
@@ -810,6 +841,7 @@ void Renderer::drawHud(const World& w, const View& v, int camX, int camY) {
       ry += 24;
     }
   }
+  drawResearchHud(w);
   // clock
   {
     int s = (int)(w.tick() / TICKS_PER_SEC); char buf[48];
@@ -951,6 +983,9 @@ void Renderer::drawToasts(const World& w) {
     case M_QUEUE_FULL: msg = "CRAFT QUEUE FULL"; break;
     case M_NEEDS_TRACK: msg = "NEEDS TRACK (ROOM BEHIND) / A TRAIN TO JOIN"; break;
     case M_DIED: msg = "YOU WERE KILLED - RESPAWNED AT THE START"; break;
+    case M_LOCKED: msg = "NOT RESEARCHED YET  (G = RESEARCH)"; break;
+    case M_NO_MODULE: msg = "NO MODULE TO FIT / NO FREE SLOT"; break;
+    case M_MODULE_FITTED: msg = "MODULE FITTED"; col = {120, 235, 150, 255}; break;
     case M_TRAIN_TAIL: msg = "TAKE CARS FROM THE TAIL OF A STOPPED TRAIN"; break;
     default: break;
   }
@@ -1016,13 +1051,14 @@ void Renderer::drawCraft(const World& w, const View& v) {
   text(px + pw - 12 - textW(buf, 2), py + 10, buf, 2, SDL_Color{150, 168, 188, 255});
   for (int i = first; i < first + vis; i++) {
     const Recipe& r = *hr[i];
-    int ry = py + 36 + (i - first) * rowH; bool sel = i == v.uiSel, can = p.canCraft(r);
+    int ry = py + 36 + (i - first) * rowH; bool sel = i == v.uiSel, unl = w.recipeUnlocked(&r), can = unl && p.canCraft(r);
     fill(px + 6, ry, pw - 12, rowH - 4, sel ? SDL_Color{58, 70, 90, 255} : SDL_Color{24, 30, 40, 255});
     if (sel) { SDL_SetRenderDrawColor(rd_, 255, 214, 96, 255); SDL_Rect rr{px + 6, ry, pw - 12, rowH - 4}; SDL_RenderDrawRect(rd_, &rr); }
     SDL_Rect d{px + 12, ry + 6, 24, 24}; SDL_RenderCopy(rd_, art_.itemUI[r.out[0].item], nullptr, &d);
     std::snprintf(buf, sizeof buf, "%s%s", itemDef(r.out[0].item).name, r.out[0].n > 1 ? "" : "");
     text(px + 44, ry + 11, buf, 2, can ? SDL_Color{232, 238, 246, 255} : SDL_Color{130, 142, 158, 255});
     if (r.out[0].n > 1) { std::snprintf(buf, sizeof buf, "X%d", r.out[0].n); text(px + 44 + textW(itemDef(r.out[0].item).name, 2) + 8, ry + 11, buf, 2, SDL_Color{255, 214, 96, 255}); }
+    if (!unl) { text(px + pw - 16 - textW("LOCKED - RESEARCH", 2), ry + 11, "LOCKED - RESEARCH", 2, SDL_Color{230, 110, 90, 255}); continue; }
     int ix = px + pw - 16;
     for (int k = r.nIn - 1; k >= 0; k--) {
       int have = p.inv.count(r.in[k].item);
@@ -1044,7 +1080,7 @@ void Renderer::drawCraft(const World& w, const View& v) {
   const Recipe& sr = *hr[std::clamp(v.uiSel, 0, n - 1)];
   std::snprintf(buf, sizeof buf, "TIME %.1f S", sr.timeSec);
   text(px + 12, fy + 16, buf, 2, SDL_Color{150, 168, 188, 255});
-  const char* hint = "A CRAFT   B CLOSE";
+  const char* hint = "A CRAFT   X / G RESEARCH   B CLOSE";
   text(px + pw - 12 - textW(hint, 2), fy + 16, hint, 2, SDL_Color{150, 168, 188, 255});
 }
 
@@ -1138,7 +1174,7 @@ void Renderer::frame(const World& w, const View& v, double dt) {
     if (lab) { int sx = (int)((ghostX_ * TILE_PX - camX) * z + 16 * z) - textW(lab, 2) / 2, sy = (int)((ghostY_ * TILE_PX - camY) * z) - 22; fill(sx - 4, sy - 3, textW(lab, 2) + 8, 20, SDL_Color{12, 14, 20, 200}); text(sx, sy, lab, 2, lc); }
   }
   drawToasts(w);
-  if (v.ui == UI_INVENTORY) drawInventory(w, v); else if (v.ui == UI_CRAFT) drawCraft(w, v); else if (v.ui == UI_MAP) drawMap(w, v);
+  if (v.ui == UI_INVENTORY) drawInventory(w, v); else if (v.ui == UI_CRAFT) drawCraft(w, v); else if (v.ui == UI_MAP) drawMap(w, v); else if (v.ui == UI_RESEARCH) drawResearch(w, v);
 }
 
 }  // namespace ff

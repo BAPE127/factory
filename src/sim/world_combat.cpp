@@ -245,7 +245,7 @@ void World::stepTurrets() {
       t.mineProgress = (float)MAG; consumed[I_AMMO]++;
     }
     t.mineProgress -= 1; t.pacc = TURRET_CD; t.working = true;
-    en.hp -= std::max(1.0f, TURRET_DMG - (en.type ? 1.0f : 0.0f));
+    en.hp -= std::max(1.0f, TURRET_DMG * turretDamageMul() - (en.type ? 1.0f : 0.0f));
     shots_.push_back({cx, cy, en.x, en.y, tick_, 0});
     if (en.hp <= 0) killEnemy(ei);
   }
@@ -260,7 +260,7 @@ void World::stepEngineerGun() {
   Enemy& en = enemies_[ei];
   player.bullets--; player.gunCd = ENGINEER_CD;
   player.facing = std::atan2(en.y - player.y, en.x - player.x);
-  en.hp -= std::max(1.0f, TURRET_DMG - (en.type ? 1.0f : 0.0f));
+  en.hp -= std::max(1.0f, TURRET_DMG * turretDamageMul() - (en.type ? 1.0f : 0.0f));
   shots_.push_back({player.x, player.y, en.x, en.y, tick_, 1});
   if (en.hp <= 0) killEnemy(ei);
 }

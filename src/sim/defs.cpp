@@ -24,6 +24,8 @@ static const ItemDef kItems[I_COUNT] = {
   {"rail", 100, 0}, {"train-stop", 10, 0}, {"locomotive", 5, 0}, {"cargo-wagon", 5, 0},
   {"firearm-magazine", 200, 0}, {"gun-turret", 50, 0}, {"stone-wall", 100, 0},
   {"artillery-shell", 20, 0}, {"artillery-turret", 5, 0},
+  {"logistic-science-pack", 200, 0}, {"chemical-science-pack", 200, 0},
+  {"speed-module", 50, 0}, {"productivity-module", 50, 0}, {"efficiency-module", 50, 0}, {"lab", 10, 0}, {"beacon", 10, 0},
 };
 static_assert(sizeof(kItems) / sizeof(kItems[0]) == I_COUNT, "kItems must have one row per ItemId");
 
@@ -99,6 +101,14 @@ static const Recipe kRecipeTable[] = {
   {"stone-wall", 0.5f, {{I_STONE_BRICK,5}}, 1, {{I_ITEM_WALL,1}}, 1, false},
   {"artillery-shell", 4.0f, {{I_STEEL_PLATE,2},{I_IRON_PLATE,4},{I_COAL,2}}, 3, {{I_SHELL,1}}, 1, false},
   {"artillery-turret", 20.0f, {{I_STEEL_PLATE,60},{I_IRON_GEAR,40},{I_CIRCUIT,20}}, 3, {{I_ITEM_ARTILLERY,1}}, 1, false},
+  // ---- Phase 8: research and modules
+  {"lab", 2.0f, {{I_CIRCUIT,10},{I_IRON_GEAR,10},{I_ITEM_BELT,4}}, 3, {{I_ITEM_LAB,1}}, 1, false},
+  {"logistic-science-pack", 6.0f, {{I_ITEM_INSERTER,1},{I_ITEM_BELT,1}}, 2, {{I_GREEN_SCIENCE,1}}, 1, false},
+  {"chemical-science-pack", 24.0f, {{I_ADV_CIRCUIT,2},{I_SULFUR,1},{I_STEEL_PLATE,1}}, 3, {{I_BLUE_SCIENCE,2}}, 1, false},   // simplified: no engine units
+  {"speed-module", 15.0f, {{I_ADV_CIRCUIT,5},{I_CIRCUIT,5}}, 2, {{I_SPEED_MODULE,1}}, 1, false},
+  {"productivity-module", 15.0f, {{I_ADV_CIRCUIT,5},{I_CIRCUIT,5}}, 2, {{I_PROD_MODULE,1}}, 1, false},
+  {"efficiency-module", 15.0f, {{I_ADV_CIRCUIT,5},{I_CIRCUIT,5}}, 2, {{I_EFF_MODULE,1}}, 1, false},
+  {"beacon", 15.0f, {{I_CIRCUIT,20},{I_ADV_CIRCUIT,20},{I_STEEL_PLATE,10}}, 3, {{I_ITEM_BEACON,1}}, 1, false},   // simplified: no copper cable
   {"assembling-machine", 0.5f, {{I_CIRCUIT,3},{I_IRON_GEAR,5},{I_IRON_PLATE,9}}, 3, {{I_ITEM_ASSEMBLER,1}}, 1, false},
 };
 static const std::vector<Recipe> kRecipes(std::begin(kRecipeTable), std::end(kRecipeTable));
@@ -121,7 +131,7 @@ const Proto kProtos[] = {
   {"TRANSPORT BELT",        I_ITEM_BELT,         1, 1, 0,  8,  0, 0, PW_NONE,     0, 0, 0, true},
   {"INSERTER",              I_ITEM_INSERTER,     1, 1, 0,  0, 36, 1, PW_CONSUMER, 13.2f, 0, 0, false},
   {"STONE FURNACE",         I_ITEM_FURNACE,      2, 2, 3,  0,  0, 0, PW_NONE,     0, 0, 0, false},
-  {"ASSEMBLER",             I_ITEM_ASSEMBLER,    3, 3, 5,  0,  0, 0, PW_CONSUMER, 75, 0, 0, false},
+  {"ASSEMBLER",             I_ITEM_ASSEMBLER,    3, 3, 7,  0,  0, 0, PW_CONSUMER, 75, 0, 0, false},
   {"WOODEN CHEST",          I_ITEM_CHEST,        1, 1, 8,  0,  0, 0, PW_NONE,     0, 0, 0, false},
   {"FAST BELT",             I_ITEM_FAST_BELT,    1, 1, 0, 16,  0, 0, PW_NONE,     0, 0, 0, true},
   {"EXPRESS BELT",          I_ITEM_EXPRESS_BELT, 1, 1, 0, 24,  0, 0, PW_NONE,     0, 0, 0, true},
@@ -145,7 +155,7 @@ const Proto kProtos[] = {
   {"BOILER",                I_ITEM_BOILER,       2, 2, 1,  0,  0, 0, PW_NONE,     0, 0, 0, false},
   {"STEAM ENGINE",          I_ITEM_ENGINE,       3, 3, 0,  0,  0, 0, PW_STEAM,    900, 0, 0, false},
   {"OIL REFINERY",          I_ITEM_REFINERY,     3, 3, 0,  0,  0, 0, PW_CONSUMER, 420, 0, 0, false},
-  {"CHEMICAL PLANT",        I_ITEM_CHEM_PLANT,   3, 3, 5,  0,  0, 0, PW_CONSUMER, 210, 0, 0, false},
+  {"CHEMICAL PLANT",        I_ITEM_CHEM_PLANT,   3, 3, 7,  0,  0, 0, PW_CONSUMER, 210, 0, 0, false},
   {"RAIL",                  I_ITEM_RAIL,         1, 1, 0,  0,  0, 0, PW_NONE,     0, 0, 0, false},
   {"TRAIN STOP",            I_ITEM_TRAIN_STOP,   1, 1, 0,  0,  0, 0, PW_NONE,     0, 0, 0, false},
   {"LOCOMOTIVE",            I_ITEM_LOCOMOTIVE,   1, 1, 2,  0,  0, 0, PW_NONE,     0, 0, 0, false},
@@ -154,6 +164,8 @@ const Proto kProtos[] = {
   {"STONE WALL",            I_ITEM_WALL,         1, 1, 0,  0,  0, 0, PW_NONE,     0, 0, 0, false},
   {"ENEMY NEST",            I_NONE,              2, 2, 0,  0,  0, 0, PW_NONE,     0, 0, 0, false},
   {"ARTILLERY TURRET",      I_ITEM_ARTILLERY,    3, 3, 1,  0,  0, 0, PW_NONE,     0, 0, 0, false},
+  {"RESEARCH LAB",          I_ITEM_LAB,          3, 3, 5,  0,  0, 0, PW_CONSUMER, 60, 0, 0, false},   // E_LAB: 3 pack slots + 2 module slots
+  {"BEACON",                I_ITEM_BEACON,       3, 3, 2,  0,  0, 0, PW_CONSUMER, 480, 0, 0, false},  // E_BEACON: 2 module slots
 };
 static_assert(sizeof(kProtos) / sizeof(kProtos[0]) == E_COUNT, "kProtos must have one row per EntityKind");
 
@@ -190,6 +202,48 @@ const std::vector<const Recipe*>& machineRecipes(EntityKind k) {
     return t;
   }();
   return k == E_CHEM_PLANT ? v[RC_CHEM] : k == E_REFINERY ? v[RC_REFINE] : v[RC_ASSEMBLE];
+}
+
+
+// ---------------------------------------------------------------- Phase 8: technology tree
+// Packs: {automation (red), logistic (green), chemical (blue)}. A unit costs one of each flagged pack and `sec` seconds in a lab.
+static const std::vector<Tech> kTechs = {
+  /* 0*/ {"automation", "AUTOMATION", "ASSEMBLING MACHINES AND LONG-HANDED INSERTERS", {1,0,0}, 10, 10, {-1,-1,-1}, {"assembling-machine","long-handed-inserter"}, TB_NONE, 0},
+  /* 1*/ {"logistics", "LOGISTICS", "UNDERGROUND BELTS AND SPLITTERS", {1,0,0}, 20, 15, {-1,-1,-1}, {"underground-belt","splitter"}, TB_NONE, 0},
+  /* 2*/ {"military", "MILITARY", "GUN TURRETS AND STONE WALLS", {1,0,0}, 10, 15, {-1,-1,-1}, {"gun-turret","stone-wall"}, TB_NONE, 0},
+  /* 3*/ {"physical-damage-1", "TURRET DAMAGE 1", "+20% DAMAGE FOR GUN TURRETS AND THE PISTOL", {1,0,0}, 100, 30, {2,-1,-1}, {}, TB_TURRET_DMG, 0.20f},
+  /* 4*/ {"logistic-science", "LOGISTIC SCIENCE", "GREEN SCIENCE PACKS", {1,0,0}, 75, 5, {0,-1,-1}, {"logistic-science-pack"}, TB_NONE, 0},
+  /* 5*/ {"electronics", "ELECTRONICS", "FAST AND FILTER INSERTERS", {1,1,0}, 40, 15, {4,-1,-1}, {"fast-inserter","filter-inserter"}, TB_NONE, 0},
+  /* 6*/ {"electric-mining", "ELECTRIC MINING", "ELECTRIC MINING DRILLS", {1,1,0}, 50, 30, {5,-1,-1}, {"electric-mining-drill"}, TB_NONE, 0},
+  /* 7*/ {"fast-belt", "FAST BELTS", "FAST TRANSPORT BELTS", {1,1,0}, 100, 30, {1,4,-1}, {"fast-transport-belt"}, TB_NONE, 0},
+  /* 8*/ {"power-distribution", "POWER DISTRIBUTION", "MEDIUM ELECTRIC POLES", {1,1,0}, 120, 30, {5,-1,-1}, {"medium-electric-pole"}, TB_NONE, 0},
+  /* 9*/ {"advanced-material", "ADVANCED MATERIALS", "ELECTRIC FURNACES", {1,1,0}, 75, 30, {5,-1,-1}, {"electric-furnace"}, TB_NONE, 0},
+  /*10*/ {"solar-energy", "SOLAR ENERGY", "SOLAR PANELS", {1,1,0}, 150, 30, {8,-1,-1}, {"solar-panel"}, TB_NONE, 0},
+  /*11*/ {"accumulators", "ACCUMULATORS", "ENERGY STORAGE", {1,1,0}, 150, 30, {10,-1,-1}, {"accumulator"}, TB_NONE, 0},
+  /*12*/ {"fluid-handling", "FLUID HANDLING", "STORAGE TANKS AND UNDERGROUND PIPES", {1,1,0}, 50, 15, {4,0,-1}, {"storage-tank","pipe-to-ground"}, TB_NONE, 0},
+  /*13*/ {"oil-processing", "OIL PROCESSING", "PUMPJACKS, REFINERIES, CHEMICAL PLANTS AND BASIC OIL", {1,1,0}, 100, 30, {12,-1,-1}, {"pumpjack","oil-refinery","chemical-plant","basic-oil-processing","plastic-bar","sulfur","solid-fuel-from-petroleum-gas"}, TB_NONE, 0},
+  /*14*/ {"advanced-electronics", "ADVANCED ELECTRONICS", "ADVANCED CIRCUITS", {1,1,0}, 150, 30, {13,-1,-1}, {"advanced-circuit"}, TB_NONE, 0},
+  /*15*/ {"chemical-science", "CHEMICAL SCIENCE", "BLUE SCIENCE PACKS", {1,1,0}, 75, 30, {14,-1,-1}, {"chemical-science-pack"}, TB_NONE, 0},
+  /*16*/ {"railway", "RAILWAY", "RAILS, STOPS, LOCOMOTIVES AND WAGONS", {1,1,0}, 75, 30, {1,12,-1}, {"rail","train-stop","locomotive","cargo-wagon"}, TB_NONE, 0},
+  /*17*/ {"advanced-oil", "ADVANCED OIL PROCESSING", "CRACKING, LUBRICANT AND SOLID FUEL FROM LIGHT OIL", {1,1,1}, 75, 30, {15,-1,-1}, {"advanced-oil-processing","heavy-oil-cracking","light-oil-cracking","lubricant","solid-fuel-from-light-oil"}, TB_NONE, 0},
+  /*18*/ {"logistics-3", "EXPRESS BELTS", "EXPRESS TRANSPORT BELTS", {1,1,1}, 150, 30, {7,17,-1}, {"express-transport-belt"}, TB_NONE, 0},
+  /*19*/ {"physical-damage-2", "TURRET DAMAGE 2", "+20% DAMAGE FOR GUN TURRETS AND THE PISTOL", {1,1,0}, 200, 30, {3,4,-1}, {}, TB_TURRET_DMG, 0.20f},
+  /*20*/ {"artillery", "ARTILLERY", "ARTILLERY TURRETS AND SHELLS", {1,1,1}, 300, 45, {19,15,16}, {"artillery-turret","artillery-shell"}, TB_NONE, 0},
+  /*21*/ {"modules", "MODULES", "SPEED AND EFFICIENCY MODULES", {1,1,0}, 100, 30, {14,-1,-1}, {"speed-module","efficiency-module"}, TB_NONE, 0},
+  /*22*/ {"productivity-module", "PRODUCTIVITY MODULES", "PRODUCTIVITY MODULES", {1,1,1}, 50, 30, {21,15,-1}, {"productivity-module"}, TB_NONE, 0},
+  /*23*/ {"effect-transmission", "EFFECT TRANSMISSION", "BEACONS SHARE MODULE EFFECTS WITH NEARBY MACHINES", {1,1,1}, 75, 30, {21,15,-1}, {"beacon"}, TB_NONE, 0},
+  /*24*/ {"physical-damage-3", "TURRET DAMAGE 3", "+30% DAMAGE FOR GUN TURRETS AND THE PISTOL", {1,1,1}, 300, 30, {19,15,-1}, {}, TB_TURRET_DMG, 0.30f},
+};
+const std::vector<Tech>& techs() { return kTechs; }
+int techUnlockedBy(const Recipe* r) {
+  static const std::vector<int> by = [] {
+    std::vector<int> v(kRecipes.size(), -1);
+    for (int i = 0; i < (int)kTechs.size(); i++)
+      for (const char* n : kTechs[i].unlock) if (n) { const Recipe* rr = recipeByName(n); if (rr) v[rr - kRecipes.data()] = i; }
+    return v;
+  }();
+  const long i = r - kRecipes.data();
+  return i >= 0 && i < (long)by.size() ? by[i] : -1;
 }
 
 }  // namespace ff

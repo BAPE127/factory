@@ -3,7 +3,7 @@
 Original factory-automation game for PortMaster (aarch64). **This build is a tech slice, not the finished game.**
 It has a procedurally generated island (biomes, water, forests, ore fields), a walking engineer with an inventory, manual mining
 and hand-crafting, and a working item-based factory simulation: burner drills, belts (straight + curved), inserters, stone furnaces, assemblers and chests.
-Not yet implemented: power, fluids, research, trains, robots, enemies, saving. All art is generated in code (original).
+Not yet implemented: robots, circuit networks, nuclear power, rocket, saving. All art is generated in code (original).
 **Untested on real hardware** at the time of packaging.
 
 ## Controls
@@ -21,12 +21,13 @@ Not yet implemented: power, fluids, research, trains, robots, enemies, saving. A
 | L2 | Rotate |
 | R2 (hold) | Quick build |
 | L3 | Toggle follow / free camera |
+| X (in the craft menu) | Open the research tree (X in the world fits a module into the machine under the cursor) |
 | L1+R1 together | Full-screen map (D-pad moves cursor, A = look there, B closes) |
 | Left stick fully pushed | Run (untested on hardware) |
 | R3 | Zoom (1x, 0.5x, 2x) |
 | Start | Quit |
 
-Keyboard: WASD move, arrows cursor, Z build/interact, X remove, C mine, T craft, I inventory, Q/E or 1-6 building, R rotate, V camera, Tab zoom, Shift run, M map, Esc quit.
+Keyboard: WASD move, arrows cursor, Z build/interact, X remove, C mine, T craft, I inventory, Q/E or 1-6 building, R rotate, V camera, Tab zoom, Shift run, M map, G research, F fit module, Esc quit.
 
 Reach: building 10 tiles (the faint ring), mining 3 tiles. Buildings are consumed from and returned to your inventory; craft more by hand.
 ## Install
