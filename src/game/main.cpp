@@ -17,6 +17,7 @@
 #include "sim/world.h"
 #include "sim/scenarios.h"
 #include "game/savefile.h"
+#include "game/audio_dev.h"
 
 using namespace ff;
 
@@ -70,6 +71,7 @@ int main(int argc, char** argv) {
   for (int i = 0; i < SDL_NumJoysticks(); i++)
     if (SDL_IsGameController(i)) { pad = SDL_GameControllerOpen(i); break; }
 
+  AudioOut audio; AudioWatch awatch;   // opened below, once the settings are known
   World world(160, 160, seed);
   world.generate();
   const int icx = world.width() / 2, icy = world.height() / 2;
@@ -138,16 +140,16 @@ int main(int argc, char** argv) {
       view.camMode = CAM_FREE; freeX = (view.mapX + 0.5f) * TILE_PX; freeY = (view.mapY + 0.5f) * TILE_PX; view.snapCamera = false; view.ui = UI_NONE; return;
     }
     if (view.ui == UI_VICTORY) { view.ui = UI_NONE; return; }
-    if (view.ui == UI_RESEARCH) { world.startResearch(view.techSel); return; }
-    if (view.ui == UI_CRAFT) { world.playerCraft(*handRecipes()[std::clamp(view.uiSel, 0, nRecipes - 1)]); return; }
-    if (cursorInteracts(world, view.curX, view.curY)) world.playerInteract(view.curX, view.curY);
-    else world.playerPlace(kHotbar[view.sel].kind, view.curX, view.curY, (Dir)view.rot);
+    if (view.ui == UI_RESEARCH) { audio.play(world.startResearch(view.techSel) ? audio::SFX_SELECT : audio::SFX_ERROR); return; }
+    if (view.ui == UI_CRAFT) { audio.play(world.playerCraft(*handRecipes()[std::clamp(view.uiSel, 0, nRecipes - 1)]) ? audio::SFX_CRAFT : audio::SFX_ERROR); return; }
+    if (cursorInteracts(world, view.curX, view.curY)) audio.play(world.playerInteract(view.curX, view.curY) ? audio::SFX_SELECT : audio::SFX_ERROR);
+    else audio.play(world.playerPlace(kHotbar[view.sel].kind, view.curX, view.curY, (Dir)view.rot) ? audio::SFX_PLACE : audio::SFX_ERROR);
   };
   auto actB = [&] {
     if (view.ui != UI_NONE) { view.ui = UI_NONE; return; }
-    world.playerRemove(view.curX, view.curY);
+    audio.play(world.playerRemove(view.curX, view.curY) ? audio::SFX_REMOVE : audio::SFX_ERROR);
   };
-  auto toggleUi = [&](int mode) { view.ui = view.ui == mode ? UI_NONE : mode; view.uiSel = 0; if (view.ui == UI_MAP) { view.mapX = (int)world.player.x; view.mapY = (int)world.player.y; }
+  auto toggleUi = [&](int mode) { audio.play(audio::SFX_CLICK); view.ui = view.ui == mode ? UI_NONE : mode; view.uiSel = 0; if (view.ui == UI_MAP) { view.mapX = (int)world.player.x; view.mapY = (int)world.player.y; }
     if (view.ui == UI_RESEARCH) { view.techSel = world.curTech >= 0 ? world.curTech : view.techSel; if (world.curTech < 0) for (int i = 0; i < (int)techs().size(); i++) if (world.techAvailable(i)) { view.techSel = i; break; } } };
   auto toggleCam = [&] {
     if (view.camMode == CAM_FOLLOW) { view.camMode = CAM_FREE; freeX = world.player.x * TILE_PX + curOffX * TILE_PX; freeY = world.player.y * TILE_PX + curOffY * TILE_PX; }
@@ -170,6 +172,8 @@ int main(int argc, char** argv) {
   const std::string saveDir = saveDirectory();
   const std::string manualPath = saveDir + "/save.ffs", autoPath = saveDir + "/autosave.ffs", settingsPath = saveDir + "/settings.cfg";
   Settings settings; loadSettings(settingsPath, settings);
+  if (!shotPath) audio.open(settings.volume);   // screenshots stay silent and need no audio device
+  awatch.reset(world);
   std::vector<Row> rowIds; std::vector<MenuRow> rows;
   auto setStatus = [&](const std::string& s) { status = s; statusT = 4; };
   auto rebuildRows = [&] {
@@ -186,7 +190,7 @@ int main(int argc, char** argv) {
     rendererPtr = std::make_unique<Renderer>(rd);
     curOffX = curOffY = 0; freeX = world.player.x * TILE_PX; freeY = world.player.y * TILE_PX;
     view.camMode = CAM_FOLLOW; view.ui = UI_NONE; snapNext = true;
-    victoryShown = world.won; acc = 0; autoT = 0; paused = false; last = SDL_GetPerformanceCounter();
+    awatch.reset(world); victoryShown = world.won; acc = 0; autoT = 0; paused = false; last = SDL_GetPerformanceCounter();
   };
   auto startNew = [&](bool asDemo) {
     auto tmp = std::make_unique<World>(160, 160, asDemo ? seed : (unsigned long)(SDL_GetTicks() * 2654435761u + 1013904223u));
@@ -217,10 +221,11 @@ int main(int argc, char** argv) {
     const Row r = rowIds[menuSel];
     if (r == R_VOLUME) {
       settings.volume = dir == 0 ? (settings.volume + 1) % 11 : std::clamp(settings.volume + dir, 0, 10);
-      saveSettings(settingsPath, settings); return;
+      saveSettings(settingsPath, settings); audio.setVolume(settings.volume); audio.play(audio::SFX_CLICK); return;
     }
     if (dir != 0) return;
     std::string err;
+    audio.play(audio::SFX_SELECT);
     switch (r) {
       case R_CONTINUE: {
         const bool autoFirst = fileMTime(autoPath) >= fileMTime(manualPath);
@@ -232,14 +237,14 @@ int main(int argc, char** argv) {
       case R_NEW: startNew(false); break;
       case R_DEMO: startNew(true); break;
       case R_RESUME: paused = false; break;
-      case R_SAVE: setStatus(saveTo(manualPath) ? "GAME SAVED" : "SAVE FAILED - CHECK DISK SPACE"); break;
+      case R_SAVE: { const bool ok = saveTo(manualPath); audio.play(ok ? audio::SFX_SAVE : audio::SFX_ERROR); setStatus(ok ? "GAME SAVED" : "SAVE FAILED - CHECK DISK SPACE"); break; }
       case R_LOAD: if (loadFrom(manualPath, err)) break; setStatus("CANNOT LOAD: " + err); break;
       case R_TITLE: if (!demo) saveTo(autoPath); mode = M_TITLE; paused = false; menuSel = 0; status.clear(); break;
       case R_QUIT: doQuit(); break;
       default: break;
     }
   };
-  auto menuStep = [&](int d) { for (int n = 0, i = menuSel; n < (int)rows.size(); n++) { i = (i + d + (int)rows.size()) % (int)rows.size(); if (rows[i].enabled) { menuSel = i; break; } } };
+  auto menuStep = [&](int d) { audio.play(audio::SFX_CLICK); for (int n = 0, i = menuSel; n < (int)rows.size(); n++) { i = (i + d + (int)rows.size()) % (int)rows.size(); if (rows[i].enabled) { menuSel = i; break; } } };
   rebuildRows();
   if (mode == M_TITLE) while (menuSel < (int)rows.size() - 1 && !rows[menuSel].enabled) menuSel++;
 
@@ -352,6 +357,7 @@ int main(int argc, char** argv) {
       acc += frameDt; if (acc > 0.25) acc = 0.25;
       while (acc >= dt) { world.step(); acc -= dt; }
       if (world.won && !victoryShown) { victoryShown = true; view.ui = UI_VICTORY; }
+      awatch.update(audio, world, frameDt);
       autoT += frameDt;   // periodic autosave (never for the demo world or screenshots)
       if (!demo && !shotPath && settings.autosaveMin > 0 && autoT >= settings.autosaveMin * 60.0) { autoT = 0; saveTo(autoPath); }
     }
@@ -376,6 +382,7 @@ int main(int argc, char** argv) {
     SDL_Delay(1);
   }
   rendererPtr.reset();   // free textures while the SDL renderer is still alive
+  audio.close();
   if (pad) SDL_GameControllerClose(pad);
   SDL_DestroyRenderer(rd); SDL_DestroyWindow(win); SDL_Quit();
   return 0;

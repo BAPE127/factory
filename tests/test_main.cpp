@@ -1,4 +1,5 @@
 #include <array>
+#include "audio/synth.h"
 #include "sim/scenarios.h"
 #include <memory>
 #include "sim/world.h"
@@ -1347,6 +1348,35 @@ int main() {
     CHECK(!b.loadBytes(blob.data(), 0, &e2) && b.checksum() == before);
     for (size_t cutAt : {size_t(3), size_t(40), size_t(200), blob.size() - 1}) CHECK(!b.loadBytes(blob.data(), cutAt, &e2));   // no crash on any truncation
     printf("sizeof(Entity) = %zu, sizeof(Tile) = %zu\n", sizeof(Entity), sizeof(Tile));
+  }
+
+  // ---- Phase 10: procedural audio (host-side checks only: this proves the samples are sane, not how they sound on a device)
+  {
+    using namespace ff::audio;
+    auto stats = [](const std::vector<int16_t>& b, int& peak, double& rms) { peak = 0; double s = 0; for (int16_t x : b) { peak = std::max(peak, (int)std::abs((int)x)); s += (double)x * x; } rms = b.empty() ? 0 : std::sqrt(s / b.size()); };
+    // every effect, alone, is audible, bounded, and ends
+    for (int s = 0; s < SFX_COUNT; s++) {
+      Synth sy(44100); sy.setMusic(false); sy.setVolume(10); sy.play((Sfx)s);
+      std::vector<int16_t> b(44100 / 2); sy.render(b.data(), (int)b.size());
+      int peak; double rms; stats(b, peak, rms);
+      CHECK(peak > 800 && peak < 32000);
+      std::vector<int16_t> tail(44100 * 9); sy.render(tail.data(), (int)tail.size());
+      CHECK(sy.activeVoices() == 0);
+    }
+    // all of them at once on a 24-voice mixer: still bounded and no crash
+    { Synth sy(44100); sy.setVolume(10); for (int r = 0; r < 4; r++) for (int s = 0; s < SFX_COUNT; s++) sy.play((Sfx)s, 1.0f);
+      std::vector<int16_t> b(44100); sy.render(b.data(), (int)b.size()); int peak; double rms; stats(b, peak, rms); CHECK(peak < 32000 && peak > 1000); CHECK(sy.activeVoices() <= 24); }
+    // music + ambience on their own: quiet but not silent, and the master volume scales it; volume 0 is exactly silent
+    { Synth sy(44100); sy.setVolume(10); sy.setAmbient(1, 0); std::vector<int16_t> b(44100 * 30); sy.render(b.data(), (int)b.size());
+      int peak; double rms; stats(b, peak, rms); CHECK(peak > 200 && peak < 12000 && rms > 50);
+      Synth lo(44100); lo.setVolume(3); lo.setAmbient(1, 0); std::vector<int16_t> c(44100 * 30); lo.render(c.data(), (int)c.size()); int p2; double r2; stats(c, p2, r2); CHECK(r2 < rms * 0.5 && r2 > 5);
+      Synth mu(44100); mu.setVolume(0); mu.play(SFX_VICTORY); std::vector<int16_t> d(44100); mu.render(d.data(), (int)d.size()); int p3; double r3; stats(d, p3, r3); CHECK(p3 == 0);
+      Synth hi(44100); hi.setVolume(10); hi.setAmbient(1, 1); std::vector<int16_t> e(44100 * 30); hi.render(e.data(), (int)e.size()); CHECK(e != b); }   // danger changes the music
+    // deterministic, independent of the callback block size
+    { Synth a(44100), b(44100); a.setVolume(8); b.setVolume(8); a.play(SFX_TECH); b.play(SFX_TECH);
+      std::vector<int16_t> x(44100 * 3), y(44100 * 3); a.render(x.data(), (int)x.size());
+      for (size_t i = 0; i < y.size();) { size_t n = std::min<size_t>(y.size() - i, 1 + (i * 7919) % 2047); b.render(y.data() + i, (int)n); i += n; }
+      CHECK(x == y); }
   }
   printf(fails ? "TESTS FAILED\n" : "ALL TESTS PASSED\n");
   return fails;

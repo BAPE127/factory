@@ -13,6 +13,6 @@ mkdir -p "$W/inc/SDL2" "$W/lib"
 cp "$SYS"/include/SDL2/*.h "$W/inc/SDL2/"; cp "$SYS"/include/aarch64-linux-gnu/SDL2/*.h "$W/inc/SDL2/"
 cp -L "$SYS"/lib/aarch64-linux-gnu/libSDL2-2.0.so.0 "$W/lib/"
 $ZIG c++ -target aarch64-linux-gnu.$GLIBC -std=c++17 -O2 -DNDEBUG -Wall -Wextra \
-  -I"$ROOT/src" -I"$W/inc" -I"$W/inc/SDL2" "$ROOT"/src/sim/*.cpp "$ROOT"/src/game/*.cpp \
+  -I"$ROOT/src" -I"$W/inc" -I"$W/inc/SDL2" "$ROOT"/src/sim/*.cpp "$ROOT"/src/audio/*.cpp "$ROOT"/src/game/*.cpp \
   -o "$OUT" -L"$W/lib" -l:libSDL2-2.0.so.0 -Wl,--allow-shlib-undefined
 aarch64-linux-gnu-strip "$OUT"
