@@ -221,9 +221,10 @@ did not exist yet, so it is built first as the foundation for "advanced research
       and a soak of the demo base (plain and with a raiding party) for N game hours, twice, same checksum required. Last run: 300 seeds x 400 ops, 3 game hours x 2 configs, all passed;
       a deliberately broken invariant is caught.
 - [x] Performance: `ff_bench` now breaks a tick down per phase on the full demo base (~6.6 us/tick, ~150k ticks/s on the build host; fluid flow is about half). Fluid relaxation now looks capacities up once per tick and
-      stops when a pass moves nothing (bit-identical: soak checksums unchanged). Worst-case 1200-pipe network ~6.7k ticks/s on the host. These are host numbers; **no frame-rate or CPU measurement exists for the device**.
+      stops when a pass moves nothing and clears nothing, a true fixed point (soak and fluid-bench checksums unchanged). Worst-case 1200-pipe network ~6.7k ticks/s on the host. These are host numbers; **no frame-rate or CPU measurement exists for the device**.
 - [~] Art / animation / UI: title logo, menus, and everything from earlier phases. No new sprite work this phase; no settings beyond volume; no controller-remap or key-help screen.
-- Not done / limits: no chunk streaming (fixed 160x160 map); no per-slot save management (one manual slot + autosave); New Game starts immediately (no confirm, the next autosave replaces `autosave.ffs`);
+- Animations: nothing new this phase (the Phase 2 player animations and earlier machine animations are unchanged).
+- Not done / limits: the PortMaster exit hotkey (gptokeyb) kills the process without the on-quit autosave, so leaving that way can lose up to 5 minutes of play; no chunk streaming (fixed 160x160 map); no per-slot save management (one manual slot + autosave); New Game starts immediately (no confirm, the next autosave replaces `autosave.ffs`);
   the autosave blocks for one fsync (unmeasured on an SD card); audio device failure is silent (game runs without sound); Start now opens the pause menu on gamepads (it used to quit).
 ## Phase 11 — Final packaging
 - [ ] Not started: device QA (controls, audio, saves, long-run performance on the real TrimUI), release polish. Robotics (spec Phase 6), circuit networks and nuclear (spec Phase 8) are still open.
@@ -248,7 +249,7 @@ did not exist yet, so it is built first as the foundation for "advanced research
   `screenshot.png` (640x480, real capture of the host build), `factoryfrontier/` with `factoryfrontier.aarch64`, `libs.aarch64/`, `licenses/`.
   Zip integrity verified with `unzip -t`; launch script passes `bash -n`.
 - **Old-glibc build (done)**: `tools/build_arm_zig.sh` uses Zig (`pip install ziglang`, 0.17.1) targeting `aarch64-linux-gnu.2.31`.
-  Result (rebuilt for Phase 10, audio + `pow`/`exp`/`tanh` pull in newer libm symbols): needs glibc **2.29** (was 2.27), NEEDED = libSDL2-2.0.so.0, libm, libc, libpthread, libdl; libc++ is static (no libstdc++ bundle).
+  Result (re-checked after Phase 10 with `readelf -V`; the synth uses float `powf` because the double `pow` needs GLIBC_2.29): needs only glibc **2.27**, NEEDED = libSDL2-2.0.so.0, libm, libc, libpthread, libdl; libc++ is static (no libstdc++ bundle).
   (Previous GCC-13 build needed glibc 2.38.) Still unverified: that the device firmware has SDL2 2.0.x and glibc >= 2.27.
 - **NOT tested**: not installed via PortMaster, not run on a device or under qemu. port.json/script follow the docs but are unvalidated by PortMaster's checks.
 - Sysroot recipe (arm64 SDL2 headers + libSDL2 stub for linking only): download Ubuntu noble arm64 `libsdl2-dev` + deps with apt using a private

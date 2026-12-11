@@ -25,7 +25,9 @@ void Synth::spawn(int wave, float f0, float f1, float secs, float gain, float de
   for (int i = 0; i < MAXV; i++) { if (!v_[i].on) { slot = i; break; } if (v_[i].t > oldT) { oldT = v_[i].t; oldest = i; } }
   if (slot < 0) slot = oldest;   // steal the voice that has been playing longest
   Voice& v = v_[slot];
-  v = Voice{}; v.on = true; v.wave = wave; v.f0 = f0; v.f1 = f1; v.len = std::max(1, (int)(secs * rate_)); v.delay = (int)(delay * rate_);
+  v = Voice{}; v.on = true; v.wave = wave; v.f = f0; v.len = std::max(1, (int)(secs * rate_)); v.delay = (int)(delay * rate_);
+  // exponential frequency sweep as a per-sample multiplier (float powf: the double pow needs a newer glibc than the target has)
+  v.mult = (f0 > 1 && f1 > 1) ? (double)std::pow(f1 / f0, 1.0f / (float)v.len) : 1.0;
   v.gain = gain; v.lpK = lpK; v.atk = atk; v.decay = decay; v.sustain = sustain;
 }
 
@@ -59,7 +61,6 @@ float Synth::sample() {
     if (!v.on) continue;
     if (v.delay > 0) { v.delay--; continue; }
     const double u = (double)v.t / v.len;
-    const double f = v.f0 * std::pow(v.f1 / std::max(1.0, v.f0 == 0 ? 1.0 : v.f0), u);   // exponential sweep (f1 == f0 => constant)
     float s = 0;
     switch (v.wave) {
       case W_SINE: s = (float)std::sin(2 * kPi * v.ph); break;
@@ -68,7 +69,7 @@ float Synth::sample() {
       case W_TRI: s = (float)(std::fabs(std::fmod(v.ph, 1.0) * 4 - 2) - 1); break;
       case W_NOISE: v.lp += v.lpK * (noise() - v.lp); s = v.lp * 1.6f; break;
     }
-    v.ph += f / rate_;
+    v.ph += v.f / rate_; v.f *= v.mult;
     const float t = (float)v.t / rate_;
     float env = std::min(1.0f, t / std::max(1e-4f, v.atk));
     if (v.sustain) { const float rest = (float)(v.len - v.t) / rate_; env *= std::min(1.0f, rest / 1.2f); }

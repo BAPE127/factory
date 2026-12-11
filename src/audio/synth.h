@@ -24,7 +24,7 @@ class Synth {
 
  private:
   struct Voice {
-    bool on = false; int wave = 0; double ph = 0, f0 = 0, f1 = 0; int t = 0, len = 0, delay = 0;
+    bool on = false; int wave = 0; double ph = 0, f = 0, mult = 1; int t = 0, len = 0, delay = 0;
     float gain = 0, lpK = 1, lp = 0; float atk = 0.004f, decay = 4; bool sustain = false;
   };
   static constexpr int MAXV = 24;

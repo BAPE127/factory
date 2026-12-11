@@ -166,15 +166,16 @@ void World::stepFluidFlow() {
       fdelta_[si] -= m; fdelta_[di] += m;
       dst->ft[db] = f; moved = true;
     }
-    if (!moved) break;
+    bool cleared = false;
     for (const FluidLink& l : flinks_) {
       for (int s = 0; s < 2; s++) {
         Entity& E = ents_[s ? l.b : l.a]; const int b = s ? l.bb : l.ba;
         int32_t& d = fdelta_[(s ? l.b : l.a) * 5 + b];
         if (d) { E.fl[b] += d; d = 0; }
-        if (E.fl[b] <= 0) { E.fl[b] = 0; E.ft[b] = F_NONE; }
+        if (E.fl[b] <= 0) { if (E.ft[b] != F_NONE) cleared = true; E.fl[b] = 0; E.ft[b] = F_NONE; }
       }
     }
+    if (!moved && !cleared) break;   // nothing moved and nothing was reset: a fixed point, so every later pass would do nothing too
   }
 }
 
