@@ -7,6 +7,8 @@
 #include <deque>
 #include <unordered_map>
 #include <utility>
+#include <string>
+#include <memory>
 #include <vector>
 
 namespace ff {
@@ -159,6 +161,9 @@ class World {
   static int count(const Entity& e, ItemId it);
   static int takeFrom(Entity& e, ItemId it, int n);
 
+  // ---- save / load (world_save.cpp): a complete, checksummed snapshot; load leaves the world untouched on any error
+  std::vector<uint8_t> saveBytes() const;
+  bool loadBytes(const uint8_t* data, size_t size, std::string* err = nullptr);
   uint64_t checksum() const;                          // determinism / regression
   // Statistics: total items produced per item id.
   uint64_t produced[I_COUNT] = {};
@@ -239,6 +244,8 @@ class World {
   void testOnlyFreePower(bool on) { testFreePower_ = on; }
 
  private:
+  void io(void* ar);          // shared save / load walker (world_save.cpp)
+  void afterLoad();
   void stepSilos();
   void stepLabs();
   void stepModules();

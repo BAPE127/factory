@@ -1,4 +1,5 @@
 #include <array>
+#include "sim/scenarios.h"
 #include <memory>
 #include "sim/world.h"
 #include <cstdio>
@@ -1312,6 +1313,40 @@ int main() {
       CHECK(h->playerInteract(17, 12) && h->entityAt(17, 12)->inv[0].n == 100 && h->entityAt(17, 12)->inv[1].n == 1 && h->player.inv.count(I_ROCKET_PART) == 0);
       CHECK(h->playerInteract(17, 12) && h->entityAt(17, 12)->siloState == 1);
     }
+  }
+  { // ---- phase 10: save / load on the rich demo scene (belts, power, fluids, trains, research, enemies, a launch under way)
+    auto makeRich = [&]() {
+      std::unique_ptr<World> w(new World(160, 160, 4242)); w->generate(); buildFullDemo(*w); buildSkirmish(*w, 80, 80);
+      w->researchOn = true; w->completeTech(0); w->completeTech(1); w->completeTech(2); w->startResearch(4);
+      w->player.inv.add(I_IRON_PLATE, 30); w->player.inv.add(I_IRON_GEAR, 10);
+      w->playerCraft(*recipeByName("iron-gear"));
+      w->run(1200); w->startLaunch(g_demoSiloX, g_demoSiloY); w->run(900);   // countdown over, the rocket is climbing
+      for (int i = 0; i < 4; i++) w->spawnEnemy(20.5f + i, 20.5f, i & 1, -1);
+      w->run(30); return w;
+    };
+    auto a = makeRich();
+    printf("rich world: %zu trains, %zu enemies, pollution %.0f, tech %d, silo state %d\n", a->trains().size(), a->enemies().size(), a->pollutionTotal(), a->curTech, a->entityAt(g_demoSiloX, g_demoSiloY)->siloState);
+    CHECK(a->trains().size() >= 1 && a->pollutionTotal() > 0 && a->curTech == 4 && a->entityAt(g_demoSiloX, g_demoSiloY)->siloState == 2 && !a->enemies().empty());
+    const std::vector<uint8_t> blob = a->saveBytes();
+    printf("save file: %.2f MB (%zu entities slots, %zu trains)\n", blob.size() / 1048576.0, a->entities().size(), a->trains().size());
+    World b(10, 10, 1); std::string err;
+    CHECK(b.loadBytes(blob.data(), blob.size(), &err) && err.empty());
+    CHECK(b.checksum() == a->checksum() && b.width() == 160 && b.tick() == a->tick());
+    CHECK(b.saveBytes() == blob);   // a second save is byte-identical: every saved field survived the round trip
+    bool same = true; for (int i = 0; i < 12 && same; i++) { a->run(300); b.run(300); same = a->checksum() == b.checksum() && a->enemies().size() == b.enemies().size() && a->kills == b.kills && a->curTech == b.curTech && a->techProgress == b.techProgress; }
+    CHECK(same);   // the loaded world keeps evolving exactly like the original (derived caches are pure)
+    CHECK(a->saveBytes() == b.saveBytes());
+    // refusals leave the target untouched
+    const uint64_t before = b.checksum(); std::string e2;
+    std::vector<uint8_t> bad = blob; bad[bad.size() / 2] ^= 0x5a;
+    CHECK(!b.loadBytes(bad.data(), bad.size(), &e2) && !e2.empty() && b.checksum() == before);
+    std::vector<uint8_t> cut(blob.begin(), blob.begin() + blob.size() / 2);
+    CHECK(!b.loadBytes(cut.data(), cut.size(), &e2) && b.checksum() == before);
+    std::vector<uint8_t> junk(64, 0x41); CHECK(!b.loadBytes(junk.data(), junk.size(), &e2) && b.checksum() == before);
+    std::vector<uint8_t> ext = blob; ext.push_back(0); CHECK(!b.loadBytes(ext.data(), ext.size(), &e2) && b.checksum() == before);
+    CHECK(!b.loadBytes(blob.data(), 0, &e2) && b.checksum() == before);
+    for (size_t cutAt : {size_t(3), size_t(40), size_t(200), blob.size() - 1}) CHECK(!b.loadBytes(blob.data(), cutAt, &e2));   // no crash on any truncation
+    printf("sizeof(Entity) = %zu, sizeof(Tile) = %zu\n", sizeof(Entity), sizeof(Tile));
   }
   printf(fails ? "TESTS FAILED\n" : "ALL TESTS PASSED\n");
   return fails;
