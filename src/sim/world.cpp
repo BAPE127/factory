@@ -1,3 +1,4 @@
+#include <chrono>
 #include "sim/world.h"
 #include <algorithm>
 #include <cmath>
@@ -675,20 +676,32 @@ void World::stepPower() {
   }
 }
 
+// One list drives both the real step and the profiling step, so they can never drift apart.
+#define FF_STEP_PHASES(X) X(stepPlayer) X(stepPower) X(stepDrills) X(stepInserters) X(stepFluidMachines) X(stepModules) X(stepMachines) \
+  X(stepLabs) X(stepSilos) X(stepFluidFlow) X(stepTrains) X(stepBelts) X(stepCombat)
+
 void World::step() {
-  stepPlayer();
-  stepPower();
-  stepDrills();
-  stepInserters();
-  stepFluidMachines();
-  stepModules();
-  stepMachines();
-  stepLabs();
-  stepSilos();
-  stepFluidFlow();
-  stepTrains();
-  stepBelts();
-  stepCombat();
+#define X(n) n();
+  FF_STEP_PHASES(X)
+#undef X
+  tick_++;
+}
+
+const char* const* World::stepPhaseNames(int& n) {
+  static const char* const names[] = {
+#define X(n) #n,
+    FF_STEP_PHASES(X)
+#undef X
+  };
+  n = (int)(sizeof names / sizeof names[0]);
+  return names;
+}
+
+void World::stepTimed(uint64_t* ns) {
+  int i = 0;
+#define X(n) { const auto t0 = std::chrono::steady_clock::now(); n(); ns[i++] += (uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - t0).count(); }
+  FF_STEP_PHASES(X)
+#undef X
   tick_++;
 }
 

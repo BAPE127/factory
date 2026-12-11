@@ -138,10 +138,15 @@ static inline bool canMove(const World& w, const Entity& a, int ba, const Entity
 void World::stepFluidFlow() {
   if (fluidDirty_) rebuildFluids();
   if (fdelta_.size() != ents_.size() * 5) { fdelta_.assign(ents_.size() * 5, 0); fdeg_.resize(ents_.size() * 5, 0); }
+  // Capacities only change when a recipe changes, never inside a tick: look them up once, not once per relaxation pass.
+  fcap_.resize(flinks_.size() * 2);
+  for (size_t i = 0; i < flinks_.size(); i++) { fcap_[2 * i] = fluidCap(ents_[flinks_[i].a], flinks_[i].ba); fcap_[2 * i + 1] = fluidCap(ents_[flinks_[i].b], flinks_[i].bb); }
   for (int pass = 0; pass < FLOW_PASSES; pass++) {
-    for (const FluidLink& l : flinks_) {
+    bool moved = false;   // a pass that moves nothing leaves the state untouched, so every later pass would move nothing too
+    for (size_t li = 0; li < flinks_.size(); li++) {
+      const FluidLink& l = flinks_[li];
       Entity& A = ents_[l.a]; Entity& B = ents_[l.b];
-      const int capA = fluidCap(A, l.ba), capB = fluidCap(B, l.bb);
+      const int capA = fcap_[2 * li], capB = fcap_[2 * li + 1];
       if (capA <= 0 || capB <= 0) continue;
       const int64_t fa = A.fl[l.ba], fb = B.fl[l.bb];
       const int64_t t = (fa * capB - fb * capA) / (capA + capB);
@@ -159,8 +164,9 @@ void World::stepFluidFlow() {
       if (m <= 0) continue;
       const int si = (int)(src - ents_.data()) * 5 + sb, di = (int)(dst - ents_.data()) * 5 + db;
       fdelta_[si] -= m; fdelta_[di] += m;
-      dst->ft[db] = f;
+      dst->ft[db] = f; moved = true;
     }
+    if (!moved) break;
     for (const FluidLink& l : flinks_) {
       for (int s = 0; s < 2; s++) {
         Entity& E = ents_[s ? l.b : l.a]; const int b = s ? l.bb : l.ba;

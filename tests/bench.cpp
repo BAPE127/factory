@@ -1,6 +1,7 @@
 // Tick-rate benchmarks. (1) factory: 2000 belts + 200 (electric) inserters + chests on a real pole/generator grid, steady state.
 // Since Phase 4 inserters need power, so this no longer builds against pre-power revisions.   usage: ff_bench [ticks]
 #include "sim/world.h"
+#include "sim/scenarios.h"
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -48,7 +49,20 @@ int main(int argc, char** argv) {
     f.run(ticks);
     double fs = std::chrono::duration<double>(std::chrono::steady_clock::now() - g0).count();
     long long moving = 0; for (auto& e : f.entities()) if (e.alive && e.kind == E_PIPE && e.fl[0] > 0 && e.fl[0] < 100000) moving++;
-    printf("fluids: %d pipes, %d tanks, %zu links, %lld pipes part-filled; %d ticks in %.3f s = %.0f ticks/s (%.1fx real time)\n",
-           placed, tanks, f.fluidLinks().size(), moving, ticks, fs, ticks / fs, ticks / fs / 60.0);
+    printf("fluids: %d pipes, %d tanks, %zu links, %lld pipes part-filled; %d ticks in %.3f s = %.0f ticks/s (%.1fx real time) checksum %llx\n",
+           placed, tanks, f.fluidLinks().size(), moving, ticks, fs, ticks / fs, ticks / fs / 60.0, (unsigned long long)f.checksum());
+  }
+  // (3) the full demo base (machines, labs, silo, trains, nests): where one tick's time goes, per phase.
+  {
+    World d(160, 160, 1337); d.generate(); buildFullDemo(d); buildSkirmish(d, 80, 80); d.player.giveStarterKit(true);
+    d.run(3000);
+    int n; const char* const* names = World::stepPhaseNames(n);
+    uint64_t ns[32] = {};
+    const int T = ticks / 2;
+    for (int i = 0; i < T; i++) d.stepTimed(ns);
+    uint64_t total = 0; for (int i = 0; i < n; i++) total += ns[i];
+    int ents = 0; for (auto& e : d.entities()) ents += e.alive;
+    printf("demo base (%d entities): %.0f ticks/s; per tick %.1f us\n", ents, T / (total / 1e9), total / 1e3 / T);
+    for (int i = 0; i < n; i++) printf("  %-18s %6.2f us  %4.1f%%\n", names[i], ns[i] / 1e3 / T, 100.0 * ns[i] / total);
   }
 }

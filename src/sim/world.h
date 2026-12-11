@@ -209,6 +209,9 @@ class World {
   int curTech = -1; float techProgress = 0;                // research in progress, units done so far
   bool techDone(int i) const { return i >= 0 && i < (int)techDone_.size() && techDone_[i]; }
   bool techAvailable(int i) const;                         // not done, every prerequisite done
+  // Profiling: the same tick as step(), adding each phase's wall time (ns) to ns[0..n). Only the benchmark uses it.
+  static const char* const* stepPhaseNames(int& n);
+  void stepTimed(uint64_t* ns);
   bool startResearch(int i);                               // false if locked / already done
   bool recipeUnlocked(const Recipe* r) const { if (!researchOn) return true; int t = techUnlockedBy(r); return t < 0 || techDone(t); }
   bool playerCraft(const Recipe& r);                       // enqueues a hand craft if the recipe is unlocked
@@ -226,6 +229,7 @@ class World {
 
   // ---- fluids ----
   struct PortPos { int ix, iy, ox, oy; uint8_t box; };   // inner tile (inside the footprint) and the outside tile it faces
+  std::vector<int> fcap_;                                 // scratch: per-link box capacities for the current tick
   struct FluidLink { int a, ba, b, bb; };                 // two fluid boxes that exchange fluid
   int portsOf(const Entity& e, PortPos* out) const;       // world-space ports of a fluid entity (rotated by its direction)
   int fluidCap(const Entity& e, int box) const;           // capacity in milli-units right now (0 = box closed / unused)
