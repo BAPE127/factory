@@ -205,8 +205,28 @@ did not exist yet, so it is built first as the foundation for "advanced research
       A / B closes it and play continues. Debug flags: `--launch` (start the demo silo), `--won` (show the victory screen).
 - NOT done / limits: removing a silo mid-launch loses the rocket (parts are consumed when the launch starts); nothing is saved (a win is not remembered); no "rocket in flight" camera / cinematic; satellites give no further reward; the 100-part rocket and the
   recipe costs are Factorio-like guesses and the full production chain has never been played end to end, only checked by tests; the demo silo is pre-loaded.
-## Phases 10–11
-- [ ] Not started: save/load, audio, polish, optimisation pass, device QA. Robotics (spec Phase 6), circuit networks and nuclear (spec Phase 8) are still open.
+## Phase 10 — Polish and optimisation (done 2026-12-11 where listed; PARTIAL overall; host-tested only)
+- [x] Save/load: `sim/world_save.cpp`. One symmetric walker writes and reads every sim field (format v1: header, body, world-checksum trailer, whole-file FNV-1a hash).
+      A damaged or truncated file is refused and leaves the running world untouched. Tests: round trip on a rich world (labs, silo mid-launch, train, enemies, research), re-save is byte-identical,
+      the loaded world evolves identically for 3600 more ticks, every corruption/truncation is refused. File ~0.36 MB for the demo base.
+- [x] Front end: title screen (Continue / New Game / Demo World / Volume / Quit) over a slowly panning map; pause menu on Esc / Start (Resume / Save / Load / Volume / Quit to Title / Quit Game).
+      Autosave every 5 min and on quit/quit-to-title to `autosave.ffs`; the pause-menu save is `save.ffs`; Continue loads the newer, falling back to the other if it is damaged. Writes are temp file + fsync + rename.
+      The demo world never saves. Save dir = `$FF_SAVE_DIR` (the launcher sets it to `conf/`), else SDL's pref path. Settings (`settings.cfg`): volume. The launcher no longer passes `--demo`.
+      Verified by driving the real binary with synthetic keys under xvfb: New Game -> walk -> Save -> Quit, relaunch -> Continue loads the same checksum.
+- [x] Sound and music: `src/audio/synth.*` (no SDL, no sample files). 18 effects (UI, build/remove/refuse, mining, pick-up, craft, shots, hurt, death, kills, structure loss, research jingle, countdown beeps, rocket roar,
+      victory fanfare, save), wind + a machinery hum that follows how many machines run, and a generative pad/arpeggio over a four-chord loop that turns darker and faster when crawlers are near.
+      Triggered by diffing the world between frames (`game/audio_dev.*`). Host tests: every effect is audible, bounded and ends; mixes are bounded; volume scales and 0 is exactly silent; output is
+      deterministic and independent of the callback block size. With `SDL_AUDIODRIVER=dummy` the real game rendered ~9 s of non-silent audio. **No human has listened to any of it**; levels and taste are unverified.
+- [x] Extended testing: `ff_soak [seeds] [gameHours]` = seeded fuzz (random place/remove/interact/craft/research/module/teleport/enemy spawns, tile<->footprint invariants, finiteness, save->load round trip)
+      and a soak of the demo base (plain and with a raiding party) for N game hours, twice, same checksum required. Last run: 300 seeds x 400 ops, 3 game hours x 2 configs, all passed;
+      a deliberately broken invariant is caught.
+- [x] Performance: `ff_bench` now breaks a tick down per phase on the full demo base (~6.6 us/tick, ~150k ticks/s on the build host; fluid flow is about half). Fluid relaxation now looks capacities up once per tick and
+      stops when a pass moves nothing (bit-identical: soak checksums unchanged). Worst-case 1200-pipe network ~6.7k ticks/s on the host. These are host numbers; **no frame-rate or CPU measurement exists for the device**.
+- [~] Art / animation / UI: title logo, menus, and everything from earlier phases. No new sprite work this phase; no settings beyond volume; no controller-remap or key-help screen.
+- Not done / limits: no chunk streaming (fixed 160x160 map); no per-slot save management (one manual slot + autosave); New Game starts immediately (no confirm, the next autosave replaces `autosave.ffs`);
+  the autosave blocks for one fsync (unmeasured on an SD card); audio device failure is silent (game runs without sound); Start now opens the pause menu on gamepads (it used to quit).
+## Phase 11 — Final packaging
+- [ ] Not started: device QA (controls, audio, saves, long-run performance on the real TrimUI), release polish. Robotics (spec Phase 6), circuit networks and nuclear (spec Phase 8) are still open.
 
 ## Known limitations / bugs
 - Belts: no in-place tier upgrade (remove and rebuild); lane-drop rules for inserters are our own, not Factorio's.
@@ -228,7 +248,7 @@ did not exist yet, so it is built first as the foundation for "advanced research
   `screenshot.png` (640x480, real capture of the host build), `factoryfrontier/` with `factoryfrontier.aarch64`, `libs.aarch64/`, `licenses/`.
   Zip integrity verified with `unzip -t`; launch script passes `bash -n`.
 - **Old-glibc build (done)**: `tools/build_arm_zig.sh` uses Zig (`pip install ziglang`, 0.17.1) targeting `aarch64-linux-gnu.2.31`.
-  Result: needs only glibc **2.27**, NEEDED = libSDL2-2.0.so.0, libm, libc, libpthread, libdl; libc++ is static (no libstdc++ bundle).
+  Result (rebuilt for Phase 10, audio + `pow`/`exp`/`tanh` pull in newer libm symbols): needs glibc **2.29** (was 2.27), NEEDED = libSDL2-2.0.so.0, libm, libc, libpthread, libdl; libc++ is static (no libstdc++ bundle).
   (Previous GCC-13 build needed glibc 2.38.) Still unverified: that the device firmware has SDL2 2.0.x and glibc >= 2.27.
 - **NOT tested**: not installed via PortMaster, not run on a device or under qemu. port.json/script follow the docs but are unvalidated by PortMaster's checks.
 - Sysroot recipe (arm64 SDL2 headers + libSDL2 stub for linking only): download Ubuntu noble arm64 `libsdl2-dev` + deps with apt using a private
