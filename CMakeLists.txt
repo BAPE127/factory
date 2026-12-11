@@ -23,6 +23,8 @@ add_executable(ff_tests tests/test_main.cpp)
 target_link_libraries(ff_tests ffsim ffaudio)
 add_executable(ff_bench tests/bench.cpp)
 target_link_libraries(ff_bench ffsim)
+add_executable(ff_soak tests/fuzz.cpp)
+target_link_libraries(ff_soak ffsim)
 enable_testing()
 add_test(NAME sim COMMAND ff_tests)
 
