@@ -26,6 +26,8 @@ static const ItemDef kItems[I_COUNT] = {
   {"artillery-shell", 20, 0}, {"artillery-turret", 5, 0},
   {"logistic-science-pack", 200, 0}, {"chemical-science-pack", 200, 0},
   {"speed-module", 50, 0}, {"productivity-module", 50, 0}, {"efficiency-module", 50, 0}, {"lab", 10, 0}, {"beacon", 10, 0},
+  {"production-science-pack", 200, 0}, {"utility-science-pack", 200, 0}, {"low-density-structure", 200, 0}, {"rocket-control-unit", 200, 0},
+  {"rocket-fuel", 100, 0}, {"rocket-part", 200, 0}, {"satellite", 1, 0}, {"rocket-silo", 1, 0},
 };
 static_assert(sizeof(kItems) / sizeof(kItems[0]) == I_COUNT, "kItems must have one row per ItemId");
 
@@ -109,6 +111,15 @@ static const Recipe kRecipeTable[] = {
   {"productivity-module", 15.0f, {{I_ADV_CIRCUIT,5},{I_CIRCUIT,5}}, 2, {{I_PROD_MODULE,1}}, 1, false},
   {"efficiency-module", 15.0f, {{I_ADV_CIRCUIT,5},{I_CIRCUIT,5}}, 2, {{I_EFF_MODULE,1}}, 1, false},
   {"beacon", 15.0f, {{I_CIRCUIT,20},{I_ADV_CIRCUIT,20},{I_STEEL_PLATE,10}}, 3, {{I_ITEM_BEACON,1}}, 1, false},   // simplified: no copper cable
+  // ---- Phase 9: advanced science and rocket manufacturing (simplified ingredient lists, 3 at most)
+  {"production-science-pack", 21.0f, {{I_ITEM_ELECTRIC_FURNACE,1},{I_PROD_MODULE,1},{I_ITEM_RAIL,30}}, 3, {{I_PURPLE_SCIENCE,3}}, 1, false},
+  {"utility-science-pack", 21.0f, {{I_RCU,2},{I_LDS,3},{I_ITEM_ACCUMULATOR,1}}, 3, {{I_YELLOW_SCIENCE,3}}, 1, false},
+  {"low-density-structure", 20.0f, {{I_COPPER_PLATE,20},{I_STEEL_PLATE,2},{I_PLASTIC,5}}, 3, {{I_LDS,1}}, 1, false},
+  {"rocket-control-unit", 30.0f, {{I_ADV_CIRCUIT,2},{I_SPEED_MODULE,1}}, 2, {{I_RCU,1}}, 1, false},
+  {"rocket-fuel", 30.0f, {{I_SOLID_FUEL,10}}, 1, {{I_ROCKET_FUEL,1}}, 1, false, RC_ASSEMBLE, {{F_LIGHT,10,0}}, 1},   // light oil through a fluid port: assembler only
+  {"rocket-part", 3.0f, {{I_LDS,10},{I_RCU,10},{I_ROCKET_FUEL,10}}, 3, {{I_ROCKET_PART,1}}, 1, false},               // assembler only (not hand-craftable); 100 parts make a rocket
+  {"satellite", 5.0f, {{I_LDS,100},{I_RCU,100},{I_ITEM_SOLAR,50}}, 3, {{I_SATELLITE,1}}, 1, false},
+  {"rocket-silo", 30.0f, {{I_STEEL_PLATE,200},{I_ADV_CIRCUIT,100},{I_ITEM_PIPE,200}}, 3, {{I_ITEM_SILO,1}}, 1, false},
   {"assembling-machine", 0.5f, {{I_CIRCUIT,3},{I_IRON_GEAR,5},{I_IRON_PLATE,9}}, 3, {{I_ITEM_ASSEMBLER,1}}, 1, false},
 };
 static const std::vector<Recipe> kRecipes(std::begin(kRecipeTable), std::end(kRecipeTable));
@@ -164,8 +175,9 @@ const Proto kProtos[] = {
   {"STONE WALL",            I_ITEM_WALL,         1, 1, 0,  0,  0, 0, PW_NONE,     0, 0, 0, false},
   {"ENEMY NEST",            I_NONE,              2, 2, 0,  0,  0, 0, PW_NONE,     0, 0, 0, false},
   {"ARTILLERY TURRET",      I_ITEM_ARTILLERY,    3, 3, 1,  0,  0, 0, PW_NONE,     0, 0, 0, false},
-  {"RESEARCH LAB",          I_ITEM_LAB,          3, 3, 5,  0,  0, 0, PW_CONSUMER, 60, 0, 0, false},   // E_LAB: 3 pack slots + 2 module slots
+  {"RESEARCH LAB",          I_ITEM_LAB,          3, 3, 7,  0,  0, 0, PW_CONSUMER, 60, 0, 0, false},   // E_LAB: 3 pack slots + 2 module slots
   {"BEACON",                I_ITEM_BEACON,       3, 3, 2,  0,  0, 0, PW_CONSUMER, 480, 0, 0, false},  // E_BEACON: 2 module slots
+  {"ROCKET SILO",           I_ITEM_SILO,         5, 5, 2,  0,  0, 0, PW_CONSUMER, 4000, 0, 0, false}, // E_SILO: slot 0 rocket parts, slot 1 satellite; draws power only while launching
 };
 static_assert(sizeof(kProtos) / sizeof(kProtos[0]) == E_COUNT, "kProtos must have one row per EntityKind");
 
@@ -233,6 +245,12 @@ static const std::vector<Tech> kTechs = {
   /*22*/ {"productivity-module", "PRODUCTIVITY MODULES", "PRODUCTIVITY MODULES", {1,1,1}, 50, 30, {21,15,-1}, {"productivity-module"}, TB_NONE, 0},
   /*23*/ {"effect-transmission", "EFFECT TRANSMISSION", "BEACONS SHARE MODULE EFFECTS WITH NEARBY MACHINES", {1,1,1}, 75, 30, {21,15,-1}, {"beacon"}, TB_NONE, 0},
   /*24*/ {"physical-damage-3", "TURRET DAMAGE 3", "+30% DAMAGE FOR GUN TURRETS AND THE PISTOL", {1,1,1}, 300, 30, {19,15,-1}, {}, TB_TURRET_DMG, 0.30f},
+  /*25*/ {"production-science", "PRODUCTION SCIENCE", "PURPLE SCIENCE PACKS", {1,1,1}, 100, 30, {9,22,16}, {"production-science-pack"}, TB_NONE, 0},
+  /*26*/ {"low-density-structure", "LOW DENSITY STRUCTURE", "LIGHT, STRONG ROCKET HULL PLATING", {1,1,1}, 150, 30, {9,15,-1}, {"low-density-structure"}, TB_NONE, 0},
+  /*27*/ {"rocket-fuel", "ROCKET FUEL", "SOLID FUEL AND LIGHT OIL REFINED FOR LAUNCH", {1,1,1}, 300, 30, {17,-1,-1}, {"rocket-fuel"}, TB_NONE, 0},
+  /*28*/ {"rocket-control-unit", "ROCKET CONTROL UNIT", "GUIDANCE ELECTRONICS", {1,1,1}, 300, 30, {21,26,-1}, {"rocket-control-unit"}, TB_NONE, 0},
+  /*29*/ {"utility-science", "UTILITY SCIENCE", "YELLOW SCIENCE PACKS", {1,1,1}, 100, 30, {28,-1,-1}, {"utility-science-pack"}, TB_NONE, 0},
+  /*30*/ {"rocket-silo", "ROCKET SILO", "SILO, ROCKET PARTS AND SATELLITE: THE WAY OFF THIS ISLAND", {1,1,1,1,1}, 1000, 60, {25,27,29}, {"rocket-silo","rocket-part","satellite"}, TB_NONE, 0},
 };
 const std::vector<Tech>& techs() { return kTechs; }
 int techUnlockedBy(const Recipe* r) {

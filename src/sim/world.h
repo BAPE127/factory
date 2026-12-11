@@ -63,6 +63,7 @@ struct Entity {
   ItemId hand = I_NONE; uint8_t swing = 0; uint8_t ret = 0;  // ret: return-swing ticks left
   MachineStatus status = MS_IDLE;
   float modSpeed = 0, modProd = 0, modEnergy = 1, prodAcc = 0;   // Phase 8: effect of own + beacon modules (speed bonus, productivity bonus, energy multiplier), productivity remainder
+  uint8_t siloState = 0; bool siloSat = false; uint32_t siloTimer = 0;   // Phase 9 rocket silo: 0 idle, 1 countdown, 2 ascent; carries a satellite; ticks into the state
   bool working = false;                 // for status / animation
 };
 
@@ -194,6 +195,10 @@ class World {
   uint64_t kills = 0, structuresLost = 0, nestsDestroyed = 0;
   bool damageStructure(int id, float dmg);                 // false once it is destroyed (and removed)
 
+  // ---- Phase 9: rocket silo, launch, victory (see world_rocket.cpp)
+  bool won = false; uint64_t winTick = 0;                  // a satellite reached orbit
+  int rocketsLaunched = 0, satellitesLaunched = 0;
+  bool startLaunch(int x, int y);                          // silo at the tile: needs 100 parts, starts the countdown (a loaded satellite goes along)
   // ---- Phase 8: research, modules, beacons (see world_research.cpp)
   bool researchOn = false;                                 // false: every recipe is available (tests, demo scenes). The real game turns it on.
   int curTech = -1; float techProgress = 0;                // research in progress, units done so far
@@ -234,9 +239,10 @@ class World {
   void testOnlyFreePower(bool on) { testFreePower_ = on; }
 
  private:
+  void stepSilos();
   void stepLabs();
   void stepModules();
-  std::vector<bool> techDone_; std::vector<float> techSaved_; float turretBonus_ = 0; bool stepModulesNow_ = false; int nLabs_ = 0, nBeacons_ = 0;
+  std::vector<bool> techDone_; std::vector<float> techSaved_; float turretBonus_ = 0; bool stepModulesNow_ = false; int nLabs_ = 0, nBeacons_ = 0, nSilos_ = 0;
   void stepCombat();
   void stepPollution();
   void stepNests();

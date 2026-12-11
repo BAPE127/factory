@@ -45,6 +45,7 @@ void Renderer::drawResearch(const World& w, const View& v) {
   const SDL_Color gold{255, 214, 96, 255}, white{232, 238, 246, 255}, dim{150, 168, 188, 255};
   fill(0, 0, SCREEN_W, SCREEN_H, SDL_Color{0, 0, 0, 150});
   const int px = 12, py = 12, pw = SCREEN_W - 24, ph = SCREEN_H - 24;
+  const int CX = std::min(152, (pw - 40) / L.ncol), NW = CX - 12;   // columns shrink to fit deeper trees
   panel(px, py, pw, ph);
   text(px + 12, py + 10, "RESEARCH", 2, gold);
   char buf[160];
@@ -66,10 +67,10 @@ void Renderer::drawResearch(const World& w, const View& v) {
     SDL_Color bc = done ? SDL_Color{90, 200, 120, 255} : cur ? gold : avail ? SDL_Color{150, 176, 210, 255} : SDL_Color{60, 70, 86, 255};
     SDL_SetRenderDrawColor(rd_, bc.r, bc.g, bc.b, 255); SDL_Rect r{x, y, NW, NH}; SDL_RenderDrawRect(rd_, &r);
     if (sel) { SDL_SetRenderDrawColor(rd_, 255, 255, 255, 255); SDL_Rect r2{x - 2, y - 2, NW + 4, NH + 4}; SDL_RenderDrawRect(rd_, &r2); }
-    std::snprintf(buf, sizeof buf, "%.20s", T[i].name);
+    std::snprintf(buf, sizeof buf, "%.*s", std::max(6, (NW - 10) / 6), T[i].name);
     text(x + 5, y + 5, buf, 1, done ? SDL_Color{150, 230, 170, 255} : avail || cur ? white : SDL_Color{110, 122, 140, 255});
-    for (int p = 0; p < 3; p++) if (T[i].packs[p]) {
-      SDL_Rect d{x + 5 + p * 14, y + 17, 12, 12}; SDL_Texture* tx = art_.itemUI[p == 0 ? I_RED_SCIENCE : p == 1 ? I_GREEN_SCIENCE : I_BLUE_SCIENCE];
+    for (int p = 0; p < NUM_PACKS; p++) if (T[i].packs[p]) {
+      SDL_Rect d{x + 5 + p * 14, y + 17, 12, 12}; SDL_Texture* tx = art_.itemUI[packItem(p)];
       SDL_SetTextureAlphaMod(tx, (done || avail || cur) ? 255 : 110); SDL_RenderCopy(rd_, tx, nullptr, &d); SDL_SetTextureAlphaMod(tx, 255);
     }
     if (done) text(x + NW - 18, y + 20, "OK", 1, SDL_Color{150, 230, 170, 255});
@@ -87,8 +88,8 @@ void Renderer::drawResearch(const World& w, const View& v) {
   text(px + 14, dy0 + 24, t.desc, 1, white);
   std::snprintf(buf, sizeof buf, "%d UNITS X %.0f S", t.units, t.sec); text(px + 14, dy0 + 40, buf, 1, dim);
   int ix = px + 14 + textW(buf, 1) + 20;
-  for (int p = 0; p < 3; p++) if (t.packs[p]) {
-    SDL_Rect d{ix, dy0 + 36, 16, 16}; SDL_RenderCopy(rd_, art_.itemUI[p == 0 ? I_RED_SCIENCE : p == 1 ? I_GREEN_SCIENCE : I_BLUE_SCIENCE], nullptr, &d);
+  for (int p = 0; p < NUM_PACKS; p++) if (t.packs[p]) {
+    SDL_Rect d{ix, dy0 + 36, 16, 16}; SDL_RenderCopy(rd_, art_.itemUI[packItem(p)], nullptr, &d);
     std::snprintf(buf, sizeof buf, "X%d", t.units); text(ix + 20, dy0 + 40, buf, 1, white); ix += 20 + textW(buf, 1) + 12;
   }
   int ty = dy0 + 60;

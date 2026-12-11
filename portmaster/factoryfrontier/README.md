@@ -3,7 +3,7 @@
 Original factory-automation game for PortMaster (aarch64). **This build is a tech slice, not the finished game.**
 It has a procedurally generated island (biomes, water, forests, ore fields), a walking engineer with an inventory, manual mining
 and hand-crafting, and a working item-based factory simulation: burner drills, belts (straight + curved), inserters, stone furnaces, assemblers and chests.
-Not yet implemented: robots, circuit networks, nuclear power, rocket, saving. All art is generated in code (original).
+Not yet implemented: robots, circuit networks, nuclear power, saving. Launch a satellite from a rocket silo to win. All art is generated in code (original).
 **Untested on real hardware** at the time of packaging.
 
 ## Controls

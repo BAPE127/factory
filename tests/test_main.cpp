@@ -1,4 +1,5 @@
 #include <array>
+#include <memory>
 #include "sim/world.h"
 #include <cstdio>
 #include <vector>
@@ -1239,6 +1240,62 @@ int main() {
       CHECK(a.turretDamageMul() == 1.0f); a.completeTech(2); a.completeTech(3); CHECK(std::fabs(a.turretDamageMul() - 1.2f) < 1e-6f);
       b.completeTech(2); CHECK(a.checksum() != b.checksum()); b.completeTech(3); CHECK(a.checksum() == b.checksum());
       a.run(600); b.run(600); CHECK(a.checksum() == b.checksum());
+    }
+  }
+  { // ---- phase 9: endgame
+    // every building item and science pack can be made from raw resources (fluids assumed available)
+    bool have[I_COUNT] = {}; for (ItemId r : {I_IRON_ORE, I_COPPER_ORE, I_COAL, I_STONE, I_WOOD}) have[r] = true;
+    for (bool grew = true; grew;) { grew = false; for (auto& r : recipes()) { bool ok = true; for (int i = 0; i < r.nIn; i++) if (!have[r.in[i].item]) ok = false; if (ok) for (int i = 0; i < r.nOut; i++) if (!have[r.out[i].item]) { have[r.out[i].item] = true; grew = true; } } }
+    for (int k = 1; k < E_COUNT; k++) { const Proto& pr = kProtos[k]; if (pr.item != I_NONE && !have[pr.item]) { printf("unreachable building item: %s\n", pr.label); CHECK(false); } }
+    for (int p = 0; p < NUM_PACKS; p++) CHECK(have[packItem(p)]);
+    CHECK(have[I_ROCKET_PART] && have[I_SATELLITE] && have[I_ITEM_SILO]);
+    // no research deadlock: the tech that unlocks each pack's recipe is an ancestor of every tech that needs that pack
+    const auto& T = techs();
+    auto ancestor = [&](int a, int b) { std::vector<int> st{b}; std::vector<bool> seen(T.size(), false); while (!st.empty()) { int c = st.back(); st.pop_back(); for (int pr : T[c].pre) if (pr >= 0 && !seen[pr]) { if (pr == a) return true; seen[pr] = true; st.push_back(pr); } } return false; };
+    bool deadlock = false;
+    for (int i = 0; i < (int)T.size(); i++) for (int p = 0; p < NUM_PACKS; p++) if (T[i].packs[p]) {
+      const Recipe* pr = nullptr; for (auto& r : recipes()) if (r.nOut && r.out[0].item == packItem(p)) pr = &r;
+      const int u = pr ? techUnlockedBy(pr) : -1;
+      if (u >= 0 && (u == i || !ancestor(u, i))) { printf("tech %s needs a pack whose recipe tech %s is not a prerequisite\n", T[i].id, T[u].id); deadlock = true; }
+    }
+    CHECK(!deadlock);
+    { World w(60, 40, 13); w.researchOn = true; CHECK(!w.recipeUnlocked(recipeByName("rocket-part")) && !w.recipeUnlocked(recipeByName("rocket-silo")));
+      for (int i = 0; i < 30; i++) w.completeTech(i); CHECK(!w.recipeUnlocked(recipeByName("rocket-silo"))); w.completeTech(30); CHECK(w.recipeUnlocked(recipeByName("rocket-silo"))); }
+    for (auto* r : handRecipes()) CHECK(r->out[0].item != I_ROCKET_PART);
+    { // a lab runs an all-colour tech only with all five packs
+      World w(60, 40, 14); w.researchOn = true; w.testOnlyFreePower(true); for (int i = 0; i < 30; i++) w.completeTech(i);
+      int lab = w.place(E_LAB, 20, 10, D_E); CHECK(w.startResearch(30));
+      for (int p = 0; p < 4; p++) World::insertInto(w.entities()[lab], packItem(p), 5);
+      w.run(60 * 70); CHECK(w.techProgress == 0 && w.entities()[lab].status == MS_NO_INPUT);
+      World::insertInto(w.entities()[lab], I_YELLOW_SCIENCE, 5); w.run(60 * 62); CHECK(w.techProgress == 1.0f && w.entities()[lab].inv[4].n == 3);
+    }
+    { // silo: parts + satellite -> countdown -> ascent -> victory; no satellite = launch without winning; power and parts are required
+      auto build = [&](bool free) { World* w = new World(60, 40, 15); if (free) w->testOnlyFreePower(true); w->setPlayerPos(10.5f, 10.5f); return w; };
+      std::unique_ptr<World> w(build(true));
+      int s = w->place(E_SILO, 15, 10, D_E); CHECK(s >= 0 && w->entityAt(19, 14) && w->entityAt(19, 14) == w->entityAt(15, 10));   // 5x5
+      CHECK(!w->startLaunch(17, 12) && w->player.msg == M_SILO_PARTS);
+      CHECK(World::insertInto(w->entities()[s], I_ROCKET_PART, 150) == 100 && World::insertInto(w->entities()[s], I_SATELLITE, 1) == 1 && World::insertInto(w->entities()[s], I_SATELLITE, 1) == 0);
+      CHECK(w->startLaunch(17, 12) && w->entities()[s].siloState == 1 && w->entities()[s].inv[0].n == 0 && !w->startLaunch(17, 12));
+      w->run(LAUNCH_COUNTDOWN_TICKS - 1); CHECK(w->entities()[s].siloState == 1 && !w->won);
+      w->run(2); CHECK(w->entities()[s].siloState == 2);
+      w->run(LAUNCH_ASCENT_TICKS - 5); CHECK(!w->won && w->rocketsLaunched == 0);
+      w->run(10); CHECK(w->won && w->rocketsLaunched == 1 && w->satellitesLaunched == 1 && w->entities()[s].siloState == 0 && w->winTick > 0);
+      printf("launch sequence: won at %.1f s after the button\n", w->winTick / 60.0);
+      // a second rocket without a satellite does not change the win tick
+      const uint64_t wt = w->winTick; World::insertInto(w->entities()[s], I_ROCKET_PART, 100); CHECK(w->startLaunch(17, 12)); w->run(LAUNCH_COUNTDOWN_TICKS + LAUNCH_ASCENT_TICKS + 5);
+      CHECK(w->rocketsLaunched == 2 && w->satellitesLaunched == 1 && w->winTick == wt);
+      // without power the sequence holds
+      std::unique_ptr<World> u(build(false)); int s2 = u->place(E_SILO, 15, 10, D_E);
+      World::insertInto(u->entities()[s2], I_ROCKET_PART, 100); World::insertInto(u->entities()[s2], I_SATELLITE, 1);
+      CHECK(u->startLaunch(15, 10)); u->run(3000); CHECK(!u->won && u->entities()[s2].siloState == 1 && u->entities()[s2].siloTimer == 0 && u->entities()[s2].status == MS_NO_POWER);
+      // determinism
+      std::unique_ptr<World> a(build(true)), b(build(true));
+      for (World* x : {a.get(), b.get()}) { int id = x->place(E_SILO, 15, 10, D_E); World::insertInto(x->entities()[id], I_ROCKET_PART, 100); World::insertInto(x->entities()[id], I_SATELLITE, 1); x->startLaunch(15, 10); x->run(1000); }
+      CHECK(a->checksum() == b->checksum());
+      // hand loading from the inventory, then A again launches
+      std::unique_ptr<World> h(build(true)); h->place(E_SILO, 15, 10, D_E); h->player.inv.add(I_ROCKET_PART, 100); h->player.inv.add(I_SATELLITE, 1);
+      CHECK(h->playerInteract(17, 12) && h->entityAt(17, 12)->inv[0].n == 100 && h->entityAt(17, 12)->inv[1].n == 1 && h->player.inv.count(I_ROCKET_PART) == 0);
+      CHECK(h->playerInteract(17, 12) && h->entityAt(17, 12)->siloState == 1);
     }
   }
   printf(fails ? "TESTS FAILED\n" : "ALL TESTS PASSED\n");

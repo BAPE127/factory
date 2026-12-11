@@ -21,14 +21,28 @@ using namespace ff;
 static void buildBeltShowcase(World& world, int cx, int cy);
 static void buildOilSite(World& world, int fx, int fy);
 // Phase 8 demo corner: a small powered research bay (two labs, a beacon and a module-boosted assembler) north-east of the base.
-static void buildLabs(World& world, int cx, int cy) {
-  int bx = cx, by = cy, best = 1 << 30;   // nearest clear 17 x 16 patch of dry land (the demo's oil site and ore lines are in the way near the base)
-  for (int y = 8; y < world.height() - 28; y += 2) for (int x = 8; x < world.width() - 28; x += 2) {
+// Nearest clear patch of dry land: tiles [x-3, x+w-3) x [y-4, y+h-4) free of entities, water, ore and oil (the demo's oil site and ore lines are in the way near the base).
+static void findClear(World& world, int cx, int cy, int w, int h, int& bx, int& by) {
+  bx = cx; by = cy; int best = 1 << 30;
+  for (int y = 8; y < world.height() - h - 8; y += 2) for (int x = 8; x < world.width() - w - 8; x += 2) {
     const int d = (x - cx) * (x - cx) + (y - cy) * (y - cy); if (d >= best) continue;
     bool ok = true;
-    for (int j = -4; j <= 13 && ok; j++) for (int i = -3; i <= 15 && ok; i++) { const Tile& t = world.tile(x + i, y + j); if (t.ent >= 0 || t.ground == G_WATER || t.ore != I_NONE || t.oil) ok = false; }
+    for (int j = -4; j < h - 4 && ok; j++) for (int i = -3; i < w - 3 && ok; i++) { const Tile& t = world.tile(x + i, y + j); if (t.ent >= 0 || t.ground == G_WATER || t.ore != I_NONE || t.oil) ok = false; }
     if (ok) { best = d; bx = x; by = y; }
   }
+}
+static int gSiloX = -1, gSiloY = -1;
+// Phase 9 demo corner: a rocket silo with 100 parts and a satellite loaded, five coal generators on their own poles.
+static void buildSilo(World& world, int cx, int cy) {
+  int bx, by; findClear(world, cx, cy, 16, 16, bx, by);
+  for (int y = by - 3; y <= by + 12; y++) for (int x = bx - 2; x <= bx + 11; x++) { Tile& t = world.tile(x, y); if (t.ent < 0) { t.deco = DECO_NONE; t.ore = I_NONE; t.oreAmount = 0; if (t.ground == G_WATER || t.ground == G_ROCK) t.ground = G_GRASS; } }
+  for (int i = 0; i < 5; i++) { int g = world.place(E_GENERATOR, bx, by + i * 2, D_E); if (g >= 0) world.entities()[g].inv[0] = {I_COAL, 50}; }
+  for (int py : {by + 1, by + 5, by + 9}) world.place(E_POLE, bx + 2, py, D_E);
+  int s = world.place(E_SILO, bx + 4, by + 2, D_E);
+  if (s >= 0) { World::insertInto(world.entities()[s], I_ROCKET_PART, ROCKET_PARTS_NEEDED); World::insertInto(world.entities()[s], I_SATELLITE, 1); gSiloX = bx + 6; gSiloY = by + 4; }
+}
+static void buildLabs(World& world, int cx, int cy) {
+  int bx, by; findClear(world, cx, cy, 19, 18, bx, by);
   for (int y = by - 3; y <= by + 12; y++) for (int x = bx - 2; x <= bx + 14; x++) { Tile& t = world.tile(x, y); if (t.ent < 0) { t.deco = DECO_NONE; t.ore = I_NONE; t.oreAmount = 0; if (t.ground == G_WATER || t.ground == G_ROCK) t.ground = G_GRASS; } }
   int g = world.place(E_GENERATOR, bx, by + 3, D_E); if (g >= 0) world.entities()[g].inv[0] = {I_COAL, 50};
   world.place(E_POLE, bx + 3, by + 1, D_E); world.place(E_POLE, bx + 7, by + 3, D_E);
@@ -195,7 +209,7 @@ static float deadzone(int raw) {
 
 int main(int argc, char** argv) {
   bool demo = false; const char* shotPath = nullptr; double warm = 0; float zoom = 1.0f; unsigned long seed = 1337; int shotFrames = 90;
-  float optSpawnX = -1, optSpawnY = -1; int optUi = 0, optSel = 0, optUiSel = 0; int optResearch = -1; int optTechSel = -1; bool optMine = false, optFree = false, optSkirmish = false, optStats = false; float optCurX = 3, optCurY = 0, optWalkX = 0, optWalkY = 0;
+  float optSpawnX = -1, optSpawnY = -1; int optUi = 0, optSel = 0, optUiSel = 0; bool optLaunch = false, optWon = false; int optResearch = -1; int optTechSel = -1; bool optMine = false, optFree = false, optSkirmish = false, optStats = false; float optCurX = 3, optCurY = 0, optWalkX = 0, optWalkY = 0;
   for (int i = 1; i < argc; i++) {
     if (!std::strcmp(argv[i], "--demo")) demo = true;
     else if (!std::strcmp(argv[i], "--shot") && i + 1 < argc) { shotPath = argv[++i]; demo = true; }
@@ -206,6 +220,8 @@ int main(int argc, char** argv) {
     else if (!std::strcmp(argv[i], "--ui") && i + 1 < argc) optUi = std::atoi(argv[++i]);
     else if (!std::strcmp(argv[i], "--spawn") && i + 2 < argc) { optSpawnX = (float)std::atof(argv[++i]); optSpawnY = (float)std::atof(argv[++i]); }
     else if (!std::strcmp(argv[i], "--mine")) optMine = true;
+    else if (!std::strcmp(argv[i], "--launch")) optLaunch = true;   // debug: start the demo silo's launch sequence at once
+    else if (!std::strcmp(argv[i], "--won")) optWon = true;   // debug: pretend a satellite has already been launched
     else if (!std::strcmp(argv[i], "--research") && i + 1 < argc) optResearch = std::atoi(argv[++i]);   // debug: research on, first N techs done
     else if (!std::strcmp(argv[i], "--techsel") && i + 1 < argc) optTechSel = std::atoi(argv[++i]);   // debug: preselect a tech
     else if (!std::strcmp(argv[i], "--stats")) optStats = true;   // debug: print combat / pollution totals after --warm
@@ -239,6 +255,7 @@ int main(int argc, char** argv) {
   const int icx = world.width() / 2, icy = world.height() / 2;
   if (demo) { buildDemo(world, icx, icy); world.setPlayerPos(icx - 3.5f, icy - 1.5f); }
   if (demo) buildLabs(world, icx + 10, icy - 30);
+  if (demo) buildSilo(world, icx + 30, icy - 10);
   if (demo && optSkirmish) buildSkirmish(world, icx, icy);
   else world.setPlayerPos(icx + 0.5f, icy + 0.5f);
   if (optSpawnX >= 0) world.setPlayerPos(optSpawnX, optSpawnY);
@@ -247,7 +264,9 @@ int main(int argc, char** argv) {
   for (int i = 0; i < optResearch && i < (int)techs().size(); i++) world.completeTech(i);
   world.lastTechDone = -1;
   if (demo && world.researchOn) for (int i = 0; i < (int)techs().size(); i++) if (world.techAvailable(i)) { world.startResearch(i); break; }
+  if (optLaunch && gSiloX >= 0) world.startLaunch(gSiloX, gSiloY);
   if (warm > 0) world.run((uint64_t)(warm * TICKS_PER_SEC));
+  if (optWon) { world.won = true; world.winTick = world.tick(); world.rocketsLaunched = 1; world.satellitesLaunched = 1; }
   if (optStats) std::fprintf(stderr, "stats: kills %llu structures lost %llu crawlers %zu nests destroyed %llu evolution %.3f pollution %.0f\n", (unsigned long long)world.kills, (unsigned long long)world.structuresLost, world.enemies().size(), (unsigned long long)world.nestsDestroyed, world.evolution, world.pollutionTotal());
 
   if (shotPath && optMine) {  // debug: aim the cursor at the nearest mineable tile (ore or tree) within reach
@@ -264,6 +283,7 @@ int main(int argc, char** argv) {
   }
   View view; view.sel = std::clamp(optSel, 0, kHotbarCount - 1);
   view.zoom = zoom; view.ui = optUi; view.uiSel = optUiSel; view.techSel = std::max(0, optTechSel); view.camMode = optFree ? CAM_FREE : CAM_FOLLOW;
+  bool victoryShown = false;
   float curOffX = optCurX, curOffY = optCurY;           // cursor offset from the engineer (follow mode)
   float freeX = world.player.x * TILE_PX, freeY = world.player.y * TILE_PX;  // free-camera centre (px)
   if (optFree) { freeX += optCurX * TILE_PX; freeY += optCurY * TILE_PX; }
@@ -300,6 +320,7 @@ int main(int argc, char** argv) {
     if (view.ui == UI_MAP) {   // look at the spot: free camera there
       view.camMode = CAM_FREE; freeX = (view.mapX + 0.5f) * TILE_PX; freeY = (view.mapY + 0.5f) * TILE_PX; view.snapCamera = false; view.ui = UI_NONE; return;
     }
+    if (view.ui == UI_VICTORY) { view.ui = UI_NONE; return; }
     if (view.ui == UI_RESEARCH) { world.startResearch(view.techSel); return; }
     if (view.ui == UI_CRAFT) { world.playerCraft(*handRecipes()[std::clamp(view.uiSel, 0, nRecipes - 1)]); return; }
     if (cursorInteracts(world, view.curX, view.curY)) world.playerInteract(view.curX, view.curY);
@@ -408,6 +429,7 @@ int main(int argc, char** argv) {
     // Fixed-step simulation; clamp the accumulator to avoid a spiral of death on slow frames.
     acc += frameDt; if (acc > 0.25) acc = 0.25;
     while (acc >= dt) { world.step(); acc -= dt; }
+    if (world.won && !victoryShown) { victoryShown = true; view.ui = UI_VICTORY; }
 
     fpsAcc += frameDt; fpsFrames++;
     if (fpsAcc >= 0.5) { view.fps = (float)(fpsFrames / fpsAcc); fpsAcc = 0; fpsFrames = 0; }

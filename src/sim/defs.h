@@ -22,6 +22,7 @@ enum ItemId : uint8_t {
   I_ITEM_RAIL, I_ITEM_TRAIN_STOP, I_ITEM_LOCOMOTIVE, I_ITEM_WAGON,
   I_AMMO, I_ITEM_TURRET, I_ITEM_WALL, I_SHELL, I_ITEM_ARTILLERY,   // Phase 7: ammunition magazine (10 bullets), gun turret, stone wall
   I_GREEN_SCIENCE, I_BLUE_SCIENCE, I_SPEED_MODULE, I_PROD_MODULE, I_EFF_MODULE, I_ITEM_LAB, I_ITEM_BEACON,   // Phase 8: research, modules, beacons
+  I_PURPLE_SCIENCE, I_YELLOW_SCIENCE, I_LDS, I_RCU, I_ROCKET_FUEL, I_ROCKET_PART, I_SATELLITE, I_ITEM_SILO,   // Phase 9: advanced science, rocket parts
   I_COUNT
 };
 
@@ -62,6 +63,7 @@ enum EntityKind : uint8_t {
   E_RAIL, E_TRAIN_STOP, E_LOCOMOTIVE, E_CARGO_WAGON,   // locomotive / wagon are not tile entities: they are cars of a Train
   E_GUN_TURRET, E_WALL, E_NEST, E_ARTILLERY,                         // Phase 7: defences and the enemy spawner (world generation only)
   E_LAB, E_BEACON,                                                   // Phase 8: research lab, module beacon
+  E_SILO,                                                            // Phase 9: rocket silo (5x5)
   E_COUNT
 };
 
@@ -103,11 +105,17 @@ inline float pollutionPerMin(EntityKind k) {
     case E_PUMPJACK: return 10; default: return 0;
   }
 }
+// ---- Phase 9: rocket silo
+constexpr int ROCKET_PARTS_NEEDED = 100;        // parts that make one rocket
+constexpr int LAUNCH_COUNTDOWN_TICKS = 600;     // 10 s with the doors opening
+constexpr int LAUNCH_ASCENT_TICKS = 900;        // 15 s of climb
 // ---- Phase 8: research, modules, beacons
-// Lab slots: 0 automation (red), 1 logistic (green), 2 chemical (blue) packs, then two module slots. Beacons: two module slots.
-inline int packIndex(ItemId it) { return it == I_RED_SCIENCE ? 0 : it == I_GREEN_SCIENCE ? 1 : it == I_BLUE_SCIENCE ? 2 : -1; }
+// Lab slots: 0 automation (red), 1 logistic (green), 2 chemical (blue), 3 production (purple), 4 utility (yellow) packs, then two module slots. Beacons: two module slots.
+constexpr int NUM_PACKS = 5;
+inline int packIndex(ItemId it) { return it == I_RED_SCIENCE ? 0 : it == I_GREEN_SCIENCE ? 1 : it == I_BLUE_SCIENCE ? 2 : it == I_PURPLE_SCIENCE ? 3 : it == I_YELLOW_SCIENCE ? 4 : -1; }
+inline ItemId packItem(int i) { static const ItemId v[NUM_PACKS] = {I_RED_SCIENCE, I_GREEN_SCIENCE, I_BLUE_SCIENCE, I_PURPLE_SCIENCE, I_YELLOW_SCIENCE}; return v[i]; }
 inline bool isModule(ItemId it) { return it == I_SPEED_MODULE || it == I_PROD_MODULE || it == I_EFF_MODULE; }
-inline int moduleBase(EntityKind k) { return k == E_ASSEMBLER || k == E_CHEM_PLANT ? 5 : k == E_LAB ? 3 : k == E_BEACON ? 0 : -1; }   // first module slot, -1 = no module slots
+inline int moduleBase(EntityKind k) { return k == E_ASSEMBLER || k == E_CHEM_PLANT ? 5 : k == E_LAB ? NUM_PACKS : k == E_BEACON ? 0 : -1; }   // first module slot, -1 = no module slots
 constexpr int MODULE_SLOTS = 2;
 struct ModuleEffect { float speed, prod, energy; };   // fractions: +0.2 = +20 %
 inline ModuleEffect moduleEffect(ItemId it) {
@@ -119,7 +127,7 @@ constexpr int BEACON_RANGE = 3;           // tiles beyond the beacon's edge (9x9
 enum TechBonus : uint8_t { TB_NONE = 0, TB_TURRET_DMG };   // permanent bonus granted on completion
 struct Tech {
   const char* id; const char* name; const char* desc;
-  uint8_t packs[3];            // 1 if each unit needs one automation / logistic / chemical pack
+  uint8_t packs[NUM_PACKS];    // 1 if each unit needs one pack of that colour (see packItem)
   uint16_t units; float sec;   // units to research, seconds per unit in one lab at speed 1
   int8_t pre[3];               // prerequisite tech indices (always lower than this tech's own index), -1 = none
   const char* unlock[8];       // recipes unlocked by name (nullptr terminated)

@@ -70,7 +70,7 @@ int World::place(EntityKind k, int x, int y, Dir d) {
   if (fluidDef(k)) fluidDirty_ = true;
   if (isRail(k)) railVersion_++;
   if (k == E_GUN_TURRET || k == E_NEST || k == E_ARTILLERY) combatDirty_ = true;
-  if (k == E_LAB) nLabs_++; else if (k == E_BEACON) nBeacons_++;
+  if (k == E_LAB) nLabs_++; else if (k == E_BEACON) nBeacons_++; else if (k == E_SILO) nSilos_++;
   return id;
 }
 
@@ -97,7 +97,7 @@ bool World::remove(int x, int y) {
   if (!e) return false;
   if (isRail(e->kind)) { if (trainOnTile(x, y)) return false; railVersion_++; }
   if (e->kind == E_GUN_TURRET || e->kind == E_NEST || e->kind == E_ARTILLERY) combatDirty_ = true;
-  if (e->kind == E_LAB) nLabs_--; else if (e->kind == E_BEACON) nBeacons_--;
+  if (e->kind == E_LAB) nLabs_--; else if (e->kind == E_BEACON) nBeacons_--; else if (e->kind == E_SILO) nSilos_--;
   auto kill = [&](int tx, int ty) {
     int id = tile(tx, ty).ent;
     const Entity& en = ents_[id];
@@ -124,6 +124,11 @@ int World::insertInto(Entity& e, ItemId it, int n) {
   int left = n;
   int cap = itemDef(it).stack;
   // Phase 8: labs take packs only in their own slot, and modules only go to module slots (never into ingredient slots)
+  if (e.kind == E_SILO) {   // rocket parts in slot 0 (up to one rocket's worth), a satellite in slot 1
+    if (it == I_ROCKET_PART) { int t = std::min(n, ROCKET_PARTS_NEEDED - (int)e.inv[0].n); if (t > 0) { e.inv[0].item = it; e.inv[0].n += t; } return std::max(t, 0); }
+    if (it == I_SATELLITE && e.inv[1].n == 0) { e.inv[1] = {it, 1}; return 1; }
+    return 0;
+  }
   if (e.kind == E_LAB && packIndex(it) >= 0) { Stack& s = e.inv[packIndex(it)]; int t = std::min<int>(n, cap - (s.item == it ? s.n : 0)); if (s.n && s.item != it) t = 0; if (t > 0) { s.item = it; s.n += t; } return std::max(t, 0); }
   if (const int mb = moduleBase(e.kind); mb >= 0 && (isModule(it) || e.kind == E_BEACON)) {
     if (!isModule(it)) return 0;
@@ -335,8 +340,9 @@ bool World::machineAccepts(const Entity& e, ItemId it) const {
       return it == I_AMMO && count(e, it) < 20;
     case E_ARTILLERY:
       return it == I_SHELL && count(e, it) < 10;
+    case E_SILO: return (it == I_ROCKET_PART && e.inv[0].n < ROCKET_PARTS_NEEDED) || (it == I_SATELLITE && e.inv[1].n == 0);
     case E_LAB:
-      if (isModule(it)) { for (int i = 3; i < 5; i++) if (e.inv[i].n == 0) return true; return false; }
+      if (isModule(it)) { for (int i = NUM_PACKS; i < NUM_PACKS + MODULE_SLOTS; i++) if (e.inv[i].n == 0) return true; return false; }
       return packIndex(it) >= 0 && e.inv[packIndex(it)].n < 10 && (e.inv[packIndex(it)].n == 0 || e.inv[packIndex(it)].item == it);
     case E_BEACON:
       if (it == I_PROD_MODULE || !isModule(it)) return false;   // productivity modules do not work in beacons
@@ -678,6 +684,7 @@ void World::step() {
   stepModules();
   stepMachines();
   stepLabs();
+  stepSilos();
   stepFluidFlow();
   stepTrains();
   stepBelts();
@@ -693,7 +700,7 @@ uint64_t World::checksum() const {
     mix(e.kind); mix(e.station); mix((uint64_t)e.x << 16 | (uint16_t)e.y); mix(e.mineIdx); mix((uint64_t)(int64_t)(e.fuelMJ * 1000)); mix((uint64_t)(int64_t)(e.charge * 100)); mix((uint64_t)(int64_t)(e.pacc * 1000)); mix(e.ug | e.sp << 1 | e.rr[0] << 2 | e.rr[1] << 3);
     for (int l = 0; l < 2; l++) { mix(l + 77); for (int i = 0; i < e.beltN[l]; i++) mix((uint64_t)e.belt[l][i].item << 16 | (uint16_t)e.belt[l][i].pos); }
     for (int i = 0; i < e.nInv; i++) mix((uint64_t)e.inv[i].item << 16 | e.inv[i].n);
-    mix((uint64_t)(e.progress * 1000)); mix((uint64_t)(int64_t)(e.modSpeed * 1000) ^ (uint64_t)(int64_t)(e.modProd * 1000) << 20 ^ (uint64_t)(int64_t)(e.prodAcc * 1000) << 40); mix(e.hand); mix(e.filter); mix((uint64_t)(int64_t)(e.hp * 10));
+    mix((uint64_t)(e.progress * 1000)); mix((uint64_t)(int64_t)(e.modSpeed * 1000) ^ (uint64_t)(int64_t)(e.modProd * 1000) << 20 ^ (uint64_t)(int64_t)(e.prodAcc * 1000) << 40); mix(e.hand); mix(e.filter); mix(e.siloState | (uint64_t)e.siloSat << 8 | (uint64_t)e.siloTimer << 16); mix((uint64_t)(int64_t)(e.hp * 10));
     for (int b = 0; b < 5; b++) mix((uint64_t)(uint32_t)e.fl[b] << 8 | e.ft[b]);
   }
   for (auto& t : trains_) {
@@ -705,6 +712,7 @@ uint64_t World::checksum() const {
   for (float v : pol_) mix((uint64_t)(int64_t)(v * 1000));
   for (size_t i = 0; i < techDone_.size(); i++) if (techDone_[i]) mix(i + 5000);
   for (size_t i = 0; i < techSaved_.size(); i++) if (techSaved_[i] > 0) mix((uint64_t)(techSaved_[i] * 100) << 8 ^ (i + 7000));
+  mix((uint64_t)won | winTick << 1); mix((uint64_t)rocketsLaunched << 8 | (uint64_t)satellitesLaunched);
   mix((uint64_t)(int64_t)curTech + 9000); mix((uint64_t)(int64_t)(techProgress * 100));
   mix((uint64_t)(int64_t)(player.health * 100)); mix(kills); mix(structuresLost);
   mix((uint64_t)(int64_t)(player.x * 1000)); mix((uint64_t)(int64_t)(player.y * 1000));

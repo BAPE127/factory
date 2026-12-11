@@ -41,7 +41,8 @@ void Player::giveStarterKit(bool rich) {
     inv.add(I_ITEM_BOILER, 4); inv.add(I_ITEM_ENGINE, 8); inv.add(I_ITEM_REFINERY, 2); inv.add(I_ITEM_CHEM_PLANT, 4);
     inv.add(I_ITEM_RAIL, 200); inv.add(I_ITEM_TRAIN_STOP, 4); inv.add(I_ITEM_LOCOMOTIVE, 2); inv.add(I_ITEM_WAGON, 4);
     inv.add(I_ITEM_LAB, 4); inv.add(I_ITEM_BEACON, 4); inv.add(I_SPEED_MODULE, 8); inv.add(I_EFF_MODULE, 4); inv.add(I_PROD_MODULE, 4);
-    inv.add(I_RED_SCIENCE, 100); inv.add(I_GREEN_SCIENCE, 100); inv.add(I_BLUE_SCIENCE, 60);
+    inv.add(I_RED_SCIENCE, 100); inv.add(I_GREEN_SCIENCE, 100); inv.add(I_BLUE_SCIENCE, 60); inv.add(I_PURPLE_SCIENCE, 40); inv.add(I_YELLOW_SCIENCE, 40);
+    inv.add(I_ITEM_SILO, 1); inv.add(I_ROCKET_PART, 100); inv.add(I_SATELLITE, 1);
     inv.add(I_AMMO, 100); inv.add(I_ITEM_TURRET, 6); inv.add(I_ITEM_WALL, 40); inv.add(I_SHELL, 20); inv.add(I_ITEM_ARTILLERY, 2);
     inv.add(I_COAL, 100); inv.add(I_IRON_PLATE, 200); inv.add(I_COPPER_PLATE, 100); inv.add(I_STONE, 50); inv.add(I_WOOD, 20);
   } else {  // Factorio-like humble start
@@ -52,7 +53,7 @@ void Player::giveStarterKit(bool rich) {
 const std::vector<const Recipe*>& handRecipes() {
   static std::vector<const Recipe*> v = [] {
     std::vector<const Recipe*> r;
-    for (auto& x : recipes()) if (!x.smelting && x.cat == RC_ASSEMBLE && x.nFin == 0) r.push_back(&x);
+    for (auto& x : recipes()) if (!x.smelting && x.cat == RC_ASSEMBLE && x.nFin == 0 && x.out[0].item != I_ROCKET_PART) r.push_back(&x);   // rocket parts are assembler-only
     return r;
   }();
   return v;

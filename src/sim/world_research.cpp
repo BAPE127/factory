@@ -110,11 +110,11 @@ void World::stepLabs() {
     const Tech& t = T[curTech];
     if (e.progress == 0) {
       bool have = true;
-      for (int p = 0; p < 3; p++) if (t.packs[p] && e.inv[p].n < 1) have = false;
+      for (int p = 0; p < NUM_PACKS; p++) if (t.packs[p] && e.inv[p].n < 1) have = false;
       if (!have) { e.status = MS_NO_INPUT; continue; }
       e.demandKJ = proto(E_LAB).drawKW * DT * e.modEnergy;
       if (e.sat <= 0) { e.status = MS_NO_POWER; continue; }
-      for (int p = 0; p < 3; p++) if (t.packs[p]) { e.inv[p].n--; consumed[e.inv[p].item]++; if (!e.inv[p].n) e.inv[p].item = I_NONE; }
+      for (int p = 0; p < NUM_PACKS; p++) if (t.packs[p]) { e.inv[p].n--; consumed[e.inv[p].item]++; if (!e.inv[p].n) e.inv[p].item = I_NONE; }
       e.progress = 1e-6f;
     }
     e.demandKJ = proto(E_LAB).drawKW * DT * e.modEnergy;

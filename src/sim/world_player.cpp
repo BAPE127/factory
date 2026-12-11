@@ -206,8 +206,14 @@ bool World::playerInteract(int x, int y) {
   };
   switch (e->kind) {
     case E_BURNER_DRILL: case E_GENERATOR: case E_BOILER: topUpFuel(e->inv[0]); break;
+    case E_SILO: {   // A loads parts and the satellite from the inventory; with everything in place it starts the launch
+      const int want = ROCKET_PARTS_NEEDED - (int)e->inv[0].n, got = want > 0 ? inv.remove(I_ROCKET_PART, std::min(want, inv.count(I_ROCKET_PART))) : 0;
+      if (got) { e->inv[0].item = I_ROCKET_PART; e->inv[0].n += got; did = true; }
+      if (e->inv[1].n == 0 && inv.count(I_SATELLITE)) { inv.remove(I_SATELLITE, 1); e->inv[1] = {I_SATELLITE, 1}; did = true; }
+      if (!did) { startLaunch(x, y); return true; }
+    } break;
     case E_LAB: case E_BEACON: {   // A fills a lab with science packs (up to 10 each) and fits modules from the inventory
-      if (e->kind == E_LAB) for (ItemId pk : {I_RED_SCIENCE, I_GREEN_SCIENCE, I_BLUE_SCIENCE}) {
+      if (e->kind == E_LAB) for (ItemId pk : {I_RED_SCIENCE, I_GREEN_SCIENCE, I_BLUE_SCIENCE, I_PURPLE_SCIENCE, I_YELLOW_SCIENCE}) {
         const int s = packIndex(pk), want = 10 - (e->inv[s].item == pk ? (int)e->inv[s].n : 0);
         if (want > 0 && inv.count(pk)) { const int got = inv.remove(pk, std::min(want, inv.count(pk))); if (got) { e->inv[s].item = pk; e->inv[s].n += got; did = true; } }
       }

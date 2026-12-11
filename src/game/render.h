@@ -13,7 +13,7 @@ constexpr int TILE_PX = 32;
 constexpr int SCREEN_W = 1280, SCREEN_H = 720;
 
 int researchMove(int sel, int ddx, int ddy);   // tech tree cursor navigation (render_research.cpp)
-enum UiMode { UI_NONE = 0, UI_INVENTORY, UI_CRAFT, UI_MAP, UI_RESEARCH };
+enum UiMode { UI_NONE = 0, UI_INVENTORY, UI_CRAFT, UI_MAP, UI_RESEARCH, UI_VICTORY };
 enum CamMode { CAM_FOLLOW = 0, CAM_FREE };
 
 struct View {
@@ -92,6 +92,8 @@ class Renderer {
   void drawMap(const World& w, const View& v);
   void drawResearch(const World& w, const View& v);
   void drawResearchHud(const World& w);
+  void drawLaunchHud(const World& w);
+  void drawVictory(const World& w, const View& v);
   void drawMinimap(const World& w, const View& v, int camX, int camY, int x, int y);
   void drawInspect(const World& w, const View& v, int x, int y, int ww, int hh);
 

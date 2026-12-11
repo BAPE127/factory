@@ -584,6 +584,37 @@ Canvas itemIcon(ItemId it, int S) {
       c.rect((int)(4.2f * k), (int)(0.8f * k), (int)(1.6f * k), (int)(5.6f * k), C(180, 174, 210)); c.disc(m, 1.2f * k, 1.1f * k, C(214, 70, 120));
       c.bevel((int)(0.8f * k), (int)(5.6f * k), (int)(8.4f * k), (int)(3.6f * k), C(96, 80, 134), C(170, 154, 214), C(48, 38, 74)); c.rect((int)(2 * k), (int)(6.4f * k), (int)(2 * k), (int)(1.6f * k), C(20, 16, 34)); c.rect((int)(6 * k), (int)(6.4f * k), (int)(2 * k), (int)(1.6f * k), C(20, 16, 34));
       break;
+    case I_PURPLE_SCIENCE: case I_YELLOW_SCIENCE: {
+      const bool pu = it == I_PURPLE_SCIENCE;
+      c.disc(m, m + 1.4f * k, 3.2f * k, pu ? C(78, 30, 120) : C(150, 110, 10)); c.disc(m, m + 1.2f * k, 2.5f * k, pu ? C(176, 90, 230) : C(246, 208, 50)); c.disc(m - 0.8f * k, m + 0.5f * k, 0.9f * k, pu ? C(235, 200, 255) : C(255, 246, 190));
+      c.rect((int)(m - 1.0f * k), (int)(1.2f * k), (int)(2 * k), (int)(2.8f * k), C(186, 204, 214)); c.rect((int)(m - 1.4f * k), (int)(1.0f * k), (int)(2.8f * k), 1, C(236, 244, 250));
+    } break;
+    case I_LDS:
+      plate(C(214, 220, 232), C(250, 252, 255), C(130, 138, 156));
+      for (int i = 0; i < 3; i++) c.disc((2.4f + i * 2.6f) * k, 4.8f * k, 0.8f * k, C(60, 66, 82));
+      break;
+    case I_RCU:
+      c.bevel((int)(0.8f * k), (int)(1.2f * k), (int)(8.4f * k), (int)(7.6f * k), C(214, 120, 40), C(255, 190, 110), C(110, 56, 18));
+      c.rect((int)(3 * k), (int)(3 * k), (int)(3.6f * k), (int)(3.6f * k), C(28, 28, 34)); c.rect((int)(3.6f * k), (int)(3.6f * k), (int)(2.4f * k), (int)(2.4f * k), C(230, 90, 60));
+      c.rect((int)(1.6f * k), (int)(2 * k), (int)(1 * k), 1, C(240, 220, 90)); c.rect((int)(7 * k), (int)(7 * k), (int)(1 * k), 1, C(240, 220, 90));
+      break;
+    case I_ROCKET_FUEL:
+      c.bevel((int)(2 * k), (int)(1.4f * k), (int)(6 * k), (int)(7.6f * k), C(230, 120, 40), C(255, 190, 110), C(120, 56, 18)); c.rect((int)(3.4f * k), (int)(0.6f * k), (int)(3.2f * k), (int)(1 * k), C(70, 74, 86));
+      c.disc(m, m + 0.4f * k, 1.6f * k, C(255, 232, 120)); c.disc(m, m + 0.8f * k, 0.8f * k, C(255, 120, 30));
+      break;
+    case I_ROCKET_PART:
+      c.bevel((int)(1.4f * k), (int)(1.2f * k), (int)(7.2f * k), (int)(7.6f * k), C(220, 226, 236), C(255, 255, 255), C(120, 128, 146));
+      c.rect((int)(1.4f * k), (int)(4 * k), (int)(7.2f * k), std::max(1, (int)(1.2f * k)), C(60, 110, 210)); c.disc(m, 2.6f * k, 0.7f * k, C(40, 56, 84));
+      break;
+    case I_SATELLITE:
+      c.rect((int)(0.4f * k), (int)(3.4f * k), (int)(3.2f * k), (int)(3 * k), C(30, 60, 150)); c.rect((int)(6.4f * k), (int)(3.4f * k), (int)(3.2f * k), (int)(3 * k), C(30, 60, 150));
+      c.rect((int)(0.4f * k), (int)(3.4f * k), (int)(3.2f * k), 1, C(120, 160, 240)); c.rect((int)(6.4f * k), (int)(3.4f * k), (int)(3.2f * k), 1, C(120, 160, 240));
+      c.bevel((int)(3.6f * k), (int)(2.6f * k), (int)(2.8f * k), (int)(4.6f * k), C(214, 176, 60), C(255, 232, 140), C(120, 90, 20)); c.disc(m, 1.6f * k, 0.9f * k, C(220, 224, 232)); c.rect((int)(4.8f * k), (int)(1.6f * k), std::max(1, (int)(0.4f * k)), (int)(1.2f * k), C(220, 224, 232));
+      break;
+    case I_ITEM_SILO:
+      c.bevel((int)(0.8f * k), (int)(0.8f * k), (int)(8.4f * k), (int)(8.4f * k), C(112, 118, 128), C(180, 186, 198), C(60, 64, 76)); c.rect((int)(2.6f * k), (int)(2.4f * k), (int)(4.8f * k), (int)(5.2f * k), C(16, 18, 24));
+      c.rect((int)(4.4f * k), (int)(0.4f * k), (int)(1.2f * k), (int)(4 * k), C(240, 240, 248)); c.rect((int)(4.4f * k), (int)(0.4f * k), (int)(1.2f * k), (int)(1.2f * k), C(220, 48, 52));
+      break;
     case I_STONE_BRICK: plate(C(176, 92, 66), C(222, 140, 108), C(104, 50, 36)); break;
     case I_IRON_GEAR:
       for (int t = 0; t < 8; t++) { float a = t * 0.7854f; c.disc(m + std::cos(a) * 3.4f * k, m + std::sin(a) * 3.4f * k, 1.0f * k, C(150, 158, 174)); }
@@ -1074,7 +1105,7 @@ Canvas lab96() {   // 3x3: pale casing, a glass dome over a test bench, flask ra
   c.rect(14, 12, 68, 3, alpha(C(0, 0, 0), 80));
   // flask rack (red / green / blue pack colours)
   c.bevel(12, 58, 72, 12, C(70, 82, 100), C(150, 164, 184), C(34, 42, 56));
-  for (int i = 0; i < 3; i++) { Col cc = i == 0 ? C(222, 60, 60) : i == 1 ? C(80, 200, 90) : C(70, 130, 240); c.disc(26 + i * 22, 66, 4.2f, cc); c.rect(25 + i * 22, 58, 3, 5, C(196, 212, 222)); }
+  for (int i = 0; i < 5; i++) { Col cc = i == 0 ? C(222, 60, 60) : i == 1 ? C(80, 200, 90) : i == 2 ? C(70, 130, 240) : i == 3 ? C(176, 90, 230) : C(246, 208, 50); c.disc(20 + i * 14, 66, 4.0f, cc); c.rect(19 + i * 14, 58, 3, 5, C(196, 212, 222)); }
   ventGrille(c, 14, 74, 20, 8, C(60, 72, 90));
   c.bevel(52, 73, 32, 9, C(60, 72, 92), C(130, 148, 172), C(30, 38, 52));
   for (int i = 0; i < 4; i++) c.rect(55 + i * 7, 76, 4, 4, i == 0 ? C(240, 190, 60) : C(74, 90, 112));
@@ -1096,6 +1127,41 @@ Canvas beacon96() {   // 3x3: a dark base plate, a lattice mast with a transmitt
   c.bevel(40, 80, 16, 6, C(60, 52, 86), C(130, 118, 176), C(30, 26, 48));
   bolt(c, 8, 48); bolt(c, 86, 48); bolt(c, 8, 80); bolt(c, 86, 80);
   metalPlate(c, 4, 86, 88, 7, C(44, 38, 64), 82); hazard(c, 6, 88, 84, 3);
+  return c;
+}
+Canvas silo160() {   // 5x5: concrete pad, hazard ring, an open launch shaft with gantry ladders (the doors are separate sprites)
+  Canvas c(160, 160);
+  aoShadow(c, 4, 4, 152, 152);
+  metalPlate(c, 4, 4, 152, 152, C(112, 118, 128), 91);
+  c.rect(6, 6, 148, 1, C(190, 196, 206));
+  hazard(c, 8, 8, 144, 5); hazard(c, 8, 147, 144, 5);
+  for (int s = 0; s < 2; s++) { int x = s ? 143 : 8; c.rect(x, 14, 9, 132, C(86, 92, 104)); c.rect(x, 14, 1, 132, C(150, 156, 170)); for (int y = 20; y < 140; y += 14) bolt(c, x + 3, y); }
+  // shaft: dark pit with a flame trench
+  c.bevel(34, 30, 92, 100, C(20, 22, 28), C(8, 9, 12), C(96, 102, 116));
+  c.rect(37, 33, 86, 94, C(14, 15, 20));
+  for (int y = 36; y < 126; y += 9) c.rect(37, y, 86, 1, alpha(C(255, 255, 255), 10));
+  c.rect(70, 100, 20, 24, C(60, 30, 20)); c.rect(72, 104, 16, 18, C(120, 56, 24));   // flame trench glow
+  // gantry towers
+  for (int s = 0; s < 2; s++) { int x = s ? 127 : 22; c.rect(x, 34, 9, 60, C(160, 90, 40)); c.rect(x, 34, 2, 60, C(220, 150, 80)); for (int y = 38; y < 92; y += 8) c.line(x, y, x + 8, y + 8, C(110, 60, 24)); }
+  for (int bx : {10, 150}) for (int by : {16, 140}) bolt(c, bx, by);
+  return c;
+}
+Canvas siloDoor() {   // one 80x44 hatch leaf: riveted steel with a hazard edge
+  Canvas c(80, 44);
+  metalPlate(c, 0, 0, 80, 44, C(96, 104, 118), 92);
+  c.rect(0, 0, 80, 1, C(190, 198, 212));
+  for (int x = 8; x < 76; x += 16) { c.rect(x, 4, 2, 36, C(66, 72, 86)); bolt(c, x + 4, 8); bolt(c, x + 4, 34); }
+  hazard(c, 0, 38, 80, 5);
+  return c;
+}
+Canvas rocket32() {   // 28 x 96 rocket facing up: white body, red nose, blue band, three fins and a nozzle
+  Canvas c(28, 96);
+  c.rect(0, 70, 6, 20, C(178, 36, 40)); c.rect(22, 70, 6, 20, C(120, 26, 30));
+  c.bevel(6, 20, 16, 70, C(226, 230, 238), C(255, 255, 255), C(130, 138, 156));
+  c.rect(6, 40, 16, 6, C(60, 110, 210)); c.rect(6, 52, 16, 2, C(60, 110, 210));
+  c.disc(14, 34, 3.2f, C(30, 46, 70)); c.disc(13, 33, 1.2f, C(150, 200, 255));
+  for (int y = 6; y < 22; y++) { int w = 3 + (y - 6) * 13 / 16; c.rect(14 - w / 2, y, w, 1, y < 12 ? C(220, 48, 52) : C(200, 40, 44)); }
+  c.rect(9, 88, 10, 6, C(60, 64, 76)); c.rect(10, 88, 8, 2, C(120, 126, 140));
   return c;
 }
 Canvas gear40() {
@@ -1304,6 +1370,9 @@ void Art::build(SDL_Renderer* rd) {
   { Canvas c = gear40(); gear = c.tex(rd); }
   { Canvas c = lab96(); lab = c.tex(rd); }
   { Canvas c = beacon96(); beacon = c.tex(rd); }
+  { Canvas c = silo160(); silo = c.tex(rd); }
+  { Canvas c = siloDoor(); siloDoorTex = c.tex(rd); }
+  { Canvas c = rocket32(); rocketTex = c.tex(rd); }
   { Canvas c = chest32(); chest = c.tex(rd); }
   { Canvas c = poleSprite(); pole = c.tex(rd); }
   { Canvas c = generator64(); generator = c.tex(rd); }
@@ -1348,7 +1417,7 @@ void Art::destroy() {
   for (auto& t : beltCurve) kill(t);
   kill(drillBody); kill(drillHead); kill(drillChute);
   for (auto& t : furnace) kill(t);
-  kill(assembler); kill(gear); kill(lab); kill(beacon); kill(chest); kill(pole); kill(generator); kill(solar); kill(accumulator); kill(inserterBase); kill(inserterArm);
+  kill(assembler); kill(gear); kill(lab); kill(beacon); kill(silo); kill(siloDoorTex); kill(rocketTex); kill(chest); kill(pole); kill(generator); kill(solar); kill(accumulator); kill(inserterBase); kill(inserterArm);
   for (auto& t : itemWorld) kill(t);
   for (auto& t : itemUI) kill(t);
   for (auto& a : player) for (auto& t : a) kill(t);

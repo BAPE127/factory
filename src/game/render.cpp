@@ -16,9 +16,9 @@ const Hotbar kHotbar[] = {
   {E_PIPE}, {E_PIPE_UG}, {E_OFFSHORE_PUMP}, {E_TANK}, {E_PUMPJACK}, {E_BOILER}, {E_STEAM_ENGINE}, {E_REFINERY}, {E_CHEM_PLANT},
   {E_RAIL}, {E_TRAIN_STOP}, {E_LOCOMOTIVE}, {E_CARGO_WAGON},
   {E_GUN_TURRET}, {E_WALL}, {E_ARTILLERY},
-  {E_LAB}, {E_BEACON},
+  {E_LAB}, {E_BEACON}, {E_SILO},
 };
-const int kHotbarCount = 38;
+const int kHotbarCount = 39;
 const int kHotbarPage = 10;
 
 static const char* kDirName[4] = {"EAST", "SOUTH", "WEST", "NORTH"};
@@ -362,6 +362,32 @@ void Renderer::drawEntity(const World& w, const Entity& e, int ox, int oy, float
           const ItemId m = e.inv[mb + i].item; const SDL_Color mc = m == I_SPEED_MODULE ? SDL_Color{70, 170, 255, 255} : m == I_PROD_MODULE ? SDL_Color{190, 90, 230, 255} : SDL_Color{80, 220, 110, 255};
           fill(ox + (int)((e.kind == E_LAB ? 70 + i * 8 : 20 + i * 48) * K), oy + (int)((e.kind == E_LAB ? 77 : 66) * K), std::max(2, (int)(5 * K)), std::max(2, (int)(5 * K)), mc);
         }
+      }
+    } break;
+    case E_SILO: {
+      const float K = S / 5.0f; A(art_.silo);
+      { SDL_Rect d{ox, oy, (int)(160 * K + 0.5f), (int)(160 * K + 0.5f)}; SDL_RenderCopy(rd_, art_.silo, nullptr, &d); }
+      A(art_.silo);
+      const int st = ghost ? 0 : e.siloState; const float tm = (float)e.siloTimer;
+      const float open = st == 2 ? 1.0f : st == 1 ? std::clamp((tm - 120.0f) / 240.0f, 0.0f, 1.0f) : 0.0f;
+      const bool rocketUp = !ghost && (st > 0 || e.inv[0].n >= ROCKET_PARTS_NEEDED);
+      auto R = [&](float x, float y, float w, float h) { return SDL_Rect{ox + (int)(x * K), oy + (int)(y * K), std::max(1, (int)(w * K + 0.5f)), std::max(1, (int)(h * K + 0.5f))}; };
+      if (rocketUp) {
+        const float t = st == 2 ? tm : 0.0f, climb = 0.0016f * t * t;   // px climbed since liftoff (accelerating)
+        if (st == 2) for (int j = 0; j < 14; j++) { const float back = j * 14.0f; SDL_Rect d = R(80 - 14 - j * 0.6f, 124 - climb + back, 28 + j * 1.2f, 26 + j * 1.2f); SDL_SetTextureAlphaMod(art_.smoke, (Uint8)std::max(0.0f, 150.0f - j * 11.0f)); SDL_RenderCopy(rd_, art_.smoke, nullptr, &d); SDL_SetTextureAlphaMod(art_.smoke, 255); }
+        SDL_Rect d = R(80 - 21, 124 - 144 - climb, 42, 144); SDL_SetTextureAlphaMod(art_.rocketTex, 255); SDL_RenderCopy(rd_, art_.rocketTex, nullptr, &d);
+        if (st == 2 || (st == 1 && tm > LAUNCH_COUNTDOWN_TICKS - 180)) {   // engines
+          const int fl = 14 + (int)(10 * std::sin(time_ * 40)) + (st == 2 ? 14 : 0);
+          fill(ox + (int)((80 - 7) * K), oy + (int)((124 - climb) * K), std::max(2, (int)(14 * K)), std::max(2, (int)(fl * K)), SDL_Color{255, 190, 60, 230});
+          fill(ox + (int)((80 - 4) * K), oy + (int)((124 - climb) * K), std::max(2, (int)(8 * K)), std::max(2, (int)((fl - 6) * K)), SDL_Color{255, 245, 190, 255});
+        }
+      }
+      A(art_.siloDoorTex);
+      { SDL_Rect l = R(37 - open * 43, 33, 43, 94), r = R(80 + open * 43, 33, 43, 94); SDL_RenderCopy(rd_, art_.siloDoorTex, nullptr, &l); SDL_RenderCopyEx(rd_, art_.siloDoorTex, nullptr, &r, 0, nullptr, SDL_FLIP_HORIZONTAL); }
+      A(art_.siloDoorTex);
+      if (!ghost) {
+        SDL_Color led = st && !e.working ? SDL_Color{230, 70, 60, 255} : st ? SDL_Color{90, 235, 120, 255} : e.inv[0].n >= ROCKET_PARTS_NEEDED ? SDL_Color{240, 190, 60, 255} : SDL_Color{110, 120, 140, 255};
+        fill(ox + (int)(76 * K), oy + (int)(140 * K), std::max(3, (int)(8 * K)), std::max(3, (int)(5 * K)), led);
       }
     } break;
     case E_WALL: {
@@ -749,6 +775,12 @@ void Renderer::drawInspect(const World& w, const View& v, int x, int y, int ww, 
       else { std::snprintf(buf, sizeof buf, "%s  %s", T[w.curTech].name, statusName(e->status)); status = buf; sc = e->status == MS_WORKING ? SDL_Color{90, 235, 120, 255} : SDL_Color{240, 190, 60, 255}; }
     } break;
     case E_BEACON: status = e->working ? "TRANSMITTING (RANGE 3)" : e->status == MS_NO_POWER ? "NO POWER" : "NO MODULES"; sc = e->working ? SDL_Color{90, 235, 120, 255} : SDL_Color{240, 190, 60, 255}; break;
+    case E_SILO: {
+      if (e->siloState == 1) std::snprintf(buf, sizeof buf, "COUNTDOWN %d", (LAUNCH_COUNTDOWN_TICKS - (int)e->siloTimer) / 60 + 1);
+      else if (e->siloState == 2) std::snprintf(buf, sizeof buf, "ASCENT");
+      else std::snprintf(buf, sizeof buf, "PARTS %d/%d  SATELLITE %s%s", e->inv[0].n, ROCKET_PARTS_NEEDED, e->inv[1].n ? "YES" : "NO", e->inv[0].n >= ROCKET_PARTS_NEEDED ? "  A: LAUNCH" : "");
+      status = buf; sc = e->siloState ? SDL_Color{90, 235, 120, 255} : e->inv[0].n >= ROCKET_PARTS_NEEDED ? SDL_Color{240, 190, 60, 255} : SDL_Color{170, 190, 210, 255};
+    } break;
     case E_WALL: status = "BARRIER"; sc = {170, 190, 210, 255}; break;
     case E_NEST: status = "SPAWNS CRAWLERS FROM POLLUTION"; sc = {230, 90, 150, 255}; break;
     case E_CHEST: status = "STORAGE"; sc = {170, 190, 210, 255}; break;
@@ -842,6 +874,7 @@ void Renderer::drawHud(const World& w, const View& v, int camX, int camY) {
     }
   }
   drawResearchHud(w);
+  drawLaunchHud(w);
   // clock
   {
     int s = (int)(w.tick() / TICKS_PER_SEC); char buf[48];
@@ -983,6 +1016,9 @@ void Renderer::drawToasts(const World& w) {
     case M_QUEUE_FULL: msg = "CRAFT QUEUE FULL"; break;
     case M_NEEDS_TRACK: msg = "NEEDS TRACK (ROOM BEHIND) / A TRAIN TO JOIN"; break;
     case M_DIED: msg = "YOU WERE KILLED - RESPAWNED AT THE START"; break;
+    case M_SILO_PARTS: msg = "THE SILO NEEDS 100 ROCKET PARTS"; break;
+    case M_SILO_BUSY: msg = "LAUNCH ALREADY UNDER WAY"; break;
+    case M_LAUNCH: msg = "LAUNCH SEQUENCE STARTED"; col = {120, 235, 150, 255}; break;
     case M_LOCKED: msg = "NOT RESEARCHED YET  (G = RESEARCH)"; break;
     case M_NO_MODULE: msg = "NO MODULE TO FIT / NO FREE SLOT"; break;
     case M_MODULE_FITTED: msg = "MODULE FITTED"; col = {120, 235, 150, 255}; break;
@@ -1174,7 +1210,7 @@ void Renderer::frame(const World& w, const View& v, double dt) {
     if (lab) { int sx = (int)((ghostX_ * TILE_PX - camX) * z + 16 * z) - textW(lab, 2) / 2, sy = (int)((ghostY_ * TILE_PX - camY) * z) - 22; fill(sx - 4, sy - 3, textW(lab, 2) + 8, 20, SDL_Color{12, 14, 20, 200}); text(sx, sy, lab, 2, lc); }
   }
   drawToasts(w);
-  if (v.ui == UI_INVENTORY) drawInventory(w, v); else if (v.ui == UI_CRAFT) drawCraft(w, v); else if (v.ui == UI_MAP) drawMap(w, v); else if (v.ui == UI_RESEARCH) drawResearch(w, v);
+  if (v.ui == UI_INVENTORY) drawInventory(w, v); else if (v.ui == UI_CRAFT) drawCraft(w, v); else if (v.ui == UI_MAP) drawMap(w, v); else if (v.ui == UI_RESEARCH) drawResearch(w, v); else if (v.ui == UI_VICTORY) drawVictory(w, v);
 }
 
 }  // namespace ff
