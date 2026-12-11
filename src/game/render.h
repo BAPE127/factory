@@ -1,6 +1,8 @@
 // Scene + HUD renderer. Reads (never mutates) the simulation; all animation is derived from
 // sim tick (belts/machines) or wall-clock dt (particles, camera, cursor pulse).
 #pragma once
+#include <string>
+#include <vector>
 #include <SDL.h>
 #include <unordered_map>
 #include <vector>
@@ -28,6 +30,7 @@ struct View {
   int techSel = 0;                   // research screen cursor (tech index)
   int mapX = 0, mapY = 0;            // full-screen map cursor (tile)
   int uiSel = 0;                     // selection index inside the overlay
+  bool noHud = false;                // title screen: scenery only
 };
 
 struct Hotbar { EntityKind kind; };   // display name comes from proto(kind).label
@@ -38,11 +41,15 @@ extern const int kHotbarPage;   // slots shown at once; L1/R1 move through all a
 // A press of A on this tile interacts (open / fuel / cycle) rather than builds. Bare rails are a build surface for cars.
 inline bool cursorInteracts(const World& w, int x, int y) { const Entity* e = w.entityAt(x, y); return w.carAt(x, y) || (e && e->kind != E_RAIL); }
 
+struct MenuRow { std::string label, value; bool enabled = true; };   // value shown right-aligned (volume etc.)
+
 class Renderer {
  public:
   explicit Renderer(SDL_Renderer* rd);
   ~Renderer();
   void frame(const World& w, const View& v, double dt);
+  // Pause / title menu drawn over whatever frame() just rendered. `big` = title-screen styling with the game logo.
+  void menu(const char* heading, const std::vector<MenuRow>& rows, int sel, const std::string& status, bool big);
  private:
   struct Chunk { SDL_Texture* tex = nullptr; uint64_t used = 0; };
   struct Particle { float x, y, vx, vy, age, life, size; };

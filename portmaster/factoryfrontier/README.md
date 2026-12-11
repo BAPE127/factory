@@ -3,7 +3,9 @@
 Original factory-automation game for PortMaster (aarch64). **This build is a tech slice, not the finished game.**
 It has a procedurally generated island (biomes, water, forests, ore fields), a walking engineer with an inventory, manual mining
 and hand-crafting, and a working item-based factory simulation: burner drills, belts (straight + curved), inserters, stone furnaces, assemblers and chests.
-Not yet implemented: robots, circuit networks, nuclear power, saving. Launch a satellite from a rocket silo to win: stand near the silo and press A to load 100 rocket parts and a satellite from your inventory (inserters work too), then press A again to start the launch. All art is generated in code (original).
+Not yet implemented: robots, circuit networks, nuclear power. Launch a satellite from a rocket silo to win: stand near the silo and press A to load 100 rocket parts and a satellite from your inventory (inserters work too), then press A again to start the launch. All art is generated in code (original).
+
+Saving: the game opens on a title screen (Continue / New Game / Demo World). The pause menu saves to `conf/save.ffs`; the game also autosaves to `conf/autosave.ffs` every 5 minutes and on quit, and Continue loads the newest. The demo world never saves. Saves and the menus are untested on a device.
 **Untested on real hardware** at the time of packaging.
 
 ## Controls
@@ -25,9 +27,9 @@ Not yet implemented: robots, circuit networks, nuclear power, saving. Launch a s
 | L1+R1 together | Full-screen map (D-pad moves cursor, A = look there, B closes) |
 | Left stick fully pushed | Run (untested on hardware) |
 | R3 | Zoom (1x, 0.5x, 2x) |
-| Start | Quit |
+| Start | Pause menu (resume, save, load, volume, quit) |
 
-Keyboard: WASD move, arrows cursor, Z build/interact, X remove, C mine, T craft, I inventory, Q/E or 1-6 building, R rotate, V camera, Tab zoom, Shift run, M map, G research, F fit module, Esc quit.
+Keyboard: WASD move, arrows cursor, Z build/interact, X remove, C mine, T craft, I inventory, Q/E or 1-6 building, R rotate, V camera, Tab zoom, Shift run, M map, G research, F fit module, Esc pause menu.
 
 Reach: building 10 tiles (the faint ring), mining 3 tiles. Buildings are consumed from and returned to your inventory; craft more by hand.
 ## Install
@@ -35,7 +37,7 @@ Copy `Factory Frontier.sh` and the `factoryfrontier/` folder into your `ports` f
 Needs aarch64, SDL2 and glibc 2.27+ (built with Zig against glibc 2.31 headers). Logs: `factoryfrontier/log.txt`.
 
 ## Oil and steam demo site (Phase 5)
-The `--demo` start is still the iron / belt / power scene at the spawn. The Phase 5 showcase is an oil site about 35 tiles
+The Demo World option (or `--demo`) is still the iron / belt / power scene at the spawn. The Phase 5 showcase is an oil site about 35 tiles
 north-east of the spawn (roughly x 97-122, y 40-60 on the 160x160 map; the minimap shows the way): three pumpjacks on oil spots,
 a pipe trunk to an oil refinery (basic oil processing), petroleum gas into a chemical plant making plastic from coal, and a
 power plant of offshore pump -> boiler -> two steam engines on a small pond. Real oil fields (dark pools) are scattered over the

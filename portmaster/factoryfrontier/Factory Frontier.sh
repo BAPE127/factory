@@ -35,6 +35,6 @@ $ESUDO chmod +x "$GAMEDIR/factoryfrontier.${DEVICE_ARCH}"
 $GPTOKEYB "factoryfrontier.${DEVICE_ARCH}" &
 pm_platform_helper "$GAMEDIR/factoryfrontier.${DEVICE_ARCH}"
 
-./factoryfrontier.${DEVICE_ARCH} --demo
+./factoryfrontier.${DEVICE_ARCH}
 
 pm_finish

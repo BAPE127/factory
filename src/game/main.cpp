@@ -16,6 +16,7 @@
 #include "game/render.h"
 #include "sim/world.h"
 #include "sim/scenarios.h"
+#include "game/savefile.h"
 
 using namespace ff;
 
@@ -27,7 +28,7 @@ static float deadzone(int raw) {
 
 int main(int argc, char** argv) {
   bool demo = false; const char* shotPath = nullptr; double warm = 0; float zoom = 1.0f; unsigned long seed = 1337; int shotFrames = 90;
-  float optSpawnX = -1, optSpawnY = -1; int optUi = 0, optSel = 0, optUiSel = 0; bool optLaunch = false, optWon = false; int optResearch = -1; int optTechSel = -1; bool optMine = false, optFree = false, optSkirmish = false, optStats = false; float optCurX = 3, optCurY = 0, optWalkX = 0, optWalkY = 0;
+  float optSpawnX = -1, optSpawnY = -1; int optUi = 0, optSel = 0, optUiSel = 0; bool optLaunch = false, optWon = false; int optMenu = 0; int optResearch = -1; int optTechSel = -1; bool optMine = false, optFree = false, optSkirmish = false, optStats = false; float optCurX = 3, optCurY = 0, optWalkX = 0, optWalkY = 0;
   for (int i = 1; i < argc; i++) {
     if (!std::strcmp(argv[i], "--demo")) demo = true;
     else if (!std::strcmp(argv[i], "--shot") && i + 1 < argc) { shotPath = argv[++i]; demo = true; }
@@ -46,6 +47,7 @@ int main(int argc, char** argv) {
     else if (!std::strcmp(argv[i], "--skirmish")) optSkirmish = true;   // debug: a nest and a raiding party next to the demo base
     else if (!std::strcmp(argv[i], "--uisel") && i + 1 < argc) optUiSel = std::atoi(argv[++i]);   // debug: preselect a menu row
     else if (!std::strcmp(argv[i], "--sel") && i + 1 < argc) optSel = std::atoi(argv[++i]);   // debug: preselect a hotbar entry
+    else if (!std::strcmp(argv[i], "--menu") && i + 1 < argc) optMenu = std::atoi(argv[++i]);   // debug: 1 title screen, 2 pause menu
     else if (!std::strcmp(argv[i], "--free")) optFree = true;
     else if (!std::strcmp(argv[i], "--cursor") && i + 2 < argc) { optCurX = (float)std::atof(argv[++i]); optCurY = (float)std::atof(argv[++i]); }
     else if (!std::strcmp(argv[i], "--walk") && i + 2 < argc) { optWalkX = (float)std::atof(argv[++i]); optWalkY = (float)std::atof(argv[++i]); }
@@ -104,7 +106,6 @@ int main(int argc, char** argv) {
   float freeX = world.player.x * TILE_PX, freeY = world.player.y * TILE_PX;  // free-camera centre (px)
   if (optFree) { freeX += optCurX * TILE_PX; freeY += optCurY * TILE_PX; }
   auto rendererPtr = std::make_unique<Renderer>(rd);
-  Renderer& renderer = *rendererPtr;
   bool quit = false;
   Uint64 freq = SDL_GetPerformanceFrequency(), last = SDL_GetPerformanceCounter();
   double acc = 0, fpsAcc = 0; int fpsFrames = 0, frames = 0, quickCool = 0;
@@ -160,17 +161,119 @@ int main(int argc, char** argv) {
     else if (view.ui == UI_MAP) { const int st = (SDL_GetModState() & KMOD_SHIFT) ? 8 : 2; view.mapX = std::clamp(view.mapX + ddx * st, 0, world.width() - 1); view.mapY = std::clamp(view.mapY + ddy * st, 0, world.height() - 1); }
   };
 
+  // ---- front end: title screen, pause menu, saves, settings
+  enum Mode { M_TITLE, M_PLAY };
+  enum Row { R_CONTINUE, R_NEW, R_DEMO, R_RESUME, R_SAVE, R_LOAD, R_VOLUME, R_TITLE, R_QUIT };
+  Mode mode = (demo || shotPath) ? M_PLAY : M_TITLE;
+  bool paused = false, snapNext = false; int menuSel = 0; std::string status; double statusT = 0, autoT = 0, titleT = 0;
+  if (optMenu == 1) mode = M_TITLE; else if (optMenu == 2) paused = true;
+  const std::string saveDir = saveDirectory();
+  const std::string manualPath = saveDir + "/save.ffs", autoPath = saveDir + "/autosave.ffs", settingsPath = saveDir + "/settings.cfg";
+  Settings settings; loadSettings(settingsPath, settings);
+  std::vector<Row> rowIds; std::vector<MenuRow> rows;
+  auto setStatus = [&](const std::string& s) { status = s; statusT = 4; };
+  auto rebuildRows = [&] {
+    rowIds.clear(); rows.clear();
+    auto add = [&](Row r, const char* l, const std::string& v = "", bool en = true) { rowIds.push_back(r); rows.push_back(MenuRow{l, v, en}); };
+    const long mA = fileMTime(autoPath), mM = fileMTime(manualPath);
+    char vb[24]; std::snprintf(vb, sizeof vb, "< %d >", settings.volume);
+    if (mode == M_TITLE) { add(R_CONTINUE, "CONTINUE", "", mA > 0 || mM > 0); add(R_NEW, "NEW GAME"); add(R_DEMO, "DEMO WORLD"); add(R_VOLUME, "VOLUME", vb); add(R_QUIT, "QUIT"); }
+    else { add(R_RESUME, "RESUME"); if (!demo) { add(R_SAVE, "SAVE GAME"); add(R_LOAD, "LOAD GAME", "", mM > 0); } add(R_VOLUME, "VOLUME", vb); add(R_TITLE, "QUIT TO TITLE"); add(R_QUIT, "QUIT GAME"); }
+    menuSel = std::clamp(menuSel, 0, (int)rows.size() - 1);
+  };
+  // After the world was replaced (new game / load): drop every cache derived from the old one.
+  auto afterWorldSwap = [&] {
+    rendererPtr = std::make_unique<Renderer>(rd);
+    curOffX = curOffY = 0; freeX = world.player.x * TILE_PX; freeY = world.player.y * TILE_PX;
+    view.camMode = CAM_FOLLOW; view.ui = UI_NONE; snapNext = true;
+    victoryShown = world.won; acc = 0; autoT = 0; paused = false; last = SDL_GetPerformanceCounter();
+  };
+  auto startNew = [&](bool asDemo) {
+    auto tmp = std::make_unique<World>(160, 160, asDemo ? seed : (unsigned long)(SDL_GetTicks() * 2654435761u + 1013904223u));
+    tmp->generate();
+    if (asDemo) buildFullDemo(*tmp); else tmp->setPlayerPos(icx + 0.5f, icy + 0.5f);
+    tmp->player.giveStarterKit(asDemo);
+    tmp->researchOn = !asDemo; tmp->lastTechDone = -1;
+    world = std::move(*tmp);
+    demo = asDemo; mode = M_PLAY; afterWorldSwap();
+  };
+  auto upper = [](std::string s) { for (char& c : s) c = (char)std::toupper((unsigned char)c); return s; };
+  auto loadFrom = [&](const std::string& path, std::string& err) {
+    std::vector<uint8_t> buf;
+    if (!readWholeFile(path, buf)) { err = "CANNOT READ FILE"; return false; }
+    if (!world.loadBytes(buf.data(), buf.size(), &err)) { err = upper(err); return false; }
+    std::fprintf(stderr, "load %s: ok (tick %llu, checksum %016llx)\n", path.c_str(), (unsigned long long)world.tick(), (unsigned long long)world.checksum());
+    demo = false; mode = M_PLAY; afterWorldSwap(); return true;
+  };
+  auto saveTo = [&](const std::string& path) {
+    const std::vector<uint8_t> b = world.saveBytes(); const bool ok = writeFileAtomic(path, b);
+    std::fprintf(stderr, "save %s: %s (%zu bytes, tick %llu, checksum %016llx)\n", path.c_str(), ok ? "ok" : "FAILED", b.size(), (unsigned long long)world.tick(), (unsigned long long)world.checksum());
+    return ok;
+  };
+  auto doQuit = [&] { if (mode == M_PLAY && !demo && !shotPath) saveTo(autoPath); quit = true; };
+  auto openPause = [&] { paused = true; menuSel = 0; status.clear(); };
+  auto menuActivate = [&](int dir) {   // dir 0 = select, +-1 = adjust left/right
+    if (menuSel < 0 || menuSel >= (int)rowIds.size() || !rows[menuSel].enabled) return;
+    const Row r = rowIds[menuSel];
+    if (r == R_VOLUME) {
+      settings.volume = dir == 0 ? (settings.volume + 1) % 11 : std::clamp(settings.volume + dir, 0, 10);
+      saveSettings(settingsPath, settings); return;
+    }
+    if (dir != 0) return;
+    std::string err;
+    switch (r) {
+      case R_CONTINUE: {
+        const bool autoFirst = fileMTime(autoPath) >= fileMTime(manualPath);
+        const std::string& a = autoFirst ? autoPath : manualPath, &b = autoFirst ? manualPath : autoPath;
+        if (loadFrom(a, err)) break;
+        if (fileMTime(b) > 0 && loadFrom(b, err)) { setStatus("NEWEST SAVE WAS DAMAGED - LOADED THE OTHER"); break; }
+        setStatus("CANNOT LOAD: " + err); break;
+      }
+      case R_NEW: startNew(false); break;
+      case R_DEMO: startNew(true); break;
+      case R_RESUME: paused = false; break;
+      case R_SAVE: setStatus(saveTo(manualPath) ? "GAME SAVED" : "SAVE FAILED - CHECK DISK SPACE"); break;
+      case R_LOAD: if (loadFrom(manualPath, err)) break; setStatus("CANNOT LOAD: " + err); break;
+      case R_TITLE: if (!demo) saveTo(autoPath); mode = M_TITLE; paused = false; menuSel = 0; status.clear(); break;
+      case R_QUIT: doQuit(); break;
+      default: break;
+    }
+  };
+  auto menuStep = [&](int d) { for (int n = 0, i = menuSel; n < (int)rows.size(); n++) { i = (i + d + (int)rows.size()) % (int)rows.size(); if (rows[i].enabled) { menuSel = i; break; } } };
+  rebuildRows();
+  if (mode == M_TITLE) while (menuSel < (int)rows.size() - 1 && !rows[menuSel].enabled) menuSel++;
+
   while (!quit) {
     SDL_Event ev;
     while (SDL_PollEvent(&ev)) {
-      if (ev.type == SDL_QUIT) quit = true;
+      if (ev.type == SDL_QUIT) { doQuit(); continue; }
+      if (mode == M_TITLE || paused) {   // menus own the input
+        rebuildRows();
+        if (ev.type == SDL_KEYDOWN) {
+          const SDL_Keycode k = ev.key.keysym.sym;
+          if (k == SDLK_UP) menuStep(-1); else if (k == SDLK_DOWN) menuStep(1);
+          else if (k == SDLK_LEFT) menuActivate(-1); else if (k == SDLK_RIGHT) menuActivate(1);
+          else if (ev.key.repeat) continue;
+          else if (k == SDLK_RETURN || k == SDLK_z) menuActivate(0);
+          else if ((k == SDLK_ESCAPE || k == SDLK_x) && paused) paused = false;
+        } else if (ev.type == SDL_CONTROLLERBUTTONDOWN) {
+          switch (ev.cbutton.button) {
+            case SDL_CONTROLLER_BUTTON_DPAD_UP: menuStep(-1); break; case SDL_CONTROLLER_BUTTON_DPAD_DOWN: menuStep(1); break;
+            case SDL_CONTROLLER_BUTTON_DPAD_LEFT: menuActivate(-1); break; case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: menuActivate(1); break;
+            case SDL_CONTROLLER_BUTTON_A: menuActivate(0); break;
+            case SDL_CONTROLLER_BUTTON_B: case SDL_CONTROLLER_BUTTON_START: if (paused) paused = false; break;
+            default: break;
+          }
+        }
+        continue;
+      }
       if (ev.type == SDL_KEYDOWN) {
         SDL_Keycode k = ev.key.keysym.sym;
         bool arrows = k == SDLK_LEFT || k == SDLK_RIGHT || k == SDLK_UP || k == SDLK_DOWN;
         if (arrows) {
           int ddx = k == SDLK_LEFT ? -1 : k == SDLK_RIGHT ? 1 : 0, ddy = k == SDLK_UP ? -1 : k == SDLK_DOWN ? 1 : 0;
           if (view.ui != UI_NONE) menuMove(ddx, ddy); else nudge(ddx, ddy);
-        } else if (k == SDLK_ESCAPE) { if (view.ui != UI_NONE) view.ui = UI_NONE; else quit = true; }
+        } else if (k == SDLK_ESCAPE) { if (view.ui != UI_NONE) view.ui = UI_NONE; else openPause(); }
         else if (ev.key.repeat) continue;
         else if (k == SDLK_z || k == SDLK_RETURN) actA(); else if (k == SDLK_x) actB();
         else if (k == SDLK_m) toggleUi(UI_MAP);
@@ -201,7 +304,7 @@ int main(int argc, char** argv) {
           case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: if (view.ui) menuMove(1, 0); else nudge(1, 0); break;
           case SDL_CONTROLLER_BUTTON_DPAD_UP: if (view.ui) menuMove(0, -1); else nudge(0, -1); break;
           case SDL_CONTROLLER_BUTTON_DPAD_DOWN: if (view.ui) menuMove(0, 1); else nudge(0, 1); break;
-          case SDL_CONTROLLER_BUTTON_START: quit = true; break;
+          case SDL_CONTROLLER_BUTTON_START: if (view.ui != UI_NONE) view.ui = UI_NONE; else openPause(); break;
           default: break;
         }
       }
@@ -235,7 +338,8 @@ int main(int argc, char** argv) {
 
     float walkX = mvx, walkY = mvy;
     if (shotPath && (optWalkX != 0 || optWalkY != 0)) { walkX = optWalkX; walkY = optWalkY; }
-    bool menu = view.ui != UI_NONE;
+    const bool menuOpen = mode == M_TITLE || paused;
+    bool menu = view.ui != UI_NONE || menuOpen;
     world.input.mx = menu ? 0 : walkX; world.input.my = menu ? 0 : walkY; world.input.run = runHeld;
     cursorTile(view.curX, view.curY);
     bool wantMine = (mineHeld || (shotPath && optMine)) && !menu;
@@ -243,17 +347,25 @@ int main(int argc, char** argv) {
     if (quickHeld && !menu && quickCool-- <= 0) { if (!cursorInteracts(world, view.curX, view.curY)) world.playerPlace(kHotbar[view.sel].kind, view.curX, view.curY, (Dir)view.rot); quickCool = 5; }
 
     // Fixed-step simulation; clamp the accumulator to avoid a spiral of death on slow frames.
-    acc += frameDt; if (acc > 0.25) acc = 0.25;
-    while (acc >= dt) { world.step(); acc -= dt; }
-    if (world.won && !victoryShown) { victoryShown = true; view.ui = UI_VICTORY; }
+    if (menuOpen) { acc = 0; rebuildRows(); statusT -= frameDt; if (statusT <= 0) status.clear(); titleT += frameDt; }
+    else {
+      acc += frameDt; if (acc > 0.25) acc = 0.25;
+      while (acc >= dt) { world.step(); acc -= dt; }
+      if (world.won && !victoryShown) { victoryShown = true; view.ui = UI_VICTORY; }
+      autoT += frameDt;   // periodic autosave (never for the demo world or screenshots)
+      if (!demo && !shotPath && settings.autosaveMin > 0 && autoT >= settings.autosaveMin * 60.0) { autoT = 0; saveTo(autoPath); }
+    }
+    view.noHud = mode == M_TITLE;
 
     fpsAcc += frameDt; fpsFrames++;
     if (fpsAcc >= 0.5) { view.fps = (float)(fpsFrames / fpsAcc); fpsAcc = 0; fpsFrames = 0; }
     cursorTile(view.curX, view.curY);
     if (view.camMode == CAM_FREE) { view.camTX = freeX; view.camTY = freeY; }
     else { view.camTX = world.player.x * TILE_PX + curOffX * TILE_PX * 0.35f; view.camTY = world.player.y * TILE_PX + curOffY * TILE_PX * 0.35f; }
-    view.snapCamera = frames == 0;
-    renderer.frame(world, view, std::min(frameDt, 0.1));
+    if (mode == M_TITLE) { view.camTX = (world.width() / 2 + 14 * (float)std::cos(titleT * 0.05)) * TILE_PX; view.camTY = (world.height() / 2 + 9 * (float)std::sin(titleT * 0.07)) * TILE_PX; }
+    view.snapCamera = frames == 0 || snapNext; snapNext = false;
+    rendererPtr->frame(world, view, std::min(frameDt, 0.1));
+    if (menuOpen) rendererPtr->menu(mode == M_TITLE ? "" : "PAUSED", rows, menuSel, status, mode == M_TITLE);
     if (shotPath && ++frames == shotFrames) {
       SDL_Surface* sf = SDL_CreateRGBSurfaceWithFormat(0, SCREEN_W, SCREEN_H, 32, SDL_PIXELFORMAT_ARGB8888);
       SDL_RenderReadPixels(rd, nullptr, SDL_PIXELFORMAT_ARGB8888, sf->pixels, sf->pitch);

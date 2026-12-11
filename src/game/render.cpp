@@ -1198,6 +1198,7 @@ void Renderer::frame(const World& w, const View& v, double dt) {
       text(sx, sy, f.text, 2, c); i++;
     }
   }
+  if (v.noHud) return;
   drawHud(w, v, camX, camY);
   // label next to the cursor: why a build is refused, or what A will do
   if (v.ui == UI_NONE) {
