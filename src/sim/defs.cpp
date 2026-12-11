@@ -249,7 +249,7 @@ static const std::vector<Tech> kTechs = {
   /*26*/ {"low-density-structure", "LOW DENSITY STRUCTURE", "LIGHT, STRONG ROCKET HULL PLATING", {1,1,1}, 150, 30, {9,15,-1}, {"low-density-structure"}, TB_NONE, 0},
   /*27*/ {"rocket-fuel", "ROCKET FUEL", "SOLID FUEL AND LIGHT OIL REFINED FOR LAUNCH", {1,1,1}, 300, 30, {17,-1,-1}, {"rocket-fuel"}, TB_NONE, 0},
   /*28*/ {"rocket-control-unit", "ROCKET CONTROL UNIT", "GUIDANCE ELECTRONICS", {1,1,1}, 300, 30, {21,26,-1}, {"rocket-control-unit"}, TB_NONE, 0},
-  /*29*/ {"utility-science", "UTILITY SCIENCE", "YELLOW SCIENCE PACKS", {1,1,1}, 100, 30, {28,-1,-1}, {"utility-science-pack"}, TB_NONE, 0},
+  /*29*/ {"utility-science", "UTILITY SCIENCE", "YELLOW SCIENCE PACKS", {1,1,1}, 100, 30, {28,11,-1}, {"utility-science-pack"}, TB_NONE, 0},
   /*30*/ {"rocket-silo", "ROCKET SILO", "SILO, ROCKET PARTS AND SATELLITE: THE WAY OFF THIS ISLAND", {1,1,1,1,1}, 1000, 60, {25,27,29}, {"rocket-silo","rocket-part","satellite"}, TB_NONE, 0},
 };
 const std::vector<Tech>& techs() { return kTechs; }

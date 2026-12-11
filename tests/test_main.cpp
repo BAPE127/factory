@@ -1259,6 +1259,21 @@ int main() {
       if (u >= 0 && (u == i || !ancestor(u, i))) { printf("tech %s needs a pack whose recipe tech %s is not a prerequisite\n", T[i].id, T[u].id); deadlock = true; }
     }
     CHECK(!deadlock);
+    { // every recipe a tech unlocks has ingredients that can be made with only that tech and its ancestors researched
+      bool bad = false;
+      for (int i = 0; i < (int)T.size(); i++) for (const char* n : T[i].unlock) if (n) {
+        const Recipe* r = recipeByName(n);
+        for (int k = 0; k < r->nIn; k++) {
+          const ItemId it = r->in[k].item; bool producible = false, anyRecipe = false;
+          for (auto& q : recipes()) for (int o = 0; o < q.nOut; o++) if (q.out[o].item == it) {
+            anyRecipe = true; const int u = techUnlockedBy(&q);
+            if (u < 0 || u == i || ancestor(u, i)) producible = true;
+          }
+          if (anyRecipe && !producible) { printf("tech %s: recipe %s needs %s, whose recipe is researched later\n", T[i].id, n, itemDef(it).name); bad = true; }
+        }
+      }
+      CHECK(!bad);
+    }
     { World w(60, 40, 13); w.researchOn = true; CHECK(!w.recipeUnlocked(recipeByName("rocket-part")) && !w.recipeUnlocked(recipeByName("rocket-silo")));
       for (int i = 0; i < 30; i++) w.completeTech(i); CHECK(!w.recipeUnlocked(recipeByName("rocket-silo"))); w.completeTech(30); CHECK(w.recipeUnlocked(recipeByName("rocket-silo"))); }
     for (auto* r : handRecipes()) CHECK(r->out[0].item != I_ROCKET_PART);

@@ -190,7 +190,7 @@ did not exist yet, so it is built first as the foundation for "advanced research
 - Verified: unit tests (tech table sanity, gating, prerequisites, unpowered lab, inserter-fed timing, module/beacon maths, range, determinism), screenshots.
   NOT verified: on hardware; gamepad bindings (X in craft menu = research, X in world = fit module) are untested on a real pad.
 - Game balance is unplaytested: pack costs, unit counts and times are Factorio-like guesses, and no start-to-finish run of the tree was played.
-## Phase 9 — Endgame (done 2026-12-08 for the spec's five bullets, host-tested only)
+## Phase 9 — Endgame (done 2026-12-11 for the spec's five bullets, host-tested only)
 - [x] Advanced science: production (purple) and utility (yellow) packs. Labs now have five pack slots (red, green, blue, purple, yellow) then two module slots.
       Six new techs: production-science, low-density-structure, rocket-fuel, rocket-control-unit, utility-science and rocket-silo (the last needs all five pack colours,
       1000 units x 60 s). The tree is now 31 techs / 10 columns. Tested: no research deadlock (the tech unlocking each pack's recipe is an ancestor of every tech that uses the pack).
@@ -199,11 +199,11 @@ did not exist yet, so it is built first as the foundation for "advanced research
       Recipes are simplified to at most 3 ingredients (no processing units, flying robot frames, radars, concrete or engine units).
 - [x] Rocket silo (`E_SILO`, 5x5, `sim/world_rocket.cpp`): holds up to 100 rocket parts and a satellite. Parts and satellite come in by inserter or by hand (A on the silo).
       A on a loaded silo starts the launch: parts and satellite are consumed, 10 s countdown (doors open, engines light), 15 s ascent, then the rocket is gone.
-      Needs power during the sequence (4 MW; no power = the sequence holds, tested). A rocket without a satellite launches but does not win.
+      Needs power during the sequence (4 MW; no power = the sequence holds, tested; a brown-out slows it in proportion to satisfaction). A rocket without a satellite launches but does not win.
 - [x] Launch sequence: silo art with sliding doors, rocket sprite, accelerating climb with smoke trail and engine flame; countdown / liftoff banner (and a no-power warning).
 - [x] Victory system: the first satellite launch sets `World::won` and opens a victory screen (time, techs, rockets, items made, structures, kills, losses, deaths).
       A / B closes it and play continues. Debug flags: `--launch` (start the demo silo), `--won` (show the victory screen).
-- NOT done / limits: nothing is saved (a win is not remembered); no "rocket in flight" camera / cinematic; satellites give no further reward; the 100-part rocket and the
+- NOT done / limits: removing a silo mid-launch loses the rocket (parts are consumed when the launch starts); nothing is saved (a win is not remembered); no "rocket in flight" camera / cinematic; satellites give no further reward; the 100-part rocket and the
   recipe costs are Factorio-like guesses and the full production chain has never been played end to end, only checked by tests; the demo silo is pre-loaded.
 ## Phases 10–11
 - [ ] Not started: save/load, audio, polish, optimisation pass, device QA. Robotics (spec Phase 6), circuit networks and nuclear (spec Phase 8) are still open.

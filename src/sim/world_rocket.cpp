@@ -29,7 +29,8 @@ void World::stepSilos() {
     e.demandKJ = proto(E_SILO).drawKW * DT;
     if (e.sat <= 0) { e.status = MS_NO_POWER; e.working = false; continue; }   // no power: the sequence holds
     e.status = e.sat < 0.99f ? MS_LOW_POWER : MS_WORKING;
-    e.siloTimer++;
+    e.pacc += e.sat; if (e.pacc < 1.0f) continue;   // brown-out slows the sequence the way it slows a lab
+    e.pacc -= 1.0f; e.siloTimer++;
     if (e.siloState == 1 && e.siloTimer >= (uint32_t)LAUNCH_COUNTDOWN_TICKS) { e.siloState = 2; e.siloTimer = 0; }
     else if (e.siloState == 2 && e.siloTimer >= (uint32_t)LAUNCH_ASCENT_TICKS) {
       rocketsLaunched++; produced[I_ROCKET_PART] += 0;

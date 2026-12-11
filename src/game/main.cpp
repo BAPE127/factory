@@ -21,6 +21,7 @@ using namespace ff;
 static void buildBeltShowcase(World& world, int cx, int cy);
 static void buildOilSite(World& world, int fx, int fy);
 // Phase 8 demo corner: a small powered research bay (two labs, a beacon and a module-boosted assembler) north-east of the base.
+static void clearNests(World& world, int x0, int y0, int x1, int y1);
 // Nearest clear patch of dry land: tiles [x-3, x+w-3) x [y-4, y+h-4) free of entities, water, ore and oil (the demo's oil site and ore lines are in the way near the base).
 static void findClear(World& world, int cx, int cy, int w, int h, int& bx, int& by) {
   bx = cx; by = cy; int best = 1 << 30;
@@ -35,6 +36,7 @@ static int gSiloX = -1, gSiloY = -1;
 // Phase 9 demo corner: a rocket silo with 100 parts and a satellite loaded, five coal generators on their own poles.
 static void buildSilo(World& world, int cx, int cy) {
   int bx, by; findClear(world, cx, cy, 16, 16, bx, by);
+  clearNests(world, bx - 40, by - 40, bx + 50, by + 50);   // a polluting bay must not sit next to a nest in the demo
   for (int y = by - 3; y <= by + 12; y++) for (int x = bx - 2; x <= bx + 11; x++) { Tile& t = world.tile(x, y); if (t.ent < 0) { t.deco = DECO_NONE; t.ore = I_NONE; t.oreAmount = 0; if (t.ground == G_WATER || t.ground == G_ROCK) t.ground = G_GRASS; } }
   for (int i = 0; i < 5; i++) { int g = world.place(E_GENERATOR, bx, by + i * 2, D_E); if (g >= 0) world.entities()[g].inv[0] = {I_COAL, 50}; }
   for (int py : {by + 1, by + 5, by + 9}) world.place(E_POLE, bx + 2, py, D_E);
@@ -43,6 +45,7 @@ static void buildSilo(World& world, int cx, int cy) {
 }
 static void buildLabs(World& world, int cx, int cy) {
   int bx, by; findClear(world, cx, cy, 19, 18, bx, by);
+  clearNests(world, bx - 40, by - 40, bx + 50, by + 50);
   for (int y = by - 3; y <= by + 12; y++) for (int x = bx - 2; x <= bx + 14; x++) { Tile& t = world.tile(x, y); if (t.ent < 0) { t.deco = DECO_NONE; t.ore = I_NONE; t.oreAmount = 0; if (t.ground == G_WATER || t.ground == G_ROCK) t.ground = G_GRASS; } }
   int g = world.place(E_GENERATOR, bx, by + 3, D_E); if (g >= 0) world.entities()[g].inv[0] = {I_COAL, 50};
   world.place(E_POLE, bx + 3, by + 1, D_E); world.place(E_POLE, bx + 7, by + 3, D_E);
