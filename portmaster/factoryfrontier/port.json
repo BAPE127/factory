@@ -8,8 +8,8 @@
     "items_opt": null,
     "attr": {
         "title": "Factory Frontier",
-        "desc": "Original factory-automation game (early development slice): mine, smelt and belt items with drills, inserters and furnaces.",
-        "inst": "Ready to run. Early development build with placeholder graphics.",
+        "desc": "Original factory-automation game: mine, smelt and belt items, build power, oil and trains, research technology, defend against crawlers and launch a satellite to win. Saves and autosaves.",
+        "inst": "Ready to run. Release candidate 1.0.0-rc1 - not yet verified on hardware. Saves go to the port's conf folder.",
         "genres": [
             "simulation",
             "strategy"

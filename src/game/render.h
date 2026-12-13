@@ -49,6 +49,7 @@ class Renderer {
   ~Renderer();
   void frame(const World& w, const View& v, double dt);
   // Pause / title menu drawn over whatever frame() just rendered. `big` = title-screen styling with the game logo.
+  void versionTag(const char* v);   // small version label, bottom right of the title screen
   void menu(const char* heading, const std::vector<MenuRow>& rows, int sel, const std::string& status, bool big);
  private:
   struct Chunk { SDL_Texture* tex = nullptr; uint64_t used = 0; };

@@ -18,6 +18,7 @@
 #include "sim/scenarios.h"
 #include "game/savefile.h"
 #include "game/audio_dev.h"
+#include "game/version.h"
 
 using namespace ff;
 
@@ -64,7 +65,7 @@ int main(int argc, char** argv) {
   if (!rd) rd = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
   if (!rd) { std::fprintf(stderr, "renderer: %s\n", SDL_GetError()); return 1; }
   SDL_RendererInfo info; SDL_GetRendererInfo(rd, &info);
-  std::fprintf(stderr, "renderer: %s\n", info.name);
+  std::fprintf(stderr, "Factory Frontier %s, renderer: %s\n", FF_VERSION, info.name);
   SDL_ShowCursor(SDL_DISABLE);
 
   SDL_GameController* pad = nullptr;
@@ -252,6 +253,8 @@ int main(int argc, char** argv) {
     SDL_Event ev;
     while (SDL_PollEvent(&ev)) {
       if (ev.type == SDL_QUIT) { doQuit(); continue; }
+      if (ev.type == SDL_CONTROLLERBUTTONDOWN && pad && (ev.cbutton.button == SDL_CONTROLLER_BUTTON_START || ev.cbutton.button == SDL_CONTROLLER_BUTTON_BACK) &&
+          SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_START) && SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_BACK)) { doQuit(); continue; }   // Select+Start: save and quit from anywhere
       if (mode == M_TITLE || paused) {   // menus own the input
         rebuildRows();
         if (ev.type == SDL_KEYDOWN) {
@@ -372,6 +375,7 @@ int main(int argc, char** argv) {
     view.snapCamera = frames == 0 || snapNext; snapNext = false;
     rendererPtr->frame(world, view, std::min(frameDt, 0.1));
     if (menuOpen) rendererPtr->menu(mode == M_TITLE ? "" : "PAUSED", rows, menuSel, status, mode == M_TITLE);
+    if (menuOpen && mode == M_TITLE) rendererPtr->versionTag(FF_VERSION);
     if (shotPath && ++frames == shotFrames) {
       SDL_Surface* sf = SDL_CreateRGBSurfaceWithFormat(0, SCREEN_W, SCREEN_H, 32, SDL_PIXELFORMAT_ARGB8888);
       SDL_RenderReadPixels(rd, nullptr, SDL_PIXELFORMAT_ARGB8888, sf->pixels, sf->pitch);

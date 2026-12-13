@@ -31,4 +31,6 @@ void Renderer::menu(const char* heading, const std::vector<MenuRow>& rows, int s
   text(SCREEN_W / 2 - textW(h, 1) / 2 , SCREEN_H - 46, h, 1, dim);
 }
 
+void Renderer::versionTag(const char* v) { const SDL_Color dim{120, 134, 152, 255}; text(SCREEN_W - 16 - textW(v, 1), SCREEN_H - 20, v, 1, dim); }
+
 }  // namespace ff

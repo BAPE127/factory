@@ -226,8 +226,20 @@ did not exist yet, so it is built first as the foundation for "advanced research
 - Animations: nothing new this phase (the Phase 2 player animations and earlier machine animations are unchanged).
 - Not done / limits: the PortMaster exit hotkey (gptokeyb) kills the process without the on-quit autosave, so leaving that way can lose up to 5 minutes of play; no chunk streaming (fixed 160x160 map); no per-slot save management (one manual slot + autosave); New Game starts immediately (no confirm, the next autosave replaces `autosave.ffs`);
   the autosave blocks for one fsync (unmeasured on an SD card); audio device failure is silent (game runs without sound); Start now opens the pause menu on gamepads (it used to quit).
-## Phase 11 — Final packaging
-- [ ] Not started: device QA (controls, audio, saves, long-run performance on the real TrimUI), release polish. Robotics (spec Phase 6), circuit networks and nuclear (spec Phase 8) are still open.
+## Phase 11 — Final packaging (release candidate 1.0.0-rc1, 2026-12-13; NOT verified on a device)
+- [x] Release binary: `tools/build_arm_zig.sh` (-O2, stripped, static libc++, glibc <= 2.27 symbols). Version string `FF_VERSION` (`src/game/version.h`) is in the log and on the title screen.
+- [x] PortMaster package: `tools/package_portmaster.sh` -> `dist/factoryfrontier.zip`; `tools/verify_package.sh` statically checks the zip (layout, port.json, launcher syntax and exec bit, aarch64 ELF, stripped,
+      max glibc symbol, launcher starts the real game). Metadata and README text rewritten (no longer "early development slice").
+- [x] Controls: the launcher no longer starts gptokeyb (its default mappings would inject keyboard events for the same buttons the game already reads natively, and its exit behaviour could not be confirmed
+      from documentation). The game handles **Select+Start** itself: autosave, then quit, from any screen. Untested with a real pad (no gamepad is available here).
+- [x] Install docs: `docs/INSTALL.md`, top-level `README.md`, port README.
+- [x] Long-duration (host): `ff_soak 200 24` = 24 game hours x 2 scenes x 2 runs, identical checksums, invariants hold; real binary run for 6.3 min under xvfb with 1-minute autosave: 6 autosaves at exact 3600-tick
+      intervals, a final autosave on quit, clean exit, RSS flat (168.6 -> 169.5 MB; that is host RSS with Mesa software GL, not a device number).
+- [ ] **Test on actual hardware: NOT DONE and not possible from this environment.** `docs/DEVICE_QA.md` is the checklist (launch, display, every button, audio, save/power-cycle, FPS, long run, endgame).
+      Controls, audio output, save behaviour on the device's storage and real frame rate are all unverified.
+- Known risks for the first device run: SDL2/GL driver differences (software renderer fallback exists), the 0.93 full-stick run threshold, audio device refusing 44100 Hz stereo S16 (the game then runs silent),
+  autosave fsync stalls on slow SD cards, glibc/SDL2 on the firmware being older than assumed.
+- Still open from earlier phases: robotics, circuit networks, nuclear power, train signals, fluid tankers, artillery wagons, vehicles, timed waves, chunk streaming.
 
 ## Known limitations / bugs
 - Belts: no in-place tier upgrade (remove and rebuild); lane-drop rules for inserters are our own, not Factorio's.

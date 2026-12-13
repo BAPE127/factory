@@ -1,12 +1,10 @@
-# Factory Frontier (early development slice)
+# Factory Frontier 1.0.0-rc1
 
-Original factory-automation game for PortMaster (aarch64). **This build is a tech slice, not the finished game.**
-It has a procedurally generated island (biomes, water, forests, ore fields), a walking engineer with an inventory, manual mining
-and hand-crafting, and a working item-based factory simulation: burner drills, belts (straight + curved), inserters, stone furnaces, assemblers and chests.
+Original factory-automation game for PortMaster (aarch64). **Release candidate: it has not been run on a real device yet** (see the checklist in docs/DEVICE_QA.md of the source repository).
+It has a procedurally generated island, a walking engineer, hand mining and crafting, an item-based factory simulation (belts, inserters, furnaces, assemblers, power, fluids and oil, trains), a research tree, enemy nests and defences, and a rocket silo endgame.
 Not yet implemented: robots, circuit networks, nuclear power. Launch a satellite from a rocket silo to win: stand near the silo and press A to load 100 rocket parts and a satellite from your inventory (inserters work too), then press A again to start the launch. All art is generated in code (original).
 
-Saving: the game opens on a title screen (Continue / New Game / Demo World). The pause menu saves to `conf/save.ffs`; the game also autosaves to `conf/autosave.ffs` every 5 minutes and on quit, and Continue loads the newest. The demo world never saves. Saves and the menus are untested on a device.
-**Untested on real hardware** at the time of packaging.
+Saving: the game opens on a title screen (Continue / New Game / Demo World). The pause menu saves to `conf/save.ffs`; the game also autosaves to `conf/autosave.ffs` every 5 minutes and on quit, and Continue loads the newest. The demo world never saves. Saves, audio and the menus are untested on a device.
 
 ## Controls
 | Input | Action |
@@ -28,6 +26,7 @@ Saving: the game opens on a title screen (Continue / New Game / Demo World). The
 | Left stick fully pushed | Run (untested on hardware) |
 | R3 | Zoom (1x, 0.5x, 2x) |
 | Start | Pause menu (resume, save, load, volume, quit) |
+| Select + Start together | Save and quit immediately (works in any menu) |
 
 Keyboard: WASD move, arrows cursor, Z build/interact, X remove, C mine, T craft, I inventory, Q/E or 1-6 building, R rotate, V camera, Tab zoom, Shift run, M map, G research, F fit module, Esc pause menu.
 

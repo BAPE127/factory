@@ -3,8 +3,8 @@
   <game>
     <path>./Factory Frontier.sh</path>
     <name>Factory Frontier</name>
-    <desc>Original factory-automation game. Early development slice: place drills, belts, inserters, furnaces and chests and watch items flow.</desc>
-    <releasedate>20261207T000000</releasedate>
+    <desc>Original factory-automation game: automate mining and smelting, build power, oil and trains, research technology, fend off crawlers and launch a satellite.</desc>
+    <releasedate>20261213T000000</releasedate>
     <developer>Factory Frontier developers</developer>
     <publisher>Factory Frontier developers</publisher>
     <genre>Simulation</genre>

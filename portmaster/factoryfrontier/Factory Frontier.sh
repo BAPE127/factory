@@ -31,8 +31,8 @@ export SDL_GAMECONTROLLERCONFIG="$sdl_controllerconfig"
 
 $ESUDO chmod +x "$GAMEDIR/factoryfrontier.${DEVICE_ARCH}"
 
-# No -c mapping: the game reads the gamepad natively through SDL2; gptokeyb only provides the exit hotkey.
-$GPTOKEYB "factoryfrontier.${DEVICE_ARCH}" &
+# The game reads the gamepad natively through SDL2 and handles Select+Start itself (autosave, then quit), so gptokeyb
+# (which would also inject keyboard events for the same buttons) is deliberately not started.
 pm_platform_helper "$GAMEDIR/factoryfrontier.${DEVICE_ARCH}"
 
 ./factoryfrontier.${DEVICE_ARCH}
