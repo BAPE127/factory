@@ -233,10 +233,10 @@ did not exist yet, so it is built first as the foundation for "advanced research
 - [x] Controls: the launcher no longer starts gptokeyb (its default mappings would inject keyboard events for the same buttons the game already reads natively, and its exit behaviour could not be confirmed
       from documentation). The game handles **Select+Start** itself: autosave, then quit, from any screen. Untested with a real pad (no gamepad is available here).
 - [x] Install docs: `docs/INSTALL.md`, top-level `README.md`, port README.
-- [x] Long-duration (host): `ff_soak 200 24` = 24 game hours x 2 scenes x 2 runs, identical checksums, invariants hold; real binary run for 6.3 min under xvfb with 1-minute autosave: 6 autosaves at exact 3600-tick
-      intervals, a final autosave on quit, clean exit, RSS flat (168.6 -> 169.5 MB; that is host RSS with Mesa software GL, not a device number).
+- [x] Long-duration (host): `ff_soak 200 24` = 24 game hours x 2 scenes x 2 runs, identical checksums, invariants hold; real binary run for 6.3 min under xvfb with a 1-minute autosave setting: 5 periodic autosaves (ticks 3600, 7200, 10800, 14401, 18001) plus one on quit, clean exit, RSS flat (168.6 -> 169.5 MB; that is host RSS with Mesa software GL, not a device number).
 - [ ] **Test on actual hardware: NOT DONE and not possible from this environment.** `docs/DEVICE_QA.md` is the checklist (launch, display, every button, audio, save/power-cycle, FPS, long run, endgame).
       Controls, audio output, save behaviour on the device's storage and real frame rate are all unverified.
+- The window is a fixed 1280x720 with no scaling or fullscreen request (assumes a 1280x720 panel). With no gptokeyb, a frozen game cannot be quit with Select+Start (handled in the game's event loop); the chord itself has never been run, even with synthetic input.
 - Known risks for the first device run: SDL2/GL driver differences (software renderer fallback exists), the 0.93 full-stick run threshold, audio device refusing 44100 Hz stereo S16 (the game then runs silent),
   autosave fsync stalls on slow SD cards, glibc/SDL2 on the firmware being older than assumed.
 - Still open from earlier phases: robotics, circuit networks, nuclear power, train signals, fluid tankers, artillery wagons, vehicles, timed waves, chunk streaming.

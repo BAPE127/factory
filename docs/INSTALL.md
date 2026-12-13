@@ -9,11 +9,12 @@ install; the first run on hardware is what `docs/DEVICE_QA.md` is for. Please re
 - About 3 MB of disk for the game plus ~0.4 MB per save.
 
 ## Install
-1. Copy `factoryfrontier.zip` to the device's PortMaster install folder, or unzip it so that these end up in your ports folder
-   (usually `/roms/ports/` or `/mnt/SDCARD/Roms/PORTS/`, depending on firmware):
+1. Easiest: use PortMaster's own "install local zip" / drop `factoryfrontier.zip` where PortMaster looks for new ports; it unpacks it for you.
+   Manual install: copy **only** these two items from the zip into your ports folder (usually `/roms/ports/` or `/mnt/SDCARD/Roms/PORTS/`, depending on firmware):
    - `Factory Frontier.sh`
-   - `factoryfrontier/` (the `factoryfrontier.aarch64` binary, `libs.aarch64/`, `licenses/`; `conf/` is created on first run)
-   - `port.json`, `README.md`, `gameinfo.xml`, `screenshot.png` (PortMaster metadata, kept next to the launcher)
+   - the `factoryfrontier/` folder (the `factoryfrontier.aarch64` binary, `libs.aarch64/`, `licenses/`; `conf/` is created on first run)
+
+   `port.json`, `README.md`, `gameinfo.xml` and `screenshot.png` in the zip are metadata for the PortMaster installer. They share their file names with other ports, so do **not** copy them into the shared ports folder.
 2. Refresh the game list. "Factory Frontier" appears under Ports.
 3. Launch it. A title screen appears: **Continue / New Game / Demo World / Volume / Quit**.
 
@@ -26,8 +27,11 @@ install; the first run on hardware is what `docs/DEVICE_QA.md` is for. Please re
 Left stick move, right stick/D-pad cursor, A build/interact, B remove, X mine, Y craft, Select inventory, L1/R1 hotbar, L1+R1 map,
 Start pause menu, **Select+Start together: save and quit**. Full table in `README.md`.
 
+## If the game hangs
+The launcher does not run gptokeyb, so the only quit chord, Select+Start, is handled by the game's own event loop. If the game freezes on a first run (GL or audio driver stall), that chord will not work and the only way out is holding the power button. Please report it with `factoryfrontier/log.txt`. The Select+Start code path has not been exercised at all, not even with synthetic input.
+
 ## Uninstall
-Delete `Factory Frontier.sh`, `port.json`, `README.md`, `gameinfo.xml`, `screenshot.png` and the `factoryfrontier/` folder.
+Delete `Factory Frontier.sh` and the `factoryfrontier/` folder (nothing else; other ports' files live next to them).
 
 ## Building from source
 - Host (tests, no SDL needed): `cmake -S . -B build && cmake --build build && ./build/ff_tests`. With SDL2 dev files the same command also builds `factoryfrontier`.

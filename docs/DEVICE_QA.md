@@ -6,13 +6,13 @@ Please fill in the result column and send back `factoryfrontier/log.txt` for any
 | # | Area | Test | Pass when | Result |
 |---|---|---|---|---|
 | 1 | Launch | Start from the ports list | Title screen appears within ~10 s, logo and menu readable, no crash; log.txt first lines show `Factory Frontier 1.0.0-rc1, renderer: ...` and `audio: ..., 44100 Hz` | |
-| 2 | Display | Check at the device's native resolution | Image fills the screen, nothing cropped, text legible (game renders 1280x720 and scales) | |
+| 2 | Display | Check at the device's native resolution | Image fills the screen, nothing cropped, text legible. The game opens a plain 1280x720 window and does NOT scale: it assumes the panel is 1280x720. If the screen is another size, report the size and what you see | |
 | 3 | Controls | Title menu with D-pad, A, B | D-pad moves one row per press, A selects, B backs out of pause | |
 | 4 | Controls | New Game, left stick, right stick, D-pad | Engineer walks smoothly; cursor moves; D-pad nudges exactly one tile | |
 | 5 | Controls | Run (push left stick fully) | Noticeably faster than a half push. If it never triggers, report the stick range (deadzone/threshold in `main.cpp` is 0.93) | |
 | 6 | Controls | A / B / X / Y / Select / L1 / R1 / L2 / R2 / L3 / R3 | Each does what the README table says (build, remove, mine, craft, inventory, hotbar, rotate, quick-build, camera toggle, zoom) | |
 | 7 | Controls | L1+R1 together | Full map opens (and the hotbar ends where it started) | |
-| 8 | Controls | Start, then Select+Start | Start opens the pause menu; Select+Start saves and quits to the launcher | |
+| 8 | Controls | Start, then Select+Start | Start opens the pause menu; Select+Start saves and quits to the launcher. This chord has never been exercised, even with synthetic input; the launcher has no gptokeyb fallback, so if the game freezes only the power button helps | |
 | 9 | Controls | Check that no stray keyboard input happens (launcher does not start gptokeyb) | No double movement or phantom menu moves | |
 | 10 | Audio | Play 5 minutes | Music audible and not harsh, effects audible, no crackle/dropouts, volume row in the menu changes the level, 0 mutes | |
 | 11 | Audio | Hardware volume vs. in-game volume | Both work; note whether the default (7) is too loud or quiet | |
